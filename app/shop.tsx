@@ -30,7 +30,7 @@ import {
 } from '../lib/model'
 import { aisles, foods } from '../lib/recipes'
 import { Sheet, tick, WeekNav, Num } from './ui'
-import { post } from './session'
+import { post, sessionFetch } from './session'
 export function Shop({
   s,
   w,
@@ -54,7 +54,7 @@ export function Shop({
   const [review, setReview] = useState(false)
   useEffect(() => {
     if (online)
-      fetch('/api/goma')
+      sessionFetch('/api/goma')
         .then((r) => r.json())
         .then((v) => connect(!!v.connected))
         .catch(() => {})

@@ -1,3 +1,4 @@
+const { register } = require('./account.cjs')
 const { chromium, webkit, devices } = require('playwright')
 const assert = require('node:assert/strict')
 const origin = process.env.URL || 'http://127.0.0.1:3111'
@@ -27,7 +28,7 @@ if (!origin.startsWith('http://127.0.0.1:')) throw Error('Run against the local 
     const include = (i) => p.locator('.includeDay').nth(i).click()
     const edit = (i) => p.locator('.planEntry').nth(i).locator('.editDiners').click()
     const calls = []
-    await p.route('**/api/family', (route) => route.fulfill({ json: { configured: false } }))
+
     await p.route('**/api/chef', (route) => {
       const { days } = route.request().postDataJSON()
       calls.push(days)
@@ -35,7 +36,7 @@ if (!origin.startsWith('http://127.0.0.1:')) throw Error('Run against the local 
     })
     p.setDefaultTimeout(7500)
     await p.goto(origin, { timeout: 30000 })
-    await p.locator('.hero').waitFor()
+    await register(p)
     const seed = await state()
     const today = Object.keys(seed.meals).find((d) => seed.meals[d].recipe === 0)
     await click('Madplan')
@@ -102,10 +103,10 @@ if (!origin.startsWith('http://127.0.0.1:')) throw Error('Run against the local 
     assert.equal(calls.length, 0)
     console.log('Cross-year dates, attendance overrides, guests, locking and shopping dates passed')
 
-    await p.evaluate(() => {
-      const val = JSON.parse(localStorage['nemt-v1'])
-      val.base = { ai: true, data: val.s, id: 'test', version: 1, handle: 'test' }
-      localStorage['nemt-v1'] = JSON.stringify(val)
+    await p.route('**/api/family', async (route) => {
+      if (route.request().method() !== 'GET') return route.continue()
+      const response = await route.fetch()
+      await route.fulfill({ response, json: { ...(await response.json()), ai: true } })
     })
     await p.reload()
     await click('Madplan')

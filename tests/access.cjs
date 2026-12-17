@@ -1,3 +1,4 @@
+const { register } = require('./account.cjs')
 const { webkit, devices } = require('playwright')
 const assert = require('node:assert/strict')
 ;(async () => {
@@ -10,7 +11,7 @@ const assert = require('node:assert/strict')
   })
   p.setDefaultTimeout(4000)
   await p.goto(process.env.URL || 'http://127.0.0.1:3111')
-  await p.locator('.hero').waitFor()
+  await register(p)
   await p.addStyleTag({ content: 'html {font-size: 21px}' })
   for (let i = 0; i < 3; i++) {
     await p.locator('nav button').nth(i).click()

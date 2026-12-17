@@ -94,9 +94,7 @@ export function Settings({
   tell: (v: string) => void
 }) {
   const { s, base } = family.local!
-  const expired = !!base && family.status.startsWith('Log ind igen')
   const [key, edit] = useState(''),
-    [mode, set] = useState(''),
     [code, invite] = useState(''),
     [err, say] = useState(''),
     [theme, appearance] = useState('auto'),
@@ -140,104 +138,35 @@ export function Settings({
   }
   return (
     <>
-      <p>
-        {base
-          ? 'Logget ind som ' + base.handle
-          : 'Din plan ligger på denne enhed. Tilpas profilerne, og opret et login for at dele den.'}
-      </p>
-      {!base && family.configured && (
-        <div className="pair">
-          <button className="outline" onClick={() => set('login')}>
-            Log ind
-          </button>
-          <button className="primary" onClick={() => set('register')}>
-            Opret login
-          </button>
-        </div>
-      )}
-      {!base && !family.configured && <p className="hint">Familiedeling er ikke tilsluttet.</p>}
-      {base && !expired && (
+      <p>Logget ind som {base.handle}</p>
+      <button
+        className="outline wide"
+        disabled={busy}
+        onClick={() => perform(async () => invite((await post({ action: 'invite' })).code))}
+      >
+        <Users />
+        Invitér til husstanden
+      </button>
+      {code && (
         <>
+          <p>
+            Del engangskoden privat. Den giver adgang til hele husstanden og udløber efter 48 timer.
+            Vælg Opret login på den anden enhed.
+          </p>
+          <input readOnly value={code} onFocus={(e) => e.target.select()} />
           <button
-            className="outline wide"
-            disabled={busy}
-            onClick={() => perform(async () => invite((await post({ action: 'invite' })).code))}
+            className="row"
+            onClick={() =>
+              perform(async () => {
+                await navigator.clipboard.writeText(code)
+                tell('Koden er kopieret')
+              })
+            }
           >
-            <Users />
-            Invitér til husstanden
+            <Copy />
+            Kopiér kode
           </button>
-          {code && (
-            <>
-              <p>
-                Del engangskoden privat. Den giver adgang til hele husstanden og udløber efter 48 timer.
-                Vælg Opret login på den anden enhed.
-              </p>
-              <input readOnly value={code} onFocus={(e) => e.target.select()} />
-              <button
-                className="row"
-                onClick={() =>
-                  perform(async () => {
-                    await navigator.clipboard.writeText(code)
-                    tell('Koden er kopieret')
-                  })
-                }
-              >
-                <Copy />
-                Kopiér kode
-              </button>
-            </>
-          )}
         </>
-      )}
-      {((!base && mode) || expired) && (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            const fields = Object.fromEntries(new FormData(e.currentTarget))
-            perform(async () => {
-              family.accept(
-                await post({
-                  action: expired ? 'login' : mode,
-                  ...fields,
-                  data: mode === 'register' ? s : undefined,
-                }),
-              )
-              set('')
-            })
-          }}
-        >
-          <label>
-            Brugernavn
-            <input
-              required
-              name="handle"
-              defaultValue={base?.handle}
-              readOnly={expired}
-              autoComplete="username"
-              minLength={3}
-            />
-          </label>
-          <label>
-            Adgangskode (mindst 10 tegn)
-            <input
-              required
-              type="password"
-              autoComplete={expired || mode === 'login' ? 'current-password' : 'new-password'}
-              name="password"
-              minLength={10}
-            />
-          </label>
-          {mode === 'register' && (
-            <label>
-              Invitationskode (valgfri)
-              <input name="invite" placeholder="Tomt felt opretter en ny husstand" />
-            </label>
-          )}
-          {!expired && <p>Login eller brug af kode erstatter den lokale plan med husstandens plan.</p>}
-          <button className="primary wide" disabled={busy}>
-            {expired || mode === 'login' ? 'Log ind nu' : 'Opret konto'}
-          </button>
-        </form>
       )}
       {err && <p className="warn">{err}</p>}
       {['home', 'guest'].map((type, i) => (
@@ -279,7 +208,7 @@ export function Settings({
         </select>
       </label>
       <p>
-        {base?.ai
+        {base.ai
           ? 'AI er tilsluttet med en daglig grænse. Kun valgte forespørgsler sendes til OpenAI.'
           : 'AI er ikke aktiv. Du kan planlægge med de indbyggede opskrifter.'}
       </p>
@@ -287,11 +216,9 @@ export function Settings({
         <summary>Føj til hjemmeskærmen</summary>
         <p>Åbn i Safari på iPhone, tryk på Del, og vælg Føj til hjemmeskærm.</p>
       </details>
-      {base && (
-        <button className="outline wide" onClick={() => perform(family.logout)}>
-          Log ud
-        </button>
-      )}
+      <button disabled={busy} className="outline wide" onClick={() => perform(family.logout)}>
+        Log ud
+      </button>
     </>
   )
 }

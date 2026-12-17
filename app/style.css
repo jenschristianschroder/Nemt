@@ -2210,3 +2210,133 @@ dialog:has(.mealPlanner) {
 .createShortcut svg:last-child {
   width: 17px;
 }
+
+/* Account access */
+.accountPage {
+  height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: max(24px, env(safe-area-inset-top)) 5vw max(24px, env(safe-area-inset-bottom));
+}
+.accountCard {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: min(100%, 990px);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 30px;
+  overflow: hidden;
+  box-shadow: 0 16px 52px #193f3109;
+}
+.accountPhoto {
+  height: 100%;
+  width: 100%;
+  min-height: 0;
+  object-fit: cover;
+}
+.accountBody {
+  padding: clamp(36px, 5vw, 64px);
+  min-width: 0;
+}
+.accountBody .brand {
+  display: flex;
+  align-items: center;
+  font-size: 2rem;
+  margin-bottom: 40px;
+}
+.accountBody h1 {
+  font-size: 2.25rem;
+}
+.accountBody p {
+  margin: 8px 0 24px;
+}
+.accountBody label {
+  font-size: 0.95rem;
+  margin: 16px 0 0;
+}
+.accountBody input {
+  padding-inline: 14px;
+}
+.passwordField {
+  position: relative;
+}
+.passwordField input {
+  padding-right: 48px;
+}
+.passwordField button {
+  position: absolute;
+  right: 3px;
+  bottom: 2px;
+}
+.accountBody form .primary {
+  margin-top: 24px;
+}
+.accountBody form p.warn {
+  margin: 16px 0 0;
+}
+.accountSwitch {
+  margin-top: 18px;
+  text-align: center;
+  color: var(--soft);
+  font-size: 0.94rem;
+}
+.accountSwitch button {
+  min-height: 44px;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+@media (max-width: 750px) {
+  .accountPage {
+    padding: 0;
+    background: var(--paper);
+    display: block;
+  }
+  .accountCard {
+    display: block;
+    width: 100%;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .accountPhoto {
+    display: block;
+    height: clamp(115px, 28dvh, 260px);
+    object-position: 50% 45%;
+  }
+  .accountBody {
+    max-width: 490px;
+    margin: auto;
+    padding: 0 7vw max(20px, env(safe-area-inset-bottom));
+  }
+  .accountBody .brand {
+    margin: 0 0 20px;
+    font-size: 1.75rem;
+    background: var(--paper);
+    border-radius: 28px 28px 0 0;
+    position: relative;
+    margin: -26px -7vw 22px;
+    padding: 22px 7vw 0;
+  }
+  .accountBody .brand img {
+    width: 42px;
+  }
+  .accountBody h1 {
+    font-size: 2rem;
+  }
+  .accountBody p {
+    margin-bottom: 16px;
+  }
+  .accountSwitch {
+    margin-top: 12px;
+  }
+}
+@media (max-height: 680px) and (max-width: 750px) {
+  .accountPhoto {
+    height: 17dvh;
+  }
+  .accountBody .brand {
+    margin-bottom: 12px;
+    padding-top: 12px;
+  }
+}
