@@ -1509,3 +1509,485 @@ details[open] summary:after {
     width: 38px;
   }
 }
+
+/* Flexible dinner planning */
+.freeNight {
+  padding: clamp(32px, 7vw, 88px) 20px;
+  text-align: center;
+}
+.freeNight > svg {
+  color: var(--dark);
+  background: var(--pale);
+  padding: 14px;
+  border-radius: 50%;
+  width: 60px;
+  height: 60px;
+  margin-bottom: 16px;
+}
+dialog:has(.mealPlanner) {
+  width: min(100vw, 580px);
+  scrollbar-width: thin;
+  scroll-padding: 82px 0 98px;
+}
+.sheet:has(.mealPlanner) {
+  padding-bottom: 0;
+}
+.mealPlanner {
+  outline: none;
+}
+.planSteps,
+.planSteps > *,
+.planSteps > * > span,
+.dateRow,
+.includeDay,
+.editDiners,
+.planFaces,
+.planLink,
+.planDone,
+.dinerChoices,
+.dinerChoices button,
+.recipeStats,
+.previewSkip,
+.periodChoices {
+  display: flex;
+  align-items: center;
+}
+.planSteps {
+  gap: 14px;
+  color: var(--soft);
+  font-size: 0.91rem;
+  font-weight: 550;
+  margin: 0 0 18px;
+}
+.planSteps > * {
+  gap: 8px;
+  min-height: 32px;
+}
+.planSteps button:disabled,
+.includeDay:disabled {
+  opacity: 1;
+}
+.planSteps i {
+  flex: 1;
+  background: var(--line);
+  height: 1px;
+  min-height: 0;
+}
+.planSteps > * > span {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  justify-content: center;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  font-size: 0.84rem;
+  font-weight: 650;
+}
+.planSteps svg {
+  width: 15px;
+  height: 15px;
+}
+.planSteps [aria-current] {
+  color: var(--ink);
+  font-weight: 700;
+}
+.planSteps [aria-current] span {
+  color: white;
+  background: var(--dark);
+  border-color: var(--dark);
+}
+.datePair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.planDate {
+  display: grid;
+  position: relative;
+  grid-template-columns: auto 1fr;
+  column-gap: 12px;
+  margin: 0;
+  padding: 12px 14px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  cursor: pointer;
+}
+.planDate:focus-within {
+  outline: 2px solid var(--accent);
+}
+.planDate > svg {
+  grid-row: span 2;
+  align-self: center;
+}
+.planDate > span {
+  color: var(--soft);
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+.planDate input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.planDate input:focus-visible {
+  opacity: 1;
+  background: var(--paper);
+  padding: 8px;
+  color: var(--ink);
+}
+.planDate input::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+.periodChoices {
+  gap: 8px;
+  margin: 10px 0 16px;
+  flex-wrap: wrap;
+}
+.periodChoices button {
+  min-height: 38px;
+  padding: 6px 13px;
+  border-radius: 20px;
+  font-size: 0.87rem;
+  color: var(--soft);
+  border: 1px solid var(--line);
+}
+.periodChoices button[aria-pressed='true'],
+.dinerChoices button[aria-pressed='true'] {
+  background: var(--pale);
+  color: var(--ink);
+  border-color: color-mix(in srgb, var(--dark) 45%, var(--line));
+}
+.planHeading h3 {
+  font: 550 1.4rem/1.1 var(--serif);
+  letter-spacing: -0.03em;
+  margin: 0;
+}
+.planHeading + small {
+  margin-top: 0;
+}
+.planLink,
+.planDone {
+  font-size: 0.91rem;
+  gap: 6px;
+  min-height: 44px;
+  font-weight: 650;
+}
+.planLink {
+  color: var(--ink);
+}
+.planLink svg,
+.planDone svg {
+  width: 18px;
+  height: 18px;
+}
+.planDates {
+  margin-top: 10px;
+}
+.planEntry,
+.planRecipe,
+.previewSkip {
+  border-top: 1px solid var(--line);
+}
+.dateRow {
+  gap: 8px;
+  justify-content: space-between;
+}
+.dateRow > small {
+  text-align: right;
+}
+.includeDay,
+.editDiners {
+  min-height: 60px;
+  gap: 12px;
+}
+.includeDay {
+  flex: 1;
+  font-weight: 650;
+}
+.includeDay small {
+  font-size: 0.82rem;
+  margin: 0;
+}
+.includeDay[aria-pressed='false'] {
+  color: var(--soft);
+}
+.includeDay:disabled > svg {
+  width: 24px;
+  padding: 2px;
+}
+.editDiners {
+  justify-content: flex-end;
+  gap: 10px;
+  min-width: 35%;
+  padding: 0 3px 0 6px;
+  border-radius: 14px;
+}
+.editDiners > svg {
+  width: 18px;
+  color: var(--soft);
+}
+.editDiners[aria-expanded='true'] > svg {
+  transform: rotate(180deg);
+}
+.planFaces .avatar {
+  width: 34px;
+  height: 34px;
+  border: 2px solid var(--paper);
+  font-size: 0.85rem;
+}
+.planFaces .avatar + .avatar {
+  margin-left: -7px;
+}
+.planFaces span:last-child:not([style]) {
+  background: var(--pale);
+  color: var(--ink);
+}
+.skipLabel,
+.skipOption {
+  width: auto;
+  min-height: 40px;
+  color: var(--soft);
+  font-weight: 500;
+  font-size: 0.9rem;
+  margin: 0;
+}
+.skipOption {
+  padding: 6px;
+  max-width: 52%;
+}
+.dinerPicker {
+  padding: 14px;
+  margin: 4px 0 14px;
+  border-radius: 16px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  scroll-margin: 16px;
+}
+.dinerPicker > small {
+  margin: 0 0 12px;
+}
+.dinerPicker > div > b {
+  font-size: 0.85rem;
+}
+.dinerChoices {
+  flex-wrap: wrap;
+  gap: 7px;
+  margin: 6px 0 14px;
+}
+.dinerChoices button,
+.planDone {
+  border-radius: 13px;
+  gap: 6px;
+  font-size: 0.91rem;
+  min-height: 44px;
+  padding: 6px 10px 6px 6px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  max-width: 100%;
+}
+.dinerChoices .avatar {
+  width: 28px;
+  height: 28px;
+  font-size: 0.81rem;
+}
+.dinerChoices button > svg:last-child,
+.dinerChoices .planAdd svg {
+  width: 16px;
+  height: 16px;
+}
+.dinerChoices .planAdd {
+  padding: 6px 10px;
+  border-style: dashed;
+}
+.planDone {
+  background: var(--dark);
+  padding: 8px 14px;
+  color: #fff;
+}
+.planFooter {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  background: var(--paper);
+  padding: 12px 0 max(18px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  margin-top: 6px;
+}
+.planFooter > small,
+.planFooter > p {
+  margin: 0 0 8px;
+  text-align: center;
+}
+.sheet .planFooter .primary {
+  margin: 0;
+}
+.rangeSummary {
+  padding: 0 0 4px;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.sheet .planRecipe {
+  gap: 10px;
+  padding: 12px 0;
+  border-bottom: none;
+}
+.planRecipe > .grow > small:first-child {
+  margin: 0 0 2px;
+}
+.planRecipe > .grow > b {
+  display: block;
+  line-height: 1.2;
+}
+.planRecipe > .icon + .icon {
+  margin-left: -8px;
+}
+.recipeStats {
+  font-size: 0.81rem;
+  gap: 4px;
+}
+.recipeStats svg {
+  width: 14px;
+  height: 14px;
+}
+.recipeStats svg + svg {
+  margin-left: 5px;
+}
+.previewSkip {
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 54px;
+  padding: 10px 0;
+  font-size: 0.9rem;
+  color: var(--soft);
+}
+.previewSkip > span:last-child {
+  text-align: right;
+  max-width: 60%;
+}
+.previewSkip small {
+  color: var(--alert);
+}
+.mealPlanner > .planRecipe + small {
+  margin-top: 10px;
+}
+@media (hover: hover) {
+  .editDiners:hover,
+  .periodChoices button:hover,
+  .dinerChoices button:hover {
+    background: var(--pale);
+  }
+  .planLink:hover {
+    text-decoration: underline;
+  }
+}
+@media (max-width: 500px) {
+  .planSteps {
+    gap: 9px;
+    font-size: 0.84rem;
+    margin-bottom: 12px;
+  }
+  .planDate {
+    padding: 9px 10px;
+    column-gap: 8px;
+    font-size: 0.94rem;
+  }
+  .planDate > svg {
+    width: 18px;
+    height: 18px;
+  }
+  .periodChoices {
+    gap: 5px;
+    margin: 9px 0 8px;
+  }
+  .periodChoices button {
+    font-size: 0.78rem;
+    padding: 6px 9px;
+    min-height: 37px;
+  }
+  .planHeading {
+    gap: 4px;
+  }
+  .planHeading h3 {
+    font-size: 1.23rem;
+  }
+  .planLink {
+    font-size: 0.84rem;
+  }
+  .includeDay,
+  .editDiners {
+    min-height: 52px;
+  }
+  .planFaces .avatar {
+    width: 32px;
+    height: 32px;
+  }
+  .planFaces .avatar + .avatar {
+    margin-left: -9px;
+  }
+  .planRecipe .thumb {
+    width: 48px;
+    height: 52px;
+  }
+  .sheet .planRecipe {
+    gap: 6px;
+  }
+  .planRecipe > .grow {
+    font-size: 0.94rem;
+  }
+  .planRecipe > .grow > small {
+    font-size: 0.79rem;
+  }
+}
+@media (max-width: 375px) {
+  .planDate {
+    display: block;
+    padding: 9px 11px;
+  }
+  .planDate b {
+    display: block;
+  }
+  .planDate > svg {
+    float: right;
+    width: 16px;
+  }
+  .periodChoices {
+    gap: 4px;
+  }
+  .periodChoices button {
+    font-size: 0.74rem;
+    padding: 5px 6px;
+  }
+  .planLink svg {
+    display: none;
+  }
+  .planHeading h3 {
+    font-size: 1.13rem;
+  }
+  .planFaces .avatar {
+    width: 27px;
+    height: 27px;
+  }
+  .includeDay,
+  .editDiners {
+    gap: 6px;
+  }
+  .planSteps {
+    font-size: 0.79rem;
+    gap: 4px;
+  }
+  .planRecipe .recipeStats {
+    flex-wrap: wrap;
+  }
+  .planRecipe .recipeStats svg {
+    display: none;
+  }
+}

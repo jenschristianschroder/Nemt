@@ -1,4 +1,4 @@
-const name = 'nemt-v1'
+const name = 'nemt-v2'
 self.addEventListener('install', (e) =>
   e.waitUntil(
     (async () => {
@@ -19,7 +19,9 @@ self.addEventListener('install', (e) =>
     })(),
   ),
 )
-self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()))
+self.addEventListener('activate', (e) =>
+  e.waitUntil(Promise.all([self.clients.claim(), caches.delete('nemt-v1')])),
+)
 self.addEventListener('fetch', (e) => {
   const u = new URL(e.request.url)
   if (

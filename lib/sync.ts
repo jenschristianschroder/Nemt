@@ -23,6 +23,12 @@ export function reconcile(base: Data, local: Data, remote: Data) {
     conflict = true
     return b
   }
-  const result = schema.safeParse(merge(base, local, remote))
+  // Older household snapshots have no skipped-day map. Merge new skips by date.
+  const normalize = (s: Data) => (s.skipped ? s : { ...s, skipped: {} })
+  const result = schema.safeParse(
+    base.skipped || local.skipped || remote.skipped
+      ? merge(normalize(base), normalize(local), normalize(remote))
+      : merge(base, local, remote),
+  )
   return { data: result.success ? result.data : local, conflict: conflict || !result.success }
 }

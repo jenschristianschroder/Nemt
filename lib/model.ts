@@ -114,6 +114,7 @@ export const schema = z
   .object({
     people: z.record(id, personSchema),
     meals: z.record(z.iso.date(), mealSchema),
+    skipped: z.record(z.iso.date(), z.literal(true)).optional(),
     pantry: z.record(mapKey, qty),
     bought: z.record(mapKey, qty),
     manual: z.record(mapKey, item),
@@ -125,6 +126,7 @@ export const schema = z
   .superRefine((s, c) => {
     if (s.people.a?.type !== 'home') c.addIssue({ code: 'custom', message: 'Husstand mangler' })
     for (const [d, m] of Object.entries(s.meals)) {
+      if (s.skipped?.[d]) c.addIssue({ code: 'custom', message: 'Dagen er sprunget over' })
       if (
         Object.keys(m.extras).some((k) => !m.people.includes(k)) ||
         !m.people.length ||
