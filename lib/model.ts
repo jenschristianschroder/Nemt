@@ -1,5 +1,6 @@
+import { customStart, generatedRecipe } from './generated'
 import { z } from 'zod'
-import { foods, recipes, mainIds, type Amounts, type Step } from './recipes'
+import { foods, recipes, mainIds, type Amounts, type Step, type Recipe } from './recipes'
 export const format = (n: number) => n.toLocaleString('da-DK', { maximumFractionDigits: 2 })
 export const money = (n: number) => n.toLocaleString('da-DK', { currency: 'DKK', style: 'currency' })
 export const today = () =>
@@ -57,7 +58,7 @@ const mealSchema = z.object({
   recipe: z
     .number()
     .int()
-    .refine((n) => mainIds.includes(n)),
+    .refine((n) => mainIds.includes(n) || n >= customStart),
   people: ids,
   extras: z.record(id, z.enum(['fish', 'meat'])),
   roles: z.array(word).length(3),
@@ -120,12 +121,24 @@ export const schema = z
     manual: z.record(mapKey, item),
     matches: z.record(mapKey, match),
     likes: z.record(id, z.boolean()),
+    custom: z
+      .record(
+        z
+          .string()
+          .regex(/^[1-9]\d{6,15}$/)
+          .refine((v) => Number.isSafeInteger(Number(v))),
+        generatedRecipe,
+      )
+      .optional(),
+    feedback: z.record(id, z.number().int().min(0).max(8)).optional(),
     suggest: z.record(id, word),
     settings: z.object({ store: word, mode: word }),
   })
   .superRefine((s, c) => {
     if (s.people.a?.type !== 'home') c.addIssue({ code: 'custom', message: 'Husstand mangler' })
     for (const [d, m] of Object.entries(s.meals)) {
+      if (m.recipe >= customStart && !s.custom?.[m.recipe])
+        c.addIssue({ code: 'custom', message: 'Opskrift mangler' })
       if (s.skipped?.[d]) c.addIssue({ code: 'custom', message: 'Dagen er sprunget over' })
       if (
         Object.keys(m.extras).some((k) => !m.people.includes(k)) ||
@@ -144,6 +157,21 @@ export const schema = z
     }
   })
 export type Data = z.infer<typeof schema>
+export const recipeFor = (s: Data, id: number): Recipe => recipes[id] ?? s.custom![id]
+export const recipeIds = (s: Data) => [...mainIds, ...Object.keys(s.custom || {}).map(Number)]
+export function recent(s: Data, d: string) {
+  const first = plus(d, -28)
+  return new Set(
+    Object.entries(s.meals)
+      .filter(([day]) => day >= first && day < d)
+      .map(([, m]) => m.recipe),
+  )
+}
+export function rejected(s: Data, ids: number[]) {
+  const feedback = { ...s.feedback }
+  for (const id of ids) feedback[id] = Math.min(8, (feedback[id] || 0) + 1)
+  return feedback
+}
 export const roles = ['Madlavning', 'Hjælp', 'Opvask']
 export const residents = (s: Data) => Object.keys(s.people).filter((k) => s.people[k].type === 'home')
 export function dinner(s: Data, recipe: number): Meal {
@@ -235,54 +263,71 @@ const aliases: Record<string, string> = {
   æggehvide: 'æg',
   tomater: 'tomat',
   jordnødder: 'peanut',
+  jordnød: 'peanut',
+  mandler: 'mandel',
+  nødder: 'mandel',
+  valnødder: 'valnød',
+  kikært: 'kikærter',
   løg: 'løg',
 }
 function tags(keys: string[]) {
   return keys
-    .map((k) => [k === 'coco' ? 'kokos' : foods[k][0], foods[k][4]].join(','))
+    .map((k) => [k === 'coco' ? 'kokos' : foods[k][0].split(' uden ')[0], foods[k][4]].join(','))
     .join(',')
     .toLowerCase()
 }
 function hits(text: string, v: string) {
   return text.includes(v) || (!!aliases[v] && text.includes(aliases[v]))
 }
+export function foodConflicts(keys: string[], allergy: string) {
+  const all = tags(keys)
+  return words(allergy).filter((v) => !['ingen', 'nej', 'ingen kendte'].includes(v) && hits(all, v))
+}
 export function restrictions(s: Data, m: Meal) {
   const blocks = new Set<string>(),
     unknown = new Set<string>()
   for (const c of courses(m)) {
     if (!c.people.length) blocks.add(c.title + ' mangler deltagere')
-    const r = recipes[c.recipe]
+    const r = recipeFor(s, c.recipe)
     for (const k of c.people) {
       const p = s.people[k],
         extra = c.title === 'Hovedret' && m.extras[k],
-        all = tags([...Object.keys(r.ingredients), ...(extra ? [extra] : [])])
+        keys = [...Object.keys(r.ingredients), ...(extra ? [extra] : [])]
       if (p.diet === 'Uafklaret' || !p.allergy.trim()) unknown.add(p.name)
       if ((p.diet === 'Veganer' && !r.vegan) || (extra && !allowed(p).includes(extra)))
         blocks.add(p.name + ' · Kost passer ikke til ' + c.title.toLowerCase())
+      const conflicts = foodConflicts(keys, p.allergy)
       for (const v of words(p.allergy)) {
         if (['ingen', 'nej', 'ingen kendte'].includes(v)) continue
-        if (hits(all, v)) blocks.add(p.name + ' · ' + c.title + ' indeholder muligvis ' + v)
+        if (conflicts.includes(v)) blocks.add(p.name + ' · ' + c.title + ' indeholder muligvis ' + v)
         else unknown.add(p.name)
       }
     }
   }
   return { blocks: [...blocks], unknown: [...unknown] }
 }
-export function rank(s: Data, m: Meal, w: string, goal = '', used: number[] = []) {
+export function rank(s: Data, m: Meal, d: string, goal = '', used: number[] = []) {
   const ppl = m.people.map((k) => s.people[k])
-  return mainIds
+  const w = monday(d),
+    history = recent(s, d)
+  // Rotate equally suitable meals across calendar dates, including a family's very first week.
+  const dayNumber = Date.parse(d) / 86400000
+  return recipeIds(s)
     .filter((recipe) => !restrictions(s, { ...m, recipe }).blocks.length)
     .map((id) => {
-      const r = recipes[id],
+      const r = recipeFor(s, id),
         keys = Object.keys(r.ingredients),
         text = r.title.toLowerCase() + ',' + tags(keys)
       let score =
         (Object.values(s.suggest).some((x) => x.trim() && text.includes(x.trim().toLowerCase()))
           ? 9
           : 0) +
-        (s.likes[id] ? 6 : 0) -
+        (s.likes[id] ? 8 : 0) -
+        (s.feedback?.[id] || 0) * 5 +
+        Math.sin(dayNumber * 3.731 + id * 7.93) -
+        (history.has(id) ? 60 : 0) -
         (used.includes(id) ? 50 : 0) +
-        keys.filter((k) => used.some((v) => recipes[v].ingredients[k])).length * 0.5
+        keys.filter((k) => used.some((v) => recipeFor(s, v).ingredients[k])).length * 0.5
       for (const p of ppl)
         score +=
           (p.confidence === 'Nybegynder' && r.quick ? 2 : 0) +
@@ -313,7 +358,7 @@ export function elapsed(s: Data, m: Meal, next?: Meal) {
       : courses(m).reduce(
           (a, c) =>
             a +
-            recipes[c.recipe].time +
+            recipeFor(s, c.recipe).time +
             batches(
               c.recipe,
               (portions(s, c.people) + (m.left && next ? portions(s, next.people) : 0)) * c.factor,
@@ -321,7 +366,7 @@ export function elapsed(s: Data, m: Meal, next?: Meal) {
           0,
         )) +
     (Object.keys(m.extras).length
-      ? (m.from ? 2 : 0) + Math.max(0, recipes[m.recipe].active + 2 - recipes[m.recipe].time)
+      ? (m.from ? 2 : 0) + Math.max(0, recipeFor(s, m.recipe).active + 2 - recipeFor(s, m.recipe).time)
       : 0)
   )
 }
@@ -336,7 +381,7 @@ export function details(s: Data, d: string, m: Meal = s.meals[d]) {
     ingredients[k] = (ingredients[k] || 0) + n
   }
   for (const c of courses(m)) {
-    const r = recipes[c.recipe],
+    const r = recipeFor(s, c.recipe),
       main = c.title === 'Hovedret',
       n = (portions(s, c.people) + (main && m.left && next ? portions(s, next.people) : 0)) * c.factor
     if (main) portionsMain = n
@@ -375,7 +420,7 @@ export function details(s: Data, d: string, m: Meal = s.meals[d]) {
               ' ' +
               foods[k][0].toLowerCase(),
           ),
-          t,
+          t || undefined,
         ])
       if (m.left)
         steps.push([
@@ -442,7 +487,7 @@ export function timeline(s: Data, m: Meal) {
   ]
   const tasks = list
     .map((c) => {
-      const duration = recipes[c.recipe].time + batches(c.recipe, portions(s, c.people) * c.factor)
+      const duration = recipeFor(s, c.recipe).time + batches(c.recipe, portions(s, c.people) * c.factor)
       const end = c.title === 'Forret' ? at : c.title === 'Dessert' ? mainAt + 40 : mainAt
       return { end, duration, c }
     })
@@ -455,7 +500,7 @@ export function timeline(s: Data, m: Meal) {
       clock(start),
       cap(t.c.title) +
         ' · ' +
-        recipes[t.c.recipe].title +
+        recipeFor(s, t.c.recipe).title +
         '. ' +
         t.duration +
         ' min. Servér kl. ' +

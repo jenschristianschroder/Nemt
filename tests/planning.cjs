@@ -82,7 +82,7 @@ if (!origin.startsWith('http://127.0.0.1:')) throw Error('Run against the local 
     await next()
     const locked = p.locator('.planRecipe').first()
     await locked.locator('button').first().click()
-    await locked.locator('button').last().click()
+    await p.locator('.pickRow .row').first().click()
     const title = await locked.locator('b').textContent()
     await click('Ret dage og deltagere')
     await next()
@@ -113,8 +113,8 @@ if (!origin.startsWith('http://127.0.0.1:')) throw Error('Run against the local 
     await start.fill('2030-12-28')
     await end.fill('2031-01-08')
     await next()
-    await click('Få AI-forslag')
-    await p.getByText('Testforslag', { exact: true }).waitFor()
+    await p.getByText('AI · Testforslag', { exact: true }).waitFor()
+    assert.equal(calls.length, 1)
     assert.equal(calls[0].length, 7)
     assert.equal(calls[0][0].date, '2030-12-30')
     assert.equal(calls[0][0].attendees.length, 4)
@@ -127,6 +127,20 @@ if (!origin.startsWith('http://127.0.0.1:')) throw Error('Run against the local 
       calls[1].map((d) => d.date),
       ['2031-01-06', '2031-01-07', '2031-01-08'],
     )
+    await click('Luk')
+    await plan()
+    await click('Planlæg med AI')
+    await next()
+    await button('Gem madplan').waitFor()
+    assert.equal(calls.length, 2)
+    await click('Luk')
+    await p.route('**/api/chef', (route) =>
+      route.fulfill({ status: 429, json: { error: 'Dagens grænse er nået.' } }),
+    )
+    await plan()
+    await next()
+    await p.getByText(/Dagens AI-grænse er nået/).waitFor()
+    assert(await button('Gem madplan').isEnabled())
     assert.deepEqual(errors, [])
     console.log('Mock AI excludes skipped and locked nights and maps each group by date')
   } finally {

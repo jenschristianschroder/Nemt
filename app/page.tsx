@@ -29,9 +29,9 @@ import {
   PartyPopper,
   Sparkles,
   ListChecks,
-  RefreshCw,
 } from 'lucide-react'
-import { recipes, photo, foods, mainIds } from '../lib/recipes'
+import { NewRecipe, RecipePicker, Sources } from './recipe-picker'
+import { photo, foods } from '../lib/recipes'
 import {
   type Meal,
   type Data,
@@ -47,6 +47,9 @@ import {
   details,
   roles,
   rank,
+  recipeFor,
+  recipeIds,
+  rejected,
   courses,
   restrictions,
   quantity,
@@ -77,6 +80,7 @@ type Panel =
   | 'guest'
   | 'add'
   | 'swap'
+  | 'create'
   | 'roles'
   | 'recipe'
   | 'meal'
@@ -106,7 +110,6 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
     [panels, stack] = useState<Panel[]>([]),
     [cooking, cook] = useState(false),
     [draft, setDraft] = useState<Meal>(),
-    [offset, setOffset] = useState(0),
     [toast, tell] = useState(''),
     [time, clock] = useState(Date.now),
     [person, edit] = useState(''),
@@ -126,20 +129,21 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
     }
   }, [])
   const panel = panels.at(-1),
-    m = s.meals[d] || dinner(s, rank(s, dinner(s, 0), monday(d))[0] ?? 0),
-    r = recipes[m.recipe],
+    m = s.meals[d] || dinner(s, rank(s, dinner(s, 0), d)[0] ?? 0),
+    r = recipeFor(s, m.recipe),
     info = details(s, d, m),
     fav = s.likes[m.recipe],
     conflicts = restrictions(s, m).blocks,
     dates = week(w)
   const baseline = useRef<Meal | undefined>(undefined)
   const open = (v: Panel) => {
+    tell('')
     if ((v === 'guest' && panel !== 'party') || v === 'party') baseline.current = s.meals[d]
     if (v === 'guest') {
       setDraft(draft && panel === 'party' ? draft : m)
       staged({})
     }
-    if (v === 'swap') setOffset(0)
+
     if (v === 'party')
       setDraft({ ...m, party: m.party || { time: '18:30', allow: 90, budget: 0, courses: {} } })
     stack([...panels, v])
@@ -150,6 +154,10 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
     const parsed = schema.safeParse(data)
     if (!parsed.success) {
       tell('Kontrollér felterne og deltagere. Ændringerne blev ikke gemt.')
+      return false
+    }
+    if (JSON.stringify(parsed.data).length > 480000) {
+      tell('Familien har ikke mere plads. Ændringerne blev ikke gemt.')
       return false
     }
     family.update(parsed.data)
@@ -174,7 +182,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
     if (!s.meals[when] && !s.skipped?.[when])
       save({
         ...s,
-        meals: { ...s.meals, [when]: dinner(s, rank(s, dinner(s, 0), monday(when))[0] ?? 0) },
+        meals: { ...s.meals, [when]: dinner(s, rank(s, dinner(s, 0), when)[0] ?? 0) },
       })
   }
   function toggle() {
@@ -430,6 +438,13 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
           Planlæg aftensmad
         </button>
       </div>
+      {base?.ai && (
+        <button className="line createShortcut" onClick={() => open('create')}>
+          <Plus />
+          Ny opskrift fra link, billede eller idé
+          <ChevronRight />
+        </button>
+      )}
       <div className="days">
         {dates.map((dt) => {
           const a = s.meals[dt],
@@ -443,15 +458,9 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
                 className="dayBody"
                 onClick={() => {
                   select(dt)
-                  if (s.skipped?.[dt]) {
+                  if (!a) {
                     open('swap')
                     return
-                  }
-                  if (!a) {
-                    save({
-                      ...s,
-                      meals: { ...s.meals, [dt]: dinner(s, rank(s, dinner(s, 0), w)[0] ?? 0) },
-                    })
                   }
                   open('meal')
                 }}
@@ -462,7 +471,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
                 {a ? (
                   <>
                     <img src={photo(a.recipe)} alt="" />
-                    <span className="dayName">{recipes[a.recipe].title}</span>
+                    <span className="dayName">{recipeFor(s, a.recipe).title}</span>
                     <span className="dayMeta">
                       <span>
                         <Clock3 />
@@ -614,11 +623,6 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
       </button>
     </>
   )
-  const opts = rank(s, m, monday(d)).filter(
-    (id) =>
-      (!s.meals[d] || id !== m.recipe) &&
-      (!m.party || elapsed(s, { ...m, recipe: id }) <= m.party.allow),
-  )
   const guestState = { ...s, people: { ...s.people, ...guestDraft } }
   const inParty = panels.includes('party')
   const attendee = draft || m
@@ -769,7 +773,8 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
   const title: Record<Panel, string> = {
     guest: 'Hvem spiser med?',
     add: person ? 'Redigér profil' : 'Tilføj gæst',
-    swap: s.skipped?.[d] ? 'Tilføj en ret' : 'Byt ret',
+    swap: s.meals[d] ? 'Byt ret' : 'Tilføj en ret',
+    create: 'Ny opskrift med AI',
     roles: 'Fordel opgaver',
     meal: day(d) + ' ' + date(d),
     recipe: r.title,
@@ -834,7 +839,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
                   }}
                 >
                   <Timer />
-                  {recipes[v.recipe].title} ·{' '}
+                  {recipeFor(s, v.recipe).title} ·{' '}
                   {k === d ? timer : Math.max(0, Math.ceil((v.timer! - time) / 1000)) + ' sek.'}
                 </button>
               ))}
@@ -917,39 +922,49 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
               </button>
             </>
           )}
+          {panel === 'create' && base?.ai && (
+            <NewRecipe
+              s={s}
+              d={now}
+              meal={dinner(s, 0)}
+              saveOnly
+              choose={(id, recipe) => {
+                if (
+                  recipe &&
+                  save({
+                    ...s,
+                    custom: { ...s.custom, [id]: recipe },
+                    likes: { ...s.likes, [id]: true },
+                  })
+                ) {
+                  back()
+                  tell('Gemt i Favoritter · Vælg retten, når I planlægger')
+                }
+              }}
+            />
+          )}
           {panel === 'swap' && (
-            <>
-              <p>Vælg en ny ret til {day(d).toLowerCase()}.</p>
-              {[...opts.slice(offset), ...opts.slice(0, offset)].slice(0, 3).map((k) => (
-                <button
-                  key={k}
-                  className="wide row"
-                  onClick={() => {
-                    if (change(newRecipe(m, k))) {
-                      back()
-                      tell('Retten er skiftet')
-                    }
-                  }}
-                >
-                  <img className="thumb" src={photo(k)} alt="" />
-                  <span className="grow">
-                    {recipes[k].title}
-                    <small>
-                      {elapsed(s, { ...m, recipe: k })} min. ·{' '}
-                      {recipes[k].vegan ? 'Vegansk' : 'Vegetarisk'}
-                    </small>
-                  </span>
-                  <ChevronRight />
-                </button>
-              ))}
-              {!opts.length && <p>Ingen andre retter passer. Tjek profiler og tilvalg.</p>}
-              {opts.length > 3 && (
-                <button className="wide outline" onClick={() => setOffset((offset + 3) % opts.length)}>
-                  <RefreshCw />
-                  Vis tre andre
-                </button>
-              )}
-            </>
+            <RecipePicker
+              s={s}
+              meal={m}
+              d={d}
+              ai={!!base?.ai}
+              exclude={!!s.meals[d]}
+              like={(id) => save({ ...s, likes: { ...s.likes, [id]: !s.likes[id] } })}
+              choose={(id, recipe, like) => {
+                if (
+                  change(newRecipe(m, id), {
+                    ...s,
+                    ...(s.meals[d] ? { feedback: rejected(s, [m.recipe]) } : {}),
+                    ...(recipe ? { custom: { ...s.custom, [id]: recipe } } : {}),
+                    ...(like ? { likes: { ...s.likes, [id]: true } } : {}),
+                  })
+                ) {
+                  back()
+                  tell('Retten er skiftet')
+                }
+              }}
+            />
           )}
           {panel === 'recipe' && (
             <>
@@ -970,7 +985,12 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
                 </p>
               ))}
               <p>{storage}</p>
-              <small>Opskrift fra Nemt · Portionsbillede til inspiration</small>
+              <small>
+                {s.custom?.[m.recipe]
+                  ? 'AI-opskrift · Tjek altid allergener, mængder og tilberedning.'
+                  : 'Opskrift fra Nemt · Portionsbillede til inspiration'}
+              </small>
+              <Sources sources={r.sources} />
               <a
                 className="row"
                 href="https://www.foodsafety.gov/keep-food-safe/4-steps-to-food-safety"
@@ -1161,7 +1181,7 @@ function EventEditor({
         const main = title === 'Hovedret',
           course = main ? draft : p.courses[title]
         const choices = main
-          ? mainIds
+          ? recipeIds(s)
           : title === 'Dessert'
             ? [9]
             : title === 'Forret'
@@ -1187,7 +1207,7 @@ function EventEditor({
                 {!main && <option value={-1}>Ingen</option>}
                 {choices.map((id) => (
                   <option key={id} value={id}>
-                    {recipes[id].title}
+                    {recipeFor(s, id).title}
                   </option>
                 ))}
               </select>
@@ -1259,7 +1279,7 @@ function EventEditor({
                   'Foreslå en hovedret, koordinér menu og giv en kort tidsplan med forberedelse dagen før.',
                   'party',
                 )
-                if (v.ids.length && rank(s, draft, monday(d)).includes(v.ids[0]))
+                if (v.ids.length && rank(s, draft, d).includes(v.ids[0]))
                   patch({ ...draft, recipe: v.ids[0] })
                 setAnswer(v.answer)
               } catch {

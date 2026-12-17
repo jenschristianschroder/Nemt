@@ -6,6 +6,7 @@ import {
   ChevronDown,
   ChevronLeft,
   Clock3,
+  Heart,
   LockKeyhole,
   LockKeyholeOpen,
   Plus,
@@ -21,7 +22,8 @@ import {
   monday,
   plus,
   profile,
-  rank,
+  rejected,
+  recipeFor,
   residents,
   restrictions,
   uid,
@@ -42,7 +44,8 @@ import {
   type PlanDay,
 } from '../lib/planning'
 import { chef } from '../lib/clientChef'
-import { photo, recipes } from '../lib/recipes'
+import { RecipePicker } from './recipe-picker'
+import { photo } from '../lib/recipes'
 import { Avatar, tick } from './ui'
 import { ProfileForm } from './settings'
 
@@ -195,8 +198,19 @@ export function Proposal({
   const [msg, say] = useState('')
   const [busy, wait] = useState(false)
   const [batch, setBatch] = useState(0)
+  const [useAI, setAI] = useState(ai)
+  const [picking, pick] = useState('')
+  const [custom, addRecipe] = useState<NonNullable<Data['custom']>>({})
+  const [likes, setLikes] = useState<Data['likes']>({})
+  const [dismissed, dismiss] = useState<number[]>([])
   const top = useRef<HTMLDivElement>(null)
-  const s = { ...initial, people: { ...initial.people, ...guests } }
+  const s: Data = {
+    ...initial,
+    custom: { ...initial.custom, ...custom },
+    likes: { ...initial.likes, ...likes },
+    feedback: rejected(initial, dismissed),
+    people: { ...initial.people, ...guests },
+  }
   const dates = period(start, end)
   const plan: Plan = Object.fromEntries(dates.map((d) => [d, edits[d] || planDay(s, d)]))
   const included = dates.filter((d) => plan[d].mode === 'plan')
@@ -216,7 +230,11 @@ export function Proposal({
     setBatch(0)
   }
   function changeStep(next: boolean) {
-    if (next) update(propose(s, plan, goal))
+    if (next) {
+      const draft = propose(s, plan, goal)
+      update(draft)
+      if (ai && useAI && askOnReview) void askChef(draft, groups[0])
+    }
     setReview(next)
     edit('')
     const sheet = top.current?.closest('dialog')
@@ -264,6 +282,7 @@ export function Proposal({
     editable.slice(i * 7, i * 7 + 7),
   )
   const group = groups[batch] || groups[0] || []
+  const askOnReview = !!groups[0]?.some((d) => !plan[d].suggested)
   const removed = skipped.filter((d) => s.meals[d])
   const noChanges = !included.length && !skipped.some((d) => !s.skipped?.[d])
   const showPicker = (key: string) => {
@@ -276,30 +295,112 @@ export function Proposal({
       top.current?.querySelector('.dinerPicker')?.scrollIntoView({ block: 'nearest' }),
     )
   }
-  async function askChef() {
+  async function askChef(draft: Plan, targeted: string[], refresh = false) {
     wait(true)
+    say('Planlægger med AI …')
     try {
       const result = await chef(
         s,
-        group.map((d) => plan[d].meal),
+        targeted.map((d) => draft[d].meal),
         goal + ' ' + note,
         'week',
-        group,
+        targeted,
+        dates
+          .filter((d) => !targeted.includes(d) && draft[d].mode !== 'skip')
+          .map((d) => draft[d].meal.recipe),
+        refresh,
       )
-      const next = { ...edits }
-      group.forEach((d, i) => {
-        const item = plan[d]
-        const id = result.ids[i]
-        if (rank(s, item.meal, monday(d)).includes(id))
-          next[d] = { ...item, meal: newRecipe(item.meal, id) }
+      const next = { ...edits, ...draft }
+      targeted.forEach((d, i) => {
+        const item = draft[d]
+        next[d] = { ...item, meal: newRecipe(item.meal, result.ids[i]) }
       })
+      if (refresh)
+        dismiss([
+          ...dismissed,
+          ...targeted
+            .filter((d) => draft[d].meal.recipe !== next[d].meal.recipe)
+            .map((d) => draft[d].meal.recipe),
+        ])
       setEdits(next)
-      say(result.answer)
-    } catch {
-      say('AI er ikke tilgængelig. Forslaget fra opskriftssamlingen er bevaret.')
+      say('AI · ' + result.answer)
+    } catch (e) {
+      say(
+        ((e as { status?: number }).status === 429
+          ? 'Dagens AI-grænse er nået.'
+          : 'AI er ikke tilgængelig.') + ' Forslaget fra opskriftssamlingen er bevaret.',
+      )
     } finally {
       wait(false)
     }
+  }
+  function finish() {
+    const saved = applyPlan(live, plan, guests)
+    const chosen = new Set(Object.values(saved.meals).map((m) => m.recipe))
+    const keep = Object.fromEntries(
+      Object.entries(custom).filter(([id]) => chosen.has(Number(id)) || likes[id]),
+    )
+    commit(
+      {
+        ...saved,
+        likes: { ...live.likes, ...likes },
+        custom: { ...live.custom, ...keep },
+        feedback: rejected(live, dismissed),
+      },
+      start,
+    )
+  }
+  function openPicker(d: string) {
+    const previous = picking
+    pick(d)
+    edit('')
+    const sheet = top.current?.closest('dialog')
+    if (sheet) sheet.scrollTop = 0
+    if (!d)
+      requestAnimationFrame(() =>
+        top.current
+          ?.querySelector('[data-date="' + previous + '"]')
+          ?.scrollIntoView({ block: 'center' }),
+      )
+  }
+  if (picking) {
+    const item = plan[picking]
+    const meal = item.meal
+    return (
+      <div ref={top}>
+        <button className="planLink" onClick={() => openPicker('')}>
+          <ChevronLeft />
+          Tilbage til madplan
+        </button>
+        <RecipePicker
+          s={s}
+          meal={meal}
+          d={picking}
+          ai={ai}
+          favourites={!review}
+          exclude={review}
+          used={dates
+            .filter(
+              (d) =>
+                d !== picking &&
+                plan[d].mode !== 'skip' &&
+                (plan[d].suggested || plan[d].mode === 'keep'),
+            )
+            .map((d) => plan[d].meal.recipe)}
+          like={(id) => setLikes({ ...likes, [id]: !s.likes[id] })}
+          choose={(id, recipe, favourite) => {
+            if (recipe) addRecipe({ ...custom, [id]: recipe })
+            if (favourite) setLikes({ ...likes, [id]: true })
+            if (id !== meal.recipe && (item.suggested || s.meals[picking]))
+              dismiss([...dismissed, meal.recipe])
+            update({
+              [picking]: { ...item, suggested: true, meal: { ...newRecipe(meal, id), locked: true } },
+            })
+            openPicker('')
+          }}
+        />
+      </div>
+    )
   }
   return (
     <div ref={top} className="mealPlanner" tabIndex={-1}>
@@ -341,6 +442,32 @@ export function Proposal({
             </p>
           ) : (
             <>
+              {ai && askOnReview && (
+                <div className="plannerAI">
+                  <button className="spread wide" aria-pressed={useAI} onClick={() => setAI(!useAI)}>
+                    <span className="line">
+                      <Sparkles />
+                      Planlæg med AI
+                    </span>
+                    {tick(useAI, true)}
+                  </button>
+                  {useAI && (
+                    <>
+                      <input
+                        aria-label="Ønsker til madplanen"
+                        value={note}
+                        onChange={(e) => setNote(e.target.value)}
+                        maxLength={160}
+                        placeholder="Fx mere asiatisk og mild mad"
+                      />
+                      <small>
+                        Ét AI-forsøg for {rangeLabel(groups[0])}. Ønsker og kosthensyn sendes til
+                        OpenAI. {groups.length > 1 ? 'Resten planlægges lokalt.' : ''}
+                      </small>
+                    </>
+                  )}
+                </div>
+              )}
               <div className="spread planHeading">
                 <h3>Hvem spiser med?</h3>
                 <button
@@ -353,7 +480,10 @@ export function Proposal({
                   Vælg for alle
                 </button>
               </div>
-              <small>Fjern fluebenet for at springe en dag over.</small>
+              <small>
+                Fjern fluebenet for at springe over. Tryk på hjertet for at vælge en favorit eller ny
+                ret.
+              </small>
               {editing === 'all' && picker('all')}
               <div className="planDates">
                 {dates.map((d) => {
@@ -424,7 +554,30 @@ export function Proposal({
                             Ingen middag
                           </button>
                         )}
+                        {selected && (
+                          <button
+                            className="icon planHeart"
+                            aria-label={'Vælg favorit eller ny ret ' + label}
+                            onClick={() => openPicker(d)}
+                          >
+                            <Heart fill={meal.locked ? 'currentColor' : 'none'} />
+                          </button>
+                        )}
                       </div>
+                      {selected && meal.locked && (
+                        <button
+                          className="planLink pinned"
+                          data-date={d}
+                          onClick={() =>
+                            update({
+                              [d]: { ...plan[d], meal: { ...meal, locked: false }, suggested: false },
+                            })
+                          }
+                        >
+                          <LockKeyhole />
+                          {recipeFor(s, meal.recipe).title} · Lås op
+                        </button>
+                      )}
                       {editing === d && picker(d)}
                     </div>
                   )
@@ -477,6 +630,11 @@ export function Proposal({
           {goal === 'Lav energi' && (
             <small>Prioriterer nemme retter. Tjek lageret i indkøbslisten.</small>
           )}
+          {msg && (
+            <p role="status" className="aiStatus">
+              {msg}
+            </p>
+          )}
           {dates.map((d) => {
             const item = plan[d],
               { meal, mode } = item
@@ -487,22 +645,22 @@ export function Proposal({
                   <span>{title}</span>
                   <span>
                     Ingen middag
-                    {s.meals[d] && <small>{recipes[s.meals[d].recipe].title} fjernes</small>}
+                    {s.meals[d] && <small>{recipeFor(s, s.meals[d].recipe).title} fjernes</small>}
                   </span>
                 </div>
               )
-            const opts = rank(s, meal, monday(d))
+
             const nextMeal = plan[plus(d, 1)]?.meal || s.meals[plus(d, 1)]
             const warning = restrictions(s, meal).blocks[0]
             return (
-              <div key={d} className="row planRecipe">
+              <div key={d} className="row planRecipe" data-date={d}>
                 <img className="thumb" src={photo(meal.recipe)} alt="" />
                 <span className="grow">
                   <small>
                     {title}
                     {mode === 'keep' ? ' · Beholdes' : ''}
                   </small>
-                  <b>{recipes[meal.recipe].title}</b>
+                  <b>{recipeFor(s, meal.recipe).title}</b>
                   <small className="recipeStats">
                     <Clock3 />
                     {elapsed(s, meal, nextMeal)} min. <Users />
@@ -516,15 +674,8 @@ export function Proposal({
                       className="icon"
                       title="Byt ret"
                       aria-label={'Byt ret ' + title}
-                      disabled={busy || meal.locked || opts.length < 2}
-                      onClick={() =>
-                        update({
-                          [d]: {
-                            ...item,
-                            meal: newRecipe(meal, opts[(opts.indexOf(meal.recipe) + 1) % opts.length]),
-                          },
-                        })
-                      }
+                      disabled={busy || meal.locked}
+                      onClick={() => openPicker(d)}
                     >
                       <Shuffle />
                     </button>
@@ -548,12 +699,13 @@ export function Proposal({
           })}
           {!!included.length && (
             <>
-              <small>
-                {msg ||
-                  (ai
+              {!msg && (
+                <small>
+                  {ai
                     ? 'Forslag fra opskriftssamlingen.'
-                    : 'AI er ikke tilgængelig. Forslag fra den gemte opskriftssamling.')}
-              </small>
+                    : 'AI er ikke tilgængelig. Forslag fra den gemte opskriftssamling.'}
+                </small>
+              )}
               {ai && !!group.length && (
                 <>
                   {groups.length > 1 && (
@@ -579,7 +731,11 @@ export function Proposal({
                     maxLength={160}
                     onChange={(e) => setNote(e.target.value)}
                   />
-                  <button className="outline" disabled={busy || invalid} onClick={askChef}>
+                  <button
+                    className="outline"
+                    disabled={busy || invalid}
+                    onClick={() => askChef(plan, group, true)}
+                  >
                     <Sparkles />
                     {busy ? 'Planlægger …' : 'Få AI-forslag'}
                   </button>
@@ -588,7 +744,11 @@ export function Proposal({
               <button
                 className="outline"
                 disabled={busy || !editable.length}
-                onClick={() => update(propose(s, plan, goal, true))}
+                onClick={() => {
+                  const ids = editable.map((d) => plan[d].meal.recipe)
+                  dismiss([...dismissed, ...ids])
+                  update(propose({ ...s, feedback: rejected(s, ids) }, plan, goal, true))
+                }}
               >
                 <RefreshCw />
                 Skift ulåste retter
@@ -623,7 +783,7 @@ export function Proposal({
           <button
             className="primary"
             disabled={!!problem || changed || busy || invalid || noChanges}
-            onClick={() => (review ? commit(applyPlan(live, plan, guests), start) : changeStep(true))}
+            onClick={() => (review ? finish() : changeStep(true))}
           >
             {review ? (
               <>
@@ -632,7 +792,10 @@ export function Proposal({
               </>
             ) : (
               <>
-                {included.length ? 'Se forslag · ' + countLabel(included.length) : 'Se ændringer'}
+                {included.length
+                  ? (ai && useAI && askOnReview ? 'Se AI-forslag · ' : 'Se forslag · ') +
+                    countLabel(included.length)
+                  : 'Se ændringer'}
                 <ArrowRight />
               </>
             )}

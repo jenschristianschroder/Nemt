@@ -1,4 +1,4 @@
-const name = 'nemt-v2'
+const name = 'nemt-v3'
 self.addEventListener('install', (e) =>
   e.waitUntil(
     (async () => {
@@ -6,9 +6,10 @@ self.addEventListener('install', (e) =>
       await c.addAll([
         '/',
         '/mark.svg',
+        '/food/ai.svg',
         '/app.webmanifest',
         '/icon-192.png',
-        ...Array.from({ length: 12 }, (_, i) => '/food/' + i + '.webp'),
+        ...Array.from({ length: 102 }, (_, i) => '/food/' + i + '.webp'),
       ])
       const html = await (await c.match('/')).text()
       const urls = [...html.matchAll(/(?:src|href)="(\/_next\/static\/[^"]+)"/g)].map((v) =>
@@ -20,7 +21,7 @@ self.addEventListener('install', (e) =>
   ),
 )
 self.addEventListener('activate', (e) =>
-  e.waitUntil(Promise.all([self.clients.claim(), caches.delete('nemt-v1')])),
+  e.waitUntil(Promise.all([self.clients.claim(), caches.delete('nemt-v2')])),
 )
 self.addEventListener('fetch', (e) => {
   const u = new URL(e.request.url)

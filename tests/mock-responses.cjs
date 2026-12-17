@@ -1,0 +1,58 @@
+// Preload in an isolated local test server only. Never uses a real OpenAI credential.
+if (process.env.OPENAI_API_KEY !== 'nemt-test') throw Error('Start only with the test key')
+const original = global.fetch
+global.fetch = async (url, options) => {
+  if (String(url) !== 'https://api.openai.com/v1/responses') return original(url, options)
+  const req = JSON.parse(options.body)
+  const answer = (value, annotations = []) =>
+    Response.json({
+      usage: { input_tokens: 100, output_tokens: 80 },
+      output: [
+        {
+          type: 'message',
+          content: [
+            {
+              type: 'output_text',
+              text: typeof value === 'string' ? value : JSON.stringify(value),
+              annotations,
+            },
+          ],
+        },
+      ],
+    })
+  if (req.tools) {
+    if (req.input !== 'https://www.facebook.com/reel/123/') return answer('Ikke tilgængelig.')
+    return answer('En lignende ret med broccoli og tofu.', [
+      { type: 'url_citation', title: 'Grøn mad', url: 'https://example.com/ret' },
+    ])
+  }
+  if (Array.isArray(req.input)) {
+    const [msg, image] = req.input[0].content
+    const brief = JSON.parse(msg.text)
+    if (
+      !image?.image_url.startsWith('data:image/jpeg;base64,/9j/') ||
+      !brief.required.includes('broc') ||
+      brief.maxTime !== 20 ||
+      !brief.question.includes('lignende ret')
+    )
+      return Response.error()
+    return answer({
+      title: 'Sprød tofu med broccoli',
+      description: 'En grøn panderet med et strejf af citron.',
+      time: 18,
+      active: 12,
+      ingredients: [
+        { key: 'broc', amount: 150 },
+        { key: 'tofu', amount: 120 },
+        { key: 'lemon', amount: 0.25 },
+      ],
+      prep: ['Skyl broccoli'],
+      steps: [
+        { title: 'Steg tofu', body: 'Steg tofutern gyldne på en slip let-pande.', minutes: 8 },
+        { title: 'Anret', body: 'Kog broccolien mør og anret med citron.', minutes: 0 },
+      ],
+    })
+  }
+  const { days } = JSON.parse(req.input)
+  return answer({ ids: days.map((d) => d.options[0]), answer: 'En varieret madplan.' })
+}
