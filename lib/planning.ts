@@ -1,0 +1,95 @@
+import { dinner, monday, plus, rank, setAttendance, type Data, type Meal } from './model'
+import { same } from './sync'
+
+export type PlanDay = {
+  mode: 'plan' | 'skip' | 'keep'
+  meal: Meal
+  suggested?: boolean
+}
+export type Plan = Record<string, PlanDay>
+export const maxDays = 31
+
+export function period(start: string, end: string) {
+  const count = (Date.parse(end) - Date.parse(start)) / 86400000 + 1
+  if (!(count >= 1 && count <= maxDays) || start.length !== 10 || end.length !== 10) return []
+  return Array.from({ length: count }, (_, i) => plus(start, i))
+}
+
+export const newRecipe = (m: Meal, recipe: number): Meal => ({
+  ...m,
+  recipe,
+  prep: [],
+  step: 0,
+  timer: undefined,
+})
+
+export function protectedMeal(m: Meal) {
+  if (m.party) return 'Selskab'
+  if (m.left || m.from) return 'Rester'
+  if (m.step || m.timer) return 'Madlavning i gang'
+  if (m.locked) return 'Låst ret'
+  return ''
+}
+
+export function planDay(s: Data, d: string): PlanDay {
+  const meal = s.meals[d] || dinner(s, 0)
+  return { mode: protectedMeal(meal) ? 'keep' : s.skipped?.[d] ? 'skip' : 'plan', meal }
+}
+
+export function withDiners(day: PlanDay, people: string[]): PlanDay {
+  if (day.mode !== 'plan' || same(day.meal.people, people)) return day
+  return { ...day, meal: setAttendance(day.meal, people), suggested: false }
+}
+
+// Preserve manual swaps on returning from review. Only refresh unlocked dates on request.
+export function propose(s: Data, plan: Plan, goal: string, refresh = false) {
+  const next = { ...plan }
+  const used: number[] = []
+  for (const [d, { mode, meal, suggested }] of Object.entries(plan)) {
+    if (mode === 'skip') continue
+    if (mode === 'plan' && !meal.locked && (refresh || !suggested)) {
+      const options = rank(s, meal, monday(d), goal, used)
+      const prior = goal === 'Gentag sidste uge' ? s.meals[plus(d, -7)]?.recipe : undefined
+      const id =
+        prior != null && options.includes(prior)
+          ? prior
+          : (options.find((n) => n !== meal.recipe && !used.includes(n)) ??
+            options.find((n) => n !== meal.recipe) ??
+            options[0] ??
+            meal.recipe)
+      next[d] = { mode, meal: newRecipe(meal, id), suggested: true }
+    }
+    used.push(next[d].meal.recipe)
+  }
+  return next
+}
+
+export function planChanged(live: Data, initial: Data, plan: Plan) {
+  return (
+    !same(live.people, initial.people) ||
+    Object.entries(plan).some(
+      ([d, day]) =>
+        day.mode !== 'keep' &&
+        (!same(live.meals[d], initial.meals[d]) || live.skipped?.[d] !== initial.skipped?.[d]),
+    )
+  )
+}
+
+// Start with the latest household so unrelated edits made while planning are retained.
+export function applyPlan(live: Data, plan: Plan, guests: Data['people'] = {}): Data {
+  const meals = { ...live.meals },
+    skipped = { ...live.skipped },
+    people = { ...live.people }
+  for (const [d, { mode, meal }] of Object.entries(plan)) {
+    if (mode === 'keep' || (meals[d] && protectedMeal(meals[d]))) continue
+    if (mode === 'skip') {
+      delete meals[d]
+      skipped[d] = true
+    } else {
+      delete skipped[d]
+      meals[d] = meal
+      for (const id of meal.people) if (guests[id]) people[id] = guests[id]
+    }
+  }
+  return { ...live, meals, skipped, people }
+}

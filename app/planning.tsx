@@ -1,0 +1,644 @@
+import { useRef, useState } from 'react'
+import {
+  ArrowRight,
+  CalendarDays,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  Clock3,
+  LockKeyhole,
+  LockKeyholeOpen,
+  Plus,
+  RefreshCw,
+  Shuffle,
+  Sparkles,
+  Users,
+} from 'lucide-react'
+import {
+  date,
+  day,
+  elapsed,
+  monday,
+  plus,
+  profile,
+  rank,
+  residents,
+  restrictions,
+  uid,
+  type Data,
+  type Person,
+} from '../lib/model'
+import {
+  applyPlan,
+  maxDays,
+  newRecipe,
+  period,
+  planChanged,
+  planDay,
+  propose,
+  protectedMeal,
+  withDiners,
+  type Plan,
+  type PlanDay,
+} from '../lib/planning'
+import { chef } from '../lib/clientChef'
+import { photo, recipes } from '../lib/recipes'
+import { Avatar, tick } from './ui'
+import { ProfileForm } from './settings'
+
+const shortDate = (d: string) => date(d, { day: 'numeric', month: 'short' })
+const rangeLabel = (days: string[]) =>
+  days.length === 1 ? shortDate(days[0]) : shortDate(days[0]) + ' – ' + shortDate(days.at(-1)!)
+const countLabel = (n: number) => (n === 1 ? '1 middag' : n + ' middage')
+
+function DateField({
+  label,
+  value,
+  change,
+}: {
+  label: string
+  value: string
+  change: (value: string) => void
+}) {
+  return (
+    <label className="planDate">
+      <CalendarDays />
+      <span>{label}</span>
+      <b>{value && value.length === 10 ? shortDate(value) + ' ' + value.slice(0, 4) : 'Vælg dato'}</b>
+      <input type="date" aria-label={label} value={value} onChange={(e) => change(e.target.value)} />
+    </label>
+  )
+}
+
+function Faces({ people, selected }: { people: Data['people']; selected: string[] }) {
+  return (
+    <span className="planFaces" aria-hidden="true">
+      {selected.slice(0, 4).map((k) => (
+        <Avatar key={k} id={k} name={people[k].name} />
+      ))}
+      {selected.length > 4 && <span className="avatar">+{selected.length - 4}</span>}
+    </span>
+  )
+}
+
+function DinerPicker({
+  s,
+  selected,
+  bulk,
+  done,
+  cancel,
+  add,
+}: {
+  s: Data
+  selected: string[]
+  bulk: boolean
+  done: (people: string[]) => void
+  cancel: () => void
+  add: (key: string, person: Person) => void
+}) {
+  const [picked, pick] = useState(selected)
+  const [available, setAvailable] = useState(selected)
+  const [adding, setAdding] = useState(false)
+  const toggle = (id: string) =>
+    pick(picked.includes(id) ? picked.filter((k) => k !== id) : [...picked, id])
+  return (
+    <div className="dinerPicker">
+      {adding ? (
+        <>
+          <button className="planLink" onClick={() => setAdding(false)}>
+            <ChevronLeft />
+            Tilbage til deltagere
+          </button>
+          <ProfileForm
+            initial={profile('', 'once')}
+            submit={(person) => {
+              const key = uid()
+              add(key, person)
+              setAvailable([...available, key])
+              pick([...picked, key])
+              setAdding(false)
+            }}
+          />
+        </>
+      ) : (
+        <>
+          {bulk && <small>Gælder alle valgte dage. Du kan bagefter ændre én dag ad gangen.</small>}
+          {(['home', 'guest'] as const).map((type) => (
+            <div key={type}>
+              <b>{type === 'home' ? 'Husstand' : 'Gæster'}</b>
+              <div className="dinerChoices">
+                {Object.entries(s.people)
+                  .filter(
+                    ([id, p]) =>
+                      p.type === type ||
+                      (type === 'guest' && p.type === 'once' && available.includes(id)),
+                  )
+                  .map(([id, p]) => (
+                    <button
+                      key={id}
+                      aria-label={p.name}
+                      aria-pressed={picked.includes(id)}
+                      onClick={() => toggle(id)}
+                    >
+                      <Avatar id={id} name={p.name} />
+                      <span>{p.name}</span>
+                      {picked.includes(id) ? <Check /> : <Plus />}
+                    </button>
+                  ))}
+                {type === 'guest' && (
+                  <button className="planAdd" onClick={() => setAdding(true)}>
+                    <Plus />
+                    Ny gæst
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
+          <div className="spread">
+            <button className="planLink" onClick={cancel}>
+              Annuller
+            </button>
+            <button className="planDone" disabled={!picked.length} onClick={() => done(picked)}>
+              <Check />
+              {bulk ? 'Brug på alle valgte dage' : 'Færdig'}
+            </button>
+          </div>
+          {!picked.length && <small>Vælg mindst én person, eller spring dagen over.</small>}
+        </>
+      )}
+    </div>
+  )
+}
+
+export function Proposal({
+  s: live,
+  w,
+  now,
+  ai,
+  commit,
+}: {
+  s: Data
+  w: string
+  now: string
+  ai: boolean
+  commit: (v: Data, start: string) => void
+}) {
+  const [initial] = useState(live)
+  const [start, setStart] = useState(w === monday(now) ? now : w)
+  const [end, setEnd] = useState(plus(w, 6))
+  const [edits, setEdits] = useState<Plan>({})
+  const [guests, setGuests] = useState<Data['people']>({})
+  const [editing, edit] = useState('')
+  const [review, setReview] = useState(false)
+  const [goal, choose] = useState('Lidt af hvert')
+  const [note, setNote] = useState('')
+  const [msg, say] = useState('')
+  const [busy, wait] = useState(false)
+  const [batch, setBatch] = useState(0)
+  const top = useRef<HTMLDivElement>(null)
+  const s = { ...initial, people: { ...initial.people, ...guests } }
+  const dates = period(start, end)
+  const plan: Plan = Object.fromEntries(dates.map((d) => [d, edits[d] || planDay(s, d)]))
+  const included = dates.filter((d) => plan[d].mode === 'plan')
+  const skipped = dates.filter((d) => plan[d].mode === 'skip')
+  const changed = planChanged(live, initial, plan)
+  const problem =
+    !start || !end
+      ? 'Vælg både start- og slutdato.'
+      : end < start
+        ? 'Slutdatoen skal ligge på eller efter startdatoen.'
+        : !dates.length
+          ? 'Vælg op til ' + maxDays + ' dage ad gangen.'
+          : ''
+  const update = (patch: Plan) => {
+    setEdits({ ...edits, ...patch })
+    say('')
+    setBatch(0)
+  }
+  function changeStep(next: boolean) {
+    if (next) update(propose(s, plan, goal))
+    setReview(next)
+    edit('')
+    const sheet = top.current?.closest('dialog')
+    if (sheet) sheet.scrollTop = 0
+    top.current?.focus({ preventScroll: true })
+  }
+  function range(a: string, b: string) {
+    setStart(a)
+    setEnd(b)
+    edit('')
+  }
+  function picker(target: string) {
+    const bulk = target === 'all'
+    const first = plan[included[0]]?.meal.people
+    const common =
+      first &&
+      included.every((d) => {
+        const people = plan[d].meal.people
+        return people.length === first.length && people.every((k) => first.includes(k))
+      })
+    return (
+      <DinerPicker
+        key={target}
+        s={s}
+        bulk={bulk}
+        selected={bulk ? (common ? first : residents(s)) : plan[target].meal.people}
+        add={(k, p) => setGuests({ ...guests, [k]: p })}
+        cancel={() => edit('')}
+        done={(people) => {
+          const apply = bulk ? included : [target]
+          update(Object.fromEntries(apply.map((d) => [d, withDiners(plan[d], people)])))
+          edit('')
+        }}
+      />
+    )
+  }
+  const presets = [
+    [w === monday(now) ? 'Resten af ugen' : 'Valgt uge', w === monday(now) ? now : w, plus(w, 6)],
+    [w === monday(now) ? 'Næste uge' : 'Ugen efter', plus(w, 7), plus(w, 13)],
+    w === now ? ['Hverdage', now, plus(now, 4)] : ['7 dage fra i dag', now, plus(now, 6)],
+  ]
+  const invalid = review && included.some((d) => restrictions(s, plan[d].meal).blocks.length)
+  const editable = included.filter((d) => !plan[d].meal.locked)
+  const groups = Array.from({ length: Math.ceil(editable.length / 7) }, (_, i) =>
+    editable.slice(i * 7, i * 7 + 7),
+  )
+  const group = groups[batch] || groups[0] || []
+  const removed = skipped.filter((d) => s.meals[d])
+  const noChanges = !included.length && !skipped.some((d) => !s.skipped?.[d])
+  const showPicker = (key: string) => {
+    if (editing === key) {
+      edit('')
+      return
+    }
+    edit(key)
+    requestAnimationFrame(() =>
+      top.current?.querySelector('.dinerPicker')?.scrollIntoView({ block: 'nearest' }),
+    )
+  }
+  async function askChef() {
+    wait(true)
+    try {
+      const result = await chef(
+        s,
+        group.map((d) => plan[d].meal),
+        goal + ' ' + note,
+        'week',
+        group,
+      )
+      const next = { ...edits }
+      group.forEach((d, i) => {
+        const item = plan[d]
+        const id = result.ids[i]
+        if (rank(s, item.meal, monday(d)).includes(id))
+          next[d] = { ...item, meal: newRecipe(item.meal, id) }
+      })
+      setEdits(next)
+      say(result.answer)
+    } catch {
+      say('AI er ikke tilgængelig. Forslaget fra opskriftssamlingen er bevaret.')
+    } finally {
+      wait(false)
+    }
+  }
+  return (
+    <div ref={top} className="mealPlanner" tabIndex={-1}>
+      <div className="planSteps">
+        <button
+          aria-current={!review ? 'step' : undefined}
+          disabled={busy || !review}
+          onClick={() => changeStep(false)}
+        >
+          <span>{review ? <Check /> : '1'}</span>Dage og deltagere
+        </button>
+        <i />
+        <span aria-current={review ? 'step' : undefined}>
+          <span>2</span>Forslag
+        </span>
+      </div>
+      {!review ? (
+        <>
+          <div className="datePair">
+            <DateField
+              label="Fra"
+              value={start}
+              change={(d) => {
+                range(d, d && d.length === 10 && (!end || d > end) ? plus(d, 6) : end)
+              }}
+            />
+            <DateField label="Til og med" value={end} change={(d) => range(start, d)} />
+          </div>
+          <div className="periodChoices">
+            {presets.map(([title, a, b]) => (
+              <button key={title} aria-pressed={a === start && b === end} onClick={() => range(a, b)}>
+                {title}
+              </button>
+            ))}
+          </div>
+          {problem ? (
+            <p role="alert" className="warn">
+              {problem}
+            </p>
+          ) : (
+            <>
+              <div className="spread planHeading">
+                <h3>Hvem spiser med?</h3>
+                <button
+                  className="planLink"
+                  disabled={!included.length}
+                  onClick={() => showPicker('all')}
+                  aria-expanded={editing === 'all'}
+                >
+                  <Users />
+                  Vælg for alle
+                </button>
+              </div>
+              <small>Fjern fluebenet for at springe en dag over.</small>
+              {editing === 'all' && picker('all')}
+              <div className="planDates">
+                {dates.map((d) => {
+                  const { mode, meal } = plan[d]
+                  const selected = mode === 'plan'
+                  const reason = s.meals[d] && protectedMeal(s.meals[d])
+                  const label = day(d) + ' ' + shortDate(d)
+                  const names = meal.people.map((id) => s.people[id].name).join(', ')
+                  return (
+                    <div className={'planEntry ' + (editing === d ? 'expanded' : '')} key={d}>
+                      <div className="dateRow">
+                        <button
+                          className="includeDay"
+                          disabled={!!reason}
+                          aria-pressed={selected}
+                          aria-label={
+                            reason
+                              ? label + ' · ' + reason
+                              : (selected ? 'Spring over ' : 'Planlæg ') + label
+                          }
+                          onClick={() => {
+                            edit('')
+                            update({ [d]: { ...plan[d], mode: selected ? 'skip' : 'plan' } })
+                          }}
+                        >
+                          {reason ? <LockKeyhole /> : tick(selected, true)}
+                          <span>
+                            {day(d)}
+                            <small>
+                              {shortDate(d)}
+                              {d === now ? ' · I dag' : ''}
+                            </small>
+                          </span>
+                        </button>
+                        {selected ? (
+                          <button
+                            className="editDiners"
+                            aria-label={'Deltagere ' + label + ': ' + names}
+                            title={names}
+                            aria-expanded={editing === d}
+                            onClick={() => showPicker(d)}
+                          >
+                            <Faces people={s.people} selected={meal.people} />
+                            <span>{meal.people.length}</span>
+                            <ChevronDown />
+                          </button>
+                        ) : reason ? (
+                          <small>{reason} · Beholdes</small>
+                        ) : s.meals[d] ? (
+                          <select
+                            aria-label={'Valg for ' + label}
+                            className="skipOption"
+                            value={mode}
+                            onChange={(e) =>
+                              update({
+                                [d]: { ...planDay(s, d), mode: e.target.value as PlanDay['mode'] },
+                              })
+                            }
+                          >
+                            <option value="skip">Ingen middag</option>
+                            <option value="keep">Behold retten</option>
+                          </select>
+                        ) : (
+                          <button
+                            className="skipLabel"
+                            onClick={() => update({ [d]: { ...plan[d], mode: 'plan' } })}
+                          >
+                            Ingen middag
+                          </button>
+                        )}
+                      </div>
+                      {editing === d && picker(d)}
+                    </div>
+                  )
+                })}
+              </div>
+            </>
+          )}
+        </>
+      ) : (
+        <>
+          <div className="spread rangeSummary">
+            <b>{rangeLabel(dates)}</b>
+            <button className="planLink" disabled={busy} onClick={() => changeStep(false)}>
+              <ChevronLeft />
+              Ret dage og deltagere
+            </button>
+          </div>
+          {!!included.length && (
+            <label>
+              Vælg fokus
+              <select
+                value={goal}
+                disabled={busy || !editable.length}
+                onChange={(e) => {
+                  choose(e.target.value)
+                  update(propose(s, plan, e.target.value, true))
+                }}
+              >
+                {[
+                  'Lidt af hvert',
+                  'Mindre forberedelse',
+                  'Gør det billigere',
+                  'Brug det, vi har',
+                  'Lav energi',
+                  'Gentag sidste uge',
+                ].map((t) => (
+                  <option
+                    disabled={t === 'Gentag sidste uge' && !included.some((d) => s.meals[plus(d, -7)])}
+                    key={t}
+                  >
+                    {t}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {goal === 'Gør det billigere' && (
+            <small>Prioriterer enkle retter med bælgfrugter. Besparelsen er ikke bekræftet.</small>
+          )}
+          {goal === 'Lav energi' && (
+            <small>Prioriterer nemme retter. Tjek lageret i indkøbslisten.</small>
+          )}
+          {dates.map((d) => {
+            const item = plan[d],
+              { meal, mode } = item
+            const title = day(d) + ' ' + shortDate(d)
+            if (mode === 'skip')
+              return (
+                <div key={d} className="previewSkip">
+                  <span>{title}</span>
+                  <span>
+                    Ingen middag
+                    {s.meals[d] && <small>{recipes[s.meals[d].recipe].title} fjernes</small>}
+                  </span>
+                </div>
+              )
+            const opts = rank(s, meal, monday(d))
+            const nextMeal = plan[plus(d, 1)]?.meal || s.meals[plus(d, 1)]
+            const warning = restrictions(s, meal).blocks[0]
+            return (
+              <div key={d} className="row planRecipe">
+                <img className="thumb" src={photo(meal.recipe)} alt="" />
+                <span className="grow">
+                  <small>
+                    {title}
+                    {mode === 'keep' ? ' · Beholdes' : ''}
+                  </small>
+                  <b>{recipes[meal.recipe].title}</b>
+                  <small className="recipeStats">
+                    <Clock3 />
+                    {elapsed(s, meal, nextMeal)} min. <Users />
+                    {meal.people.length} pers.
+                  </small>
+                  {warning && <small className="warn">{warning}</small>}
+                </span>
+                {mode === 'plan' ? (
+                  <>
+                    <button
+                      className="icon"
+                      title="Byt ret"
+                      aria-label={'Byt ret ' + title}
+                      disabled={busy || meal.locked || opts.length < 2}
+                      onClick={() =>
+                        update({
+                          [d]: {
+                            ...item,
+                            meal: newRecipe(meal, opts[(opts.indexOf(meal.recipe) + 1) % opts.length]),
+                          },
+                        })
+                      }
+                    >
+                      <Shuffle />
+                    </button>
+                    <button
+                      className="icon"
+                      title={meal.locked ? 'Lås op' : 'Lås ret'}
+                      aria-label={(meal.locked ? 'Lås op ' : 'Lås ret ') + title}
+                      disabled={busy}
+                      onClick={() =>
+                        update({ [d]: { ...item, meal: { ...meal, locked: !meal.locked } } })
+                      }
+                    >
+                      {meal.locked ? <LockKeyhole /> : <LockKeyholeOpen />}
+                    </button>
+                  </>
+                ) : (
+                  <LockKeyhole />
+                )}
+              </div>
+            )
+          })}
+          {!!included.length && (
+            <>
+              <small>
+                {msg ||
+                  (ai
+                    ? 'Forslag fra opskriftssamlingen.'
+                    : 'AI er ikke tilgængelig. Forslag fra den gemte opskriftssamling.')}
+              </small>
+              {ai && !!group.length && (
+                <>
+                  {groups.length > 1 && (
+                    <label>
+                      Vælg op til syv middage pr. AI-forslag
+                      <select
+                        value={batch}
+                        disabled={busy}
+                        onChange={(e) => setBatch(Number(e.target.value))}
+                      >
+                        {groups.map((days, i) => (
+                          <option key={i} value={i}>
+                            {rangeLabel(days)} · {countLabel(days.length)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  <input
+                    aria-label="Ønsker til madplanen"
+                    placeholder="Særlige ønsker til madplanen?"
+                    value={note}
+                    maxLength={160}
+                    onChange={(e) => setNote(e.target.value)}
+                  />
+                  <button className="outline" disabled={busy || invalid} onClick={askChef}>
+                    <Sparkles />
+                    {busy ? 'Planlægger …' : 'Få AI-forslag'}
+                  </button>
+                </>
+              )}
+              <button
+                className="outline"
+                disabled={busy || !editable.length}
+                onClick={() => update(propose(s, plan, goal, true))}
+              >
+                <RefreshCw />
+                Skift ulåste retter
+              </button>
+            </>
+          )}
+          {monday(start) !== monday(end) && (
+            <small>Madplan og indkøb vises én uge ad gangen. Skift uge med pilene.</small>
+          )}
+        </>
+      )}
+      {!editing && (
+        <div className="planFooter">
+          {changed ? (
+            <p role="alert" className="warn">
+              Planen er ændret på en anden enhed. Åbn planlægningen igen.
+            </p>
+          ) : invalid ? (
+            <p role="alert" className="warn">
+              Tjek kost og deltagere før du gemmer.
+            </p>
+          ) : noChanges && !problem ? (
+            <small>Vælg en dag for at ændre planen.</small>
+          ) : (
+            !!removed.length && (
+              <small>
+                {removed.length === 1 ? '1 ret fjernes,' : removed.length + ' retter fjernes,'} når du
+                gemmer.
+              </small>
+            )
+          )}
+          <button
+            className="primary"
+            disabled={!!problem || changed || busy || invalid || noChanges}
+            onClick={() => (review ? commit(applyPlan(live, plan, guests), start) : changeStep(true))}
+          >
+            {review ? (
+              <>
+                <Check />
+                Gem madplan
+              </>
+            ) : (
+              <>
+                {included.length ? 'Se forslag · ' + countLabel(included.length) : 'Se ændringer'}
+                <ArrowRight />
+              </>
+            )}
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}

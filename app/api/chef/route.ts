@@ -10,6 +10,7 @@ const input = z.object({
   days: z
     .array(
       z.object({
+        date: z.iso.date().optional(),
         current: z
           .number()
           .int()

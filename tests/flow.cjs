@@ -127,6 +127,25 @@ const kit = process.argv[2] === 'webkit'
     assert.deepEqual(remote.data.bought, bought)
     console.log('offline reload and purchase resync passed')
   }
+  await click('Madplan')
+  await p.locator('.planBtn').click()
+  await p.locator('dialog').getByRole('button', { name: 'Næste uge', exact: true }).click()
+  const firstDay = await p.getByLabel('Fra', { exact: true }).inputValue()
+  const lastDay = await p.getByLabel('Til og med', { exact: true }).inputValue()
+  await p.locator('.includeDay').first().click()
+  await p.locator('.editDiners').last().click()
+  await click('Datter')
+  await click('Færdig')
+  await p.locator('.planFooter button').click()
+  const synced = p.waitForResponse(
+    (r) => r.url().endsWith('/api/family') && r.request().method() === 'POST' && r.status() === 200,
+  )
+  await click('Gem madplan')
+  await synced
+  const shared = (await get(two)).data
+  assert(shared.skipped[firstDay] && !shared.meals[firstDay])
+  assert.deepEqual(shared.meals[lastDay].people, ['a', 'b'])
+  console.log('Skipped dinner and individual attendance synced to the invited family member')
   assert.deepEqual(errors, [])
   await b.close()
 })().catch((e) => {

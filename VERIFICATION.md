@@ -6,7 +6,8 @@ The checked build ran locally in the cloud workspace. No paid credentials or ext
 | --- | --- |
 | Next.js production build and TypeScript | Passed with Node 24 and Next 16.5.2 |
 | Database setup | Migration and recipe upsert passed against PostgreSQL via PGlite with the pg client |
-| Seven automated domain tests | Passed. Monday/year boundary, six unique diners, portion scaling, vegetarian and guest exclusions, extras, purchased amounts, pantry, units, package rounding, incomplete prices, event aggregation, leftover allocation and concurrent merge/conflict cases |
+| Flexible planning | [Date selection](design/implemented/planning.png) and [per-day diners](design/implemented/diners.png) checked at phone and desktop sizes. Chromium and WebKit passed skip and restore, cross-year planning, different diners per night, extra guests, rearranging recipes, simulated AI requests and sharing with an invited account. |
+| Original seven domain tests | Passed. Monday/year boundary, six unique diners, portion scaling, vegetarian and guest exclusions, extras, purchased amounts, pantry, units, package rounding, incomplete prices, event aggregation, leftover allocation and concurrent merge/conflict cases |
 | Nemt rename | Chromium and WebKit verified the header, browser title, manifest short name and migration of an existing device-only plan |
 | Chromium and WebKit with iPhone 13 emulation | Passed cooking step and timer reload, three reusable guests added, one removed, profile retained, multi-course event creation, purchase/undo, manual addition, party filtering, account registration and invitation |
 | Separate API sessions | Passed cross-household write denial, join by invitation and rejected stale write. Disabled OpenAI and Goma endpoints returned unavailable |
@@ -34,6 +35,8 @@ mkdir -p ../scratch
 export URL=http://127.0.0.1:3000
 node tests/view.cjs
 node tests/view.cjs webkit
+node tests/planning.cjs
+node tests/planning.cjs webkit
 node tests/flow.cjs
 node tests/flow.cjs webkit
 node tests/access.cjs

@@ -5,17 +5,19 @@ export async function chef(
   meals: Meal[],
   question: string,
   action: string,
+  dates?: string[],
 ): Promise<{ ids: number[]; answer: string }> {
   return post(
     {
       action,
       question,
-      days: meals.map((m) => ({
+      days: meals.map((m, i) => ({
+        date: dates?.[i],
         current: m.recipe,
         options:
           m.locked || (m.party && action !== 'party') || m.from || m.left
             ? [m.recipe]
-            : rank(s, m, monday(today())),
+            : rank(s, m, monday(dates?.[i] ?? today())),
         attendees: m.people.map((k) => {
           const { diet, allergy, avoid, likes } = s.people[k]
           return { diet, allergy, avoid, likes, extra: m.extras[k] }
