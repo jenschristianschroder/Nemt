@@ -42,7 +42,7 @@ See [DEPLOYMENT.md](DEPLOYMENT.md) for the live project configuration, Actions s
 | APP_ORIGIN | Canonical HTTPS site origin for Goma OAuth. Omit to keep the connector disabled. |
 | OPENAI_API_KEY | Optional direct OpenAI API key with separately confirmed API billing. Leave empty until billing and consent are confirmed. |
 | OPENAI_MODEL | Defaults to gpt-4.1-mini. Must support structured output on the Responses API. |
-| OPENAI_DAILY_LIMIT | Defaults to 3 attempted calls per Copenhagen day, enforced per household and across the deployment. Set 0 to disable, hard maximum 10. |
+| OPENAI_DAILY_LIMIT | Defaults to 30 attempted calls per Copenhagen day, enforced per household and across the deployment. Set a lower limit or 0 to disable AI. The maximum is 30. |
 
 The AI route uses server-side HTTPS directly to api.openai.com/v1/responses. No Vercel AI Gateway. Generation requires a user action, limits input and caps output at 600 tokens. It sends a recipe catalogue, relevant preference fields, selected meal information and the user's request without login or profile names. Free text can contain sensitive data. Ask guests before sharing their dietary details. Output is [structured](https://developers.openai.com/api/docs/guides/structured-outputs), checked against allowed recipe IDs and reviewed by the user. Advice is informational. Ordinary edits and the local ranked recipe planner require no AI. Failed attempts count toward the ceiling. Token counts are recorded when returned. This is a request limit, not a financial guarantee. Use a provider spending policy too.
 

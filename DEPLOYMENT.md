@@ -7,7 +7,7 @@ GitHub Actions controls releases through [.github/workflows/checks.yml](.github/
 Set the two deployment credentials in [GitHub Actions secrets](https://github.com/jenschristianschroder/Nemt/settings/secrets/actions). Use the secrets UI or the interactive commands below, without putting values in command arguments, files or chat.
 
 * **VERCEL_TOKEN** from [Vercel tokens](https://vercel.com/account/tokens), limited to the jcschrod team. Used for preview and production deployments. Set an expiry and rotate before expiry.
-* **NEON_API_KEY** from [Neon](https://console.neon.tech) under organization Settings → API keys → Create new → Project-scoped. Choose only **nemt-previews**. Only preview jobs need this key. Keep production database credentials out of GitHub.
+* **NEON_API_KEY** from [Neon](https://console.neon.tech) under organization Settings → API keys → Create new → Project-scoped. Choose only **nemt-previews**. Only preview jobs need this key. [Project-scoped keys](https://neon.com/docs/manage/api-keys#create-project-scoped-organization-api-keys) require an organization admin. Personal keys can reach other projects, including production. When replacing a broader key, verify the preview with the new secret before revoking the old key.
 * **OPENAI_API_KEY** is optional. Add it only for production AI suggestions with API billing enabled. See [OpenAI in production](#openai-in-production).
 
 ```sh
@@ -36,7 +36,7 @@ With a GitHub administrator login, run `bash scripts/protect-main.sh` once. The 
 
 Only the production release step reads the optional GitHub secret. It passes the key over stdin to the Vercel CLI, which writes a sensitive production variable before deployment. A failed sync stops the release. Verification and preview jobs never receive the key. Deployment makes no OpenAI requests.
 
-The [server route](app/api/chef/route.ts) requires a signed-in user action and allows three attempts per Copenhagen day by default, both per household and across the site. Failed requests count. This limit does not guarantee a monetary cap. See [configuration and data sent to OpenAI](README.md#configuration).
+The [server route](app/api/chef/route.ts) requires a signed-in user action and allows 30 attempts per Copenhagen day by default, both per household and across the site. Failed requests count. This limit does not guarantee a monetary cap. See [configuration and data sent to OpenAI](README.md#configuration).
 
 * To rotate the key, update the GitHub secret, run the workflow on main, verify the release and revoke the old key at OpenAI.
 * To disable AI, remove the GitHub secret and run the workflow on main. The new deployment sets OPENAI_DAILY_LIMIT=0. Remove the stored production key in Vercel as well. For immediate revocation, revoke it at OpenAI since older deployments retain their configuration.
