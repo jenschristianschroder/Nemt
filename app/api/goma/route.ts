@@ -22,7 +22,8 @@ export async function GET(req: Request) {
   const redirect = (ok: boolean) => NextResponse.redirect(app() + '/?goma=' + (ok ? 'ok' : 'fejl'))
   try {
     const u = await identity()
-    if (!u || !app()) return json({ connected: false })
+    if (!u) return fail('Log ind først.', 401)
+    if (!app()) return json({ connected: false })
     const row = (await db.query('select * from connections where account=$1 and expires>now()', [u.id]))
       .rows[0]
     if (!params.has('state')) return json({ connected: !!row?.token })
@@ -104,7 +105,7 @@ export async function POST(req: Request) {
     const token = (
       await db.query('select token from connections where account=$1 and expires>now()', [u.id])
     ).rows[0]?.token
-    if (!token) return fail('Forbind Goma igen.', 401)
+    if (!token) return fail('Forbind Goma igen.', 409)
     let id = 0
     const headers: Record<string, string> = {
       Authorization: 'Bearer ' + token,

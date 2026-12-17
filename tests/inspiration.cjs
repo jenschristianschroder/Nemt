@@ -1,3 +1,4 @@
+const { register } = require('./account.cjs')
 const { chromium, webkit, devices } = require('playwright')
 const assert = require('node:assert/strict')
 const origin = process.env.URL
@@ -41,16 +42,9 @@ const kit = process.argv[2] === 'webkit'
   p.setDefaultTimeout(7000)
   try {
     await p.goto(origin)
-    await p.locator('.hero').waitFor()
+    await register(p)
     const initial = await state()
     const today = Object.keys(initial.meals).find((k) => initial.meals[k].recipe === 0)
-    await click('Husstand og gæster')
-    await click('Opret login')
-    await p.locator('[name=handle]').fill('mock' + Date.now())
-    await p.locator('[name=password]').fill('dummy-family-mock')
-    await click('Opret konto')
-    await button('Invitér til husstanden').waitFor()
-    await click('Luk')
     await click('Madplan')
     await p.locator('.createShortcut').click()
     await checkWidth()

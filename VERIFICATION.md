@@ -6,14 +6,15 @@ The checked build ran locally in the cloud workspace. No paid credentials or ext
 | --- | --- |
 | Next.js production build and TypeScript | Passed with Node 24 and Next 16.5.2 |
 | Database setup | Migration and recipe upsert passed against PostgreSQL via PGlite with the pg client |
+| [Sign-in](design/implemented/login.png) | Chromium and WebKit tested missing and expired sessions, invalid credentials, registration, shared-device account changes, cross-tab logout, stale local storage and reconnection. |
 | Flexible planning | [Date selection](design/implemented/planning.png) and [per-day diners](design/implemented/diners.png) checked at phone and desktop sizes. Chromium and WebKit passed skip and restore, cross-year planning, different diners per night, extra guests, rearranging recipes, simulated AI requests and sharing with an invited account. |
 | Original seven domain tests | Passed. Monday/year boundary, six unique diners, portion scaling, vegetarian and guest exclusions, extras, purchased amounts, pantry, units, package rounding, incomplete prices, event aggregation, leftover allocation and concurrent merge/conflict cases |
-| Nemt rename | Chromium and WebKit verified the header, browser title, manifest short name and migration of an existing device-only plan |
+| Nemt rename | Chromium and WebKit verified the header, browser title, manifest short name and recovery of pending edits for a verified account |
 | Chromium and WebKit with iPhone 13 emulation | Passed cooking step and timer reload, three reusable guests added, one removed, profile retained, multi-course event creation, purchase/undo, manual addition, party filtering, account registration and invitation |
 | Separate API sessions | Passed cross-household write denial, join by invitation and rejected stale write. Disabled OpenAI and Goma endpoints returned unavailable |
-| Chromium offline | Passed full offline reload, shopping edit and purchase sync to a second account on reconnect after a stale version |
+| Chromium offline | A fresh offline launch stays locked. An open session permits offline shopping and syncs to a second account on reconnect. |
 | Responsive checks | Main tabs at 320, 390, 820 and 1440 pixels in Chromium and WebKit. No horizontal main overflow observed. WebKit at 320 px with 21 px base text, dark appearance and reduced motion passed a guest form keyboard test |
-| Preview | App root, manifest and family status returned HTTP 200 on the machine's non-loopback address. Preview uses a separate database from the test accounts |
+| Preview | Signed-out visitors see the login page. Anonymous family, Goma and AI requests return HTTP 401. Preview uses a separate database from production. |
 | External checks | Goma resource and issuer discovery returned OAuth metadata. Anonymous MCP initialization returned HTTP 401 with the documented challenge. The Salling developer landing page responded. Salling specification access was blocked |
 | Outstanding | No physical iPhone Safari, standalone home-screen install, actual iOS keyboard/safe area, live Vercel/Neon, billed OpenAI, authenticated Goma product lookup, retailer cart, store prices, checkout or real household-device test. Timing, ingredient/pack defaults and dietary metadata need family review |
 
@@ -33,6 +34,8 @@ In a separate terminal with Chromium at /usr/bin/chromium, Playwright WebKit and
 ```sh
 mkdir -p ../scratch
 export URL=http://127.0.0.1:3000
+node tests/auth.cjs
+node tests/auth.cjs webkit
 node tests/view.cjs
 node tests/view.cjs webkit
 node tests/planning.cjs

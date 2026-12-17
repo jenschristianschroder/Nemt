@@ -1,49 +1,54 @@
-const name = 'nemt-v3'
-self.addEventListener('install', (e) =>
-  e.waitUntil(
+// Never store a document, Next.js payload or API response. A new launch must
+// validate the HttpOnly session on the server before any household data is read.
+const name = 'nemt-v4'
+self.addEventListener('install', (event) => {
+  event.waitUntil(
     (async () => {
-      const c = await caches.open(name)
-      await c.addAll([
-        '/',
-        '/mark.svg',
-        '/food/ai.svg',
-        '/app.webmanifest',
-        '/icon-192.png',
-        ...Array.from({ length: 102 }, (_, i) => '/food/' + i + '.webp'),
-      ])
-      const html = await (await c.match('/')).text()
-      const urls = [...html.matchAll(/(?:src|href)="(\/_next\/static\/[^"]+)"/g)].map((v) =>
-        v[1].replaceAll('&amp;', '&'),
-      )
-      await c.addAll([...new Set(urls)])
+      const cache = await caches.open(name)
+      await cache.addAll(['/offline.html', '/mark.svg'])
       await self.skipWaiting()
     })(),
-  ),
-)
-self.addEventListener('activate', (e) =>
-  e.waitUntil(Promise.all([self.clients.claim(), caches.delete('nemt-v2')])),
-)
-self.addEventListener('fetch', (e) => {
-  const u = new URL(e.request.url)
+  )
+})
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    Promise.all([
+      self.clients.claim(),
+      ...['nemt-v1', 'nemt-v2', 'nemt-v3'].map((key) => caches.delete(key)),
+    ]),
+  )
+})
+self.addEventListener('fetch', (event) => {
+  const request = event.request
+  const url = new URL(request.url)
   if (
-    u.origin !== location.origin ||
-    e.request.method !== 'GET' ||
-    u.pathname.startsWith('/api/') ||
-    e.request.headers.has('RSC')
+    url.origin !== location.origin ||
+    request.method !== 'GET' ||
+    url.pathname.startsWith('/api/') ||
+    request.headers.has('RSC')
   )
     return
-  if (e.request.mode === 'navigate') {
-    e.respondWith(fetch(e.request).catch(() => caches.open(name).then((c) => c.match('/'))))
+  if (request.mode === 'navigate') {
+    event.respondWith(
+      fetch(request, { cache: 'no-store' }).catch(async () =>
+        (await caches.open(name)).match('/offline.html'),
+      ),
+    )
     return
   }
-  e.respondWith(
+  if (
+    request.destination !== 'image' ||
+    !(url.pathname.startsWith('/food/') || url.pathname === '/mark.svg')
+  )
+    return
+  event.respondWith(
     (async () => {
-      const c = await caches.open(name),
-        v = await c.match(e.request)
-      if (v) return v
-      const r = await fetch(e.request)
-      if (r.ok) await c.put(e.request, r.clone())
-      return r
+      const cache = await caches.open(name)
+      const match = await cache.match(request)
+      if (match) return match
+      const result = await fetch(request)
+      if (result.ok) await cache.put(request, result.clone())
+      return result
     })(),
   )
 })

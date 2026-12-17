@@ -1,7 +1,7 @@
 import { scrypt, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
 import { cookies } from 'next/headers'
-import { schema } from '../../../lib/model'
+import { schema, seed, today } from '../../../lib/model'
 import { identity, hash, random, db, json, fail, allow, trusted, aiReady } from '../../../lib/server'
 const derive = promisify(scrypt)
 async function snapshot(household: string, handle: string) {
@@ -13,15 +13,14 @@ async function snapshot(household: string, handle: string) {
 export async function GET() {
   try {
     const u = await identity()
-    return u ? await snapshot(u.household, u.handle) : json({ configured: !!process.env.DATABASE_URL })
+    return u ? await snapshot(u.household, u.handle) : fail('Log ind først.', 401)
   } catch {
     return fail()
   }
 }
 export async function POST(r: Request) {
   if (!trusted(r)) return fail('Ugyldig anmodning.', 403)
-  if (!process.env.DATABASE_URL)
-    return fail('Familiedeling er ikke sat op. Dine ændringer gemmes kun på denne enhed.')
+  if (!process.env.DATABASE_URL) return fail('Login er ikke tilgængeligt lige nu.')
   try {
     const b = await r.json(),
       jar = await cookies()
@@ -54,8 +53,10 @@ export async function POST(r: Request) {
         return fail('For mange forsøg. Vent 15 minutter.', 429)
       let account
       if (b.action === 'register') {
-        const validated = schema.safeParse(b.data)
-        if (!validated.success) return fail('Tjek oplysningerne i din madplan.', 400)
+        // Older signed-out installations can still supply their draft on registration.
+        const validated = schema.safeParse(b.data ?? seed(today()))
+        if (!validated.success || JSON.stringify(validated.data).length > 480000)
+          return fail('Tjek oplysningerne i din madplan.', 400)
         const salt = random(),
           password = salt + ':' + ((await derive(b.password, salt, 64)) as Buffer).toString('hex')
         const c = await db.connect()
@@ -109,7 +110,7 @@ export async function POST(r: Request) {
       return await snapshot(account.household, handle)
     }
     const u = await identity()
-    if (!u) return fail('Log ind igen for at synkronisere.', 401)
+    if (!u) return fail('Log ind igen for at fortsætte.', 401)
     if (b.action === 'invite') {
       if (!(await allow('invite' + u.id, 10, 3600)))
         return fail('Vent en time, før du laver flere koder.', 429)

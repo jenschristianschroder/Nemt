@@ -1,3 +1,4 @@
+const { register } = require('./account.cjs')
 const { chromium, webkit } = require('playwright')
 ;(async () => {
   const b =
@@ -11,7 +12,7 @@ const { chromium, webkit } = require('playwright')
   })
   p.setDefaultTimeout(4500)
   await p.goto(process.env.URL || 'http://127.0.0.1:3111')
-  await p.locator('.hero').waitFor()
+  await register(p)
   await p.evaluate(() => document.fonts.ready)
   for (const width of [1440, 390, 320, 820]) {
     await p.setViewportSize({ width, height: width === 320 ? 640 : width === 390 ? 844 : 935 })

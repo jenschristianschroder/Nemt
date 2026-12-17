@@ -1,0 +1,188 @@
+'use client'
+
+import { useEffect, useState } from 'react'
+import { ArrowRight, Eye, EyeOff, RefreshCw } from 'lucide-react'
+
+export const authChange = 'nemt-auth-change'
+export function notifyTabs() {
+  try {
+    localStorage.setItem(authChange, crypto.randomUUID())
+  } catch {}
+}
+
+export function Setup() {
+  useEffect(() => {
+    try {
+      document.documentElement.dataset.theme = localStorage.theme || 'auto'
+    } catch {}
+    if (process.env.NODE_ENV === 'production' && 'serviceWorker' in navigator)
+      navigator.serviceWorker.register('/sw.js').catch(() => {})
+    const changed = (event: StorageEvent) => {
+      if (event.key === authChange || event.key === null) {
+        document.body.hidden = true
+        location.replace('/')
+      }
+    }
+    const resume = (event: PageTransitionEvent) => {
+      if (event.persisted) location.reload()
+    }
+    const hide = () => {
+      document.body.hidden = true
+    }
+    window.addEventListener('storage', changed)
+    window.addEventListener('pagehide', hide)
+    window.addEventListener('pageshow', resume)
+    return () => {
+      window.removeEventListener('storage', changed)
+      window.removeEventListener('pagehide', hide)
+      window.removeEventListener('pageshow', resume)
+    }
+  }, [])
+  return null
+}
+
+export function SignIn({
+  unavailable = false,
+  expired = false,
+}: {
+  unavailable?: boolean
+  expired?: boolean
+}) {
+  const [register, create] = useState(false)
+  const [visible, reveal] = useState(false)
+  const [busy, wait] = useState(false)
+  const [error, say] = useState('')
+
+  return (
+    <main className="accountPage">
+      <div className="accountCard">
+        <img className="accountPhoto" src="/food/0.webp" alt="" />
+        <div className="accountBody">
+          <div className="brand">
+            <img src="/mark.svg" alt="" />
+            Nemt
+          </div>
+          {unavailable ? (
+            <>
+              <h1>Ingen forbindelse</h1>
+              <p role="alert">Vi kan ikke bekræfte dit login lige nu. Prøv igen om lidt.</p>
+              <button className="primary wide" onClick={() => location.reload()}>
+                <RefreshCw />
+                Prøv igen
+              </button>
+            </>
+          ) : (
+            <>
+              <h1>{register ? 'Opret login' : 'Log ind'}</h1>
+              <p>
+                {register
+                  ? 'Brug en invitation, eller opret din egen husstand.'
+                  : expired
+                    ? 'Din session er udløbet. Log ind igen for at fortsætte.'
+                    : 'Se familiens madplan, opskrifter og indkøb.'}
+              </p>
+              <form
+                method="post"
+                key={String(register)}
+                onSubmit={async (e) => {
+                  e.preventDefault()
+                  if (busy) return
+                  const fields = Object.fromEntries(new FormData(e.currentTarget))
+                  wait(true)
+                  say('')
+                  try {
+                    const response = await fetch('/api/family', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ ...fields, action: register ? 'register' : 'login' }),
+                      signal: AbortSignal.timeout(26000),
+                    })
+                    const result = await response.json()
+                    if (!response.ok || !result.id) {
+                      say(result.error || 'Login mislykkedes. Prøv igen.')
+                      wait(false)
+                      return
+                    }
+                    notifyTabs()
+                    location.replace('/')
+                  } catch {
+                    say('Tjek din forbindelse, og prøv igen.')
+                    wait(false)
+                  }
+                }}
+              >
+                <label>
+                  Brugernavn
+                  <input
+                    autoComplete="username"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    required
+                    minLength={3}
+                    maxLength={80}
+                    name="handle"
+                  />
+                </label>
+                <div className="passwordField">
+                  <label htmlFor="password">Adgangskode{register ? ' (mindst 10 tegn)' : ''}</label>
+                  <input
+                    id="password"
+                    autoComplete={register ? 'new-password' : 'current-password'}
+                    name="password"
+                    required
+                    type={visible ? 'text' : 'password'}
+                    minLength={10}
+                    maxLength={150}
+                  />
+                  <button
+                    type="button"
+                    className="icon"
+                    aria-label={visible ? 'Skjul adgangskode' : 'Vis adgangskode'}
+                    onClick={() => reveal(!visible)}
+                  >
+                    {visible ? <EyeOff /> : <Eye />}
+                  </button>
+                </div>
+                {register && (
+                  <label>
+                    Invitationskode (valgfri)
+                    <input
+                      name="invite"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      autoComplete="off"
+                      maxLength={100}
+                    />
+                    <small>Uden kode starter du en ny husstand.</small>
+                  </label>
+                )}
+                {error && (
+                  <p className="warn" role="alert">
+                    {error}
+                  </p>
+                )}
+                <button className="primary wide" disabled={busy}>
+                  {busy ? 'Vent et øjeblik …' : register ? 'Opret konto' : 'Log ind'}
+                  <ArrowRight />
+                </button>
+              </form>
+              <div className="accountSwitch">
+                {register ? 'Har du allerede et login?' : 'Ny i Nemt?'}{' '}
+                <button
+                  disabled={busy}
+                  onClick={() => {
+                    create(!register)
+                    reveal(false)
+                    say('')
+                  }}
+                >
+                  {register ? 'Log ind' : 'Opret login'}
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    </main>
+  )
+}

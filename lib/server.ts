@@ -21,10 +21,10 @@ export async function identity() {
   if (!token || !process.env.DATABASE_URL) return
   return (
     await db.query(
-      'select a.id,a.household,a.handle from sessions s join accounts a on a.id=s.account where s.digest=$1 and s.expires>now()',
+      'select a.id,a.household,a.handle,s.expires from sessions s join accounts a on a.id=s.account where s.digest=$1 and s.expires>now()',
       [hash(token)],
     )
-  ).rows[0] as { id: string; household: string; handle: string } | undefined
+  ).rows[0] as { id: string; household: string; handle: string; expires: Date } | undefined
 }
 export function trusted(r: Request) {
   const origin = r.headers.get('origin')
@@ -44,7 +44,10 @@ export async function allow(key: string, count: number, seconds: number) {
 }
 const maxDailyAttempts = 30
 export const aiLimit = () =>
-  Math.min(maxDailyAttempts, Math.max(0, Number(process.env.OPENAI_DAILY_LIMIT ?? maxDailyAttempts) || 0))
+  Math.min(
+    maxDailyAttempts,
+    Math.max(0, Number(process.env.OPENAI_DAILY_LIMIT ?? maxDailyAttempts) || 0),
+  )
 export const aiReady = () => !!process.env.OPENAI_API_KEY && !!aiLimit()
 export async function reserveAiAttempt(household: string, day: string) {
   const limit = aiLimit()
