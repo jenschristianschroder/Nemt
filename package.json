@@ -1,0 +1,41 @@
+{
+  "name": "nemt",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build --webpack",
+    "start": "next start",
+    "test": "node --import tsx tests/core.test.ts",
+    "migrate": "node --env-file-if-exists=.env.local db/migrate.mjs",
+    "preview": "pglite-server -h 127.0.0.1 -p 5645 -d .preview-db -m 5 --include-database-url --exit-after-run --run \"npm run migrate && next start -H 0.0.0.0 -p 3000\""
+  },
+  "keywords": [],
+  "author": "",
+  "dependencies": {
+    "@fontsource-variable/dm-sans": "^5.3.1",
+    "@fontsource-variable/fraunces": "^5.3.2",
+    "lucide-react": "^1.93.0",
+    "next": "^16.5.2",
+    "pg": "^8.23.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sharp": "^0.35.6",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "@electric-sql/pglite-socket": "^0.3.4",
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "lucide": "^1.93.0",
+    "playwright": "^1.66.0",
+    "prettier": "^3.10.3",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3"
+  },
+  "private": true,
+  "type": "module"
+}

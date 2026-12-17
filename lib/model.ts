@@ -1,0 +1,541 @@
+import { z } from 'zod'
+import { foods, recipes, mainIds, type Amounts, type Step } from './recipes'
+export const format = (n: number) => n.toLocaleString('da-DK', { maximumFractionDigits: 2 })
+export const money = (n: number) => n.toLocaleString('da-DK', { currency: 'DKK', style: 'currency' })
+export const today = () =>
+  new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Copenhagen' }).format(new Date())
+export const plus = (d: string, n: number) =>
+  new Date(Date.parse(d) + 86400000 * n).toISOString().slice(0, 10)
+export const monday = (d: string) => plus(d, -((new Date(d).getUTCDay() + 6) % 7))
+export const week = (d: string) => Array.from({ length: 7 }, (_, i) => plus(monday(d), i))
+export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+export const date = (d: string, o: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'long' }) =>
+  new Date(d + 'T12:00Z').toLocaleDateString('da-DK', { ...o, timeZone: 'Europe/Copenhagen' })
+export const day = (d: string) => cap(date(d, { weekday: 'long' }))
+export const uid = () => crypto.randomUUID()
+const word = z.string().max(250),
+  id = z
+    .string()
+    .regex(/^[a-z0-9-]{1,60}$/)
+    .refine((v) => !(v in Object.prototype))
+const qty = z.number().min(0).max(1000000)
+const ids = z
+  .array(id)
+  .max(60)
+  .refine((a) => a.length === new Set(a).size)
+const personSchema = z.object({
+  name: z.string().trim().min(1).max(52),
+  type: z.enum(['home', 'guest', 'once']),
+  diet: z.enum(['Uafklaret', 'Vegetar', 'Spiser kød og fisk', 'Veganer', 'Pescetar']),
+  allergy: word,
+  avoid: word,
+  likes: word,
+  portion: z.number().min(0.25).max(3),
+  confidence: word,
+})
+export type Person = z.infer<typeof personSchema>
+export const profile = (
+  name: string,
+  type: Person['type'] = 'guest',
+  diet: Person['diet'] = 'Uafklaret',
+): Person => ({ name, type, diet, allergy: '', avoid: '', likes: '', portion: 1, confidence: '' })
+const courseSchema = z.object({
+  recipe: z
+    .number()
+    .int()
+    .min(0)
+    .max(recipes.length - 1),
+  skip: ids,
+})
+const partySchema = z.object({
+  time: z.iso.time({ precision: -1 }),
+  allow: z.number().int().min(1).max(720),
+  budget: qty,
+  courses: z.partialRecord(z.enum(['Forret', 'Tilbehør', 'Dessert']), courseSchema),
+})
+const mealSchema = z.object({
+  recipe: z
+    .number()
+    .int()
+    .refine((n) => mainIds.includes(n)),
+  people: ids,
+  extras: z.record(id, z.enum(['fish', 'meat'])),
+  roles: z.array(word).length(3),
+  locked: z.boolean(),
+  skip: ids,
+  party: partySchema.optional(),
+  left: z.boolean().optional(),
+  from: z.boolean().optional(),
+  prep: z.array(word),
+  step: z.number().int().min(0).max(100),
+  timer: z.number().optional(),
+})
+export type Meal = z.infer<typeof mealSchema>
+export type Party = NonNullable<Meal['party']>
+export const stores = [
+  'REMA 1000',
+  'Netto',
+  'Føtex',
+  'BilkaToGo',
+  'Nemlig',
+  '365discount',
+  'Lidl',
+  'MENY',
+  'SuperBrugsen',
+  'Kvickly',
+  'Brugsen',
+  'SPAR',
+  'Min Købmand',
+  'Løvbjerg',
+  'ABC Lavpris',
+  'Wolt Market',
+]
+const item = z.object({
+  name: word,
+  unit: word,
+  amount: qty,
+  pack: qty.min(0.01),
+  aisle: z.number().int().min(0).max(5),
+})
+const match = z.object({
+  name: word,
+  store: word,
+  pack: qty.min(0.01),
+  price: qty.optional(),
+  at: word,
+  terms: word,
+  until: word,
+})
+const mapKey = z
+  .string()
+  .regex(/^[a-zA-Z0-9:-]{1,120}$/)
+  .refine((v) => !(v in Object.prototype))
+export const schema = z
+  .object({
+    people: z.record(id, personSchema),
+    meals: z.record(z.iso.date(), mealSchema),
+    pantry: z.record(mapKey, qty),
+    bought: z.record(mapKey, qty),
+    manual: z.record(mapKey, item),
+    matches: z.record(mapKey, match),
+    likes: z.record(id, z.boolean()),
+    suggest: z.record(id, word),
+    settings: z.object({ store: word, mode: word }),
+  })
+  .superRefine((s, c) => {
+    if (s.people.a?.type !== 'home') c.addIssue({ code: 'custom', message: 'Husstand mangler' })
+    for (const [d, m] of Object.entries(s.meals)) {
+      if (
+        Object.keys(m.extras).some((k) => !m.people.includes(k)) ||
+        !m.people.length ||
+        m.people.some((p) => !s.people[p]) ||
+        m.people.every((p) => m.skip.includes(p))
+      )
+        c.addIssue({ code: 'custom', message: 'Vælg mindst én deltager' })
+      if (
+        (m.left &&
+          (!s.meals[plus(d, 1)]?.from || m.party || m.from || monday(d) !== monday(plus(d, 1)))) ||
+        (m.from &&
+          (!s.meals[plus(d, -1)]?.left || m.recipe !== s.meals[plus(d, -1)]?.recipe || m.party))
+      )
+        c.addIssue({ code: 'custom', message: 'Rester hænger ikke sammen' })
+    }
+  })
+export type Data = z.infer<typeof schema>
+export const roles = ['Madlavning', 'Hjælp', 'Opvask']
+export const residents = (s: Data) => Object.keys(s.people).filter((k) => s.people[k].type === 'home')
+export function dinner(s: Data, recipe: number): Meal {
+  const people = residents(s)
+  return {
+    recipe,
+    people,
+    roles: [people[0] || '', people[1] || '', people[2] || ''],
+    extras: {},
+    skip: [],
+    locked: false,
+    prep: [],
+    step: 0,
+  }
+}
+export function seed(now: string): Data {
+  const s: Data = {
+    people: {
+      a: profile('Far', 'home', 'Vegetar'),
+      b: profile('Mor', 'home', 'Spiser kød og fisk'),
+      c: profile('Datter', 'home', 'Spiser kød og fisk'),
+      d: profile('Ældste datter'),
+      e: profile('Ældste datters kæreste'),
+      f: profile('Yngste datters kæreste'),
+    },
+    meals: {},
+    pantry: {},
+    bought: {},
+    manual: {},
+    matches: {},
+    likes: {},
+    suggest: {},
+    settings: { store: stores[0], mode: 'I butik' },
+  }
+  const dates = week(now),
+    order = [1, 3, 6, 0, 2, 4, 5]
+  const index = dates.indexOf(now)
+  ;[order[index], order[3]] = [0, order[index]]
+  dates.forEach((d, i) => (s.meals[d] = dinner(s, order[i])))
+  return s
+}
+export function setAttendance(m: Meal, persons: string[]) {
+  const people = [...new Set(persons)]
+  return {
+    ...m,
+    people,
+    roles: m.roles.map((v) => (people.includes(v) ? v : '')),
+    extras: Object.fromEntries(Object.entries(m.extras).filter(([k]) => people.includes(k))),
+    skip: m.skip.filter((k) => people.includes(k)),
+  }
+}
+export function courses(m: Meal) {
+  const c = m.party?.courses || {}
+  return [
+    ['Forret', c.Forret, 0.5],
+    ['Hovedret', m, 1],
+    ['Tilbehør', c.Tilbehør, 0.5],
+    ['Dessert', c.Dessert, 1],
+  ].flatMap(([title, course, factor]) => {
+    if (!course) return []
+    const { recipe, skip } = course as z.infer<typeof courseSchema>
+    return [
+      {
+        title: String(title),
+        recipe,
+        people: m.people.filter((k) => !skip.includes(k)),
+        factor: Number(factor),
+      },
+    ]
+  })
+}
+export const allowed = (p: Person) =>
+  p.diet === 'Spiser kød og fisk' ? ['fish', 'meat'] : p.diet === 'Pescetar' ? ['fish'] : []
+const words = (s: string) =>
+  s
+    .toLowerCase()
+    .split(/[,;\n]+/)
+    .map((x) => x.trim())
+    .filter((x) => x.length > 0)
+const aliases: Record<string, string> = {
+  mælk: 'laktose',
+  mælkeprotein: 'mælk',
+  mejeri: 'mælk',
+  nød: 'nødder',
+  soy: 'soja',
+  hvede: 'gluten',
+  cøliaki: 'gluten',
+  fisk: 'laks',
+  æggehvide: 'æg',
+  tomater: 'tomat',
+  jordnødder: 'peanut',
+  løg: 'løg',
+}
+function tags(keys: string[]) {
+  return keys
+    .map((k) => [k === 'coco' ? 'kokos' : foods[k][0], foods[k][4]].join(','))
+    .join(',')
+    .toLowerCase()
+}
+function hits(text: string, v: string) {
+  return text.includes(v) || (!!aliases[v] && text.includes(aliases[v]))
+}
+export function restrictions(s: Data, m: Meal) {
+  const blocks = new Set<string>(),
+    unknown = new Set<string>()
+  for (const c of courses(m)) {
+    if (!c.people.length) blocks.add(c.title + ' mangler deltagere')
+    const r = recipes[c.recipe]
+    for (const k of c.people) {
+      const p = s.people[k],
+        extra = c.title === 'Hovedret' && m.extras[k],
+        all = tags([...Object.keys(r.ingredients), ...(extra ? [extra] : [])])
+      if (p.diet === 'Uafklaret' || !p.allergy.trim()) unknown.add(p.name)
+      if ((p.diet === 'Veganer' && !r.vegan) || (extra && !allowed(p).includes(extra)))
+        blocks.add(p.name + ' · Kost passer ikke til ' + c.title.toLowerCase())
+      for (const v of words(p.allergy)) {
+        if (['ingen', 'nej', 'ingen kendte'].includes(v)) continue
+        if (hits(all, v)) blocks.add(p.name + ' · ' + c.title + ' indeholder muligvis ' + v)
+        else unknown.add(p.name)
+      }
+    }
+  }
+  return { blocks: [...blocks], unknown: [...unknown] }
+}
+export function rank(s: Data, m: Meal, w: string, goal = '', used: number[] = []) {
+  const ppl = m.people.map((k) => s.people[k])
+  return mainIds
+    .filter((recipe) => !restrictions(s, { ...m, recipe }).blocks.length)
+    .map((id) => {
+      const r = recipes[id],
+        keys = Object.keys(r.ingredients),
+        text = r.title.toLowerCase() + ',' + tags(keys)
+      let score =
+        (Object.values(s.suggest).some((x) => x.trim() && text.includes(x.trim().toLowerCase()))
+          ? 9
+          : 0) +
+        (s.likes[id] ? 6 : 0) -
+        (used.includes(id) ? 50 : 0) +
+        keys.filter((k) => used.some((v) => recipes[v].ingredients[k])).length * 0.5
+      for (const p of ppl)
+        score +=
+          (p.confidence === 'Nybegynder' && r.quick ? 2 : 0) +
+          words(p.likes).filter((t) => hits(text, t)).length * 5 -
+          words(p.avoid).filter((t) => hits(text, t)).length * 12
+      if (goal === 'Mindre forberedelse') score -= r.active
+      if (goal === 'Gør det billigere') score += [1, 5, 11].includes(id) ? 9 : -keys.length
+      if (goal === 'Brug det, vi har') score += keys.filter((k) => s.pantry[w + ':' + k] > 0).length * 6
+      if (goal === 'Lav energi' && r.quick) score += 25
+      if (elapsed(s, { ...m, recipe: id }) > (m.party?.allow || 25)) score -= 15
+      return { id, score }
+    })
+    .sort((a, b) => b.score - a.score)
+    .map((v) => v.id)
+}
+export const quantity = (n: number, u: string) => format(n) + ' ' + u
+export function portions(s: Data, p: string[]) {
+  return p.reduce((n, k) => n + s.people[k].portion, 0)
+}
+export const storage =
+  'Del rester i små, flade beholdere og sæt dem hurtigt på køl ved højst 4 °C, senest efter 2 timer. Køl ris ned inden 1 time. Spis rester inden 24 timer. Optø frostvarer tildækket i køleskab.'
+const batches = (id: number, n: number) =>
+  Math.max(0, Math.ceil(n / (id === 4 ? 4 : 6)) - 1) * (id === 4 ? 12 : 10)
+export function elapsed(s: Data, m: Meal, next?: Meal) {
+  return (
+    (m.from
+      ? 10
+      : courses(m).reduce(
+          (a, c) =>
+            a +
+            recipes[c.recipe].time +
+            batches(
+              c.recipe,
+              (portions(s, c.people) + (m.left && next ? portions(s, next.people) : 0)) * c.factor,
+            ),
+          0,
+        )) +
+    (Object.keys(m.extras).length
+      ? (m.from ? 2 : 0) + Math.max(0, recipes[m.recipe].active + 2 - recipes[m.recipe].time)
+      : 0)
+  )
+}
+export function details(s: Data, d: string, m: Meal = s.meals[d]) {
+  const ingredients: Amounts = {},
+    steps: Step[] = [],
+    prep: string[] = [],
+    next = s.meals[plus(d, 1)]
+  let active = 0,
+    portionsMain = 0
+  function add(k: string, n: number) {
+    ingredients[k] = (ingredients[k] || 0) + n
+  }
+  for (const c of courses(m)) {
+    const r = recipes[c.recipe],
+      main = c.title === 'Hovedret',
+      n = (portions(s, c.people) + (main && m.left && next ? portions(s, next.people) : 0)) * c.factor
+    if (main) portionsMain = n
+    const extras: Amounts = {}
+    if (main)
+      for (const k of c.people) {
+        const e = m.extras[k]
+        if (e) {
+          extras[e] = (extras[e] || 0) + 75 * s.people[k].portion
+          add(e, 75 * s.people[k].portion)
+        }
+      }
+    const start = steps.length
+    if (m.from) {
+      steps.push([
+        'Varm resterne',
+        'Brug kun korrekt nedkølede rester fra i går. Varm hele retten igennem til mindst 75 °C under omrøring. Genopvarm kun én gang.',
+      ])
+      active += 8
+      prep.push('Tjek at resterne har stået koldt')
+    } else {
+      for (const [k, v] of Object.entries(r.ingredients))
+        add(k, k === 'egg' || k === 'taco' ? Math.ceil(v * n) : v * n)
+      prep.push(...r.prep)
+      active += r.active + batches(c.recipe, n)
+      for (const [title, body, t] of r.steps)
+        steps.push([
+          (m.party ? c.title + ' · ' : '') + title,
+          body.replace(
+            /\{(\w+)\}/g,
+            (_, k) =>
+              quantity(
+                k === 'egg' || k === 'taco' ? Math.ceil(n * r.ingredients[k]) : n * r.ingredients[k],
+                foods[k][2],
+              ) +
+              ' ' +
+              foods[k][0].toLowerCase(),
+          ),
+          t,
+        ])
+      if (m.left)
+        steps.push([
+          'Gem til i morgen',
+          'Tag ' +
+            format(portions(s, next.people)) +
+            ' portioner fra med rent bestik før servering. ' +
+            storage,
+        ])
+    }
+    if (Object.keys(extras).length) {
+      active += 2
+      prep.push('Find rene skåle og separat bestik til tilvalg')
+      steps.splice(Math.max(start + 1, steps.length - 1), 0, [
+        'Anret tilvalg separat',
+        Object.entries(extras)
+          .map(
+            ([k, v]) =>
+              quantity(v, 'g') +
+              ' ' +
+              foods[k][0].toLowerCase() +
+              ' til ' +
+              c.people
+                .filter((p) => m.extras[p] === k)
+                .map((p) => s.people[p].name)
+                .join(', '),
+          )
+          .join('. ') + '. Brug separat bestik og skåle. Følg pakken, og hold på køl indtil servering.',
+      ])
+    }
+  }
+  return {
+    ingredients,
+    steps,
+    prep: [...new Set(prep)],
+    active,
+    time: elapsed(s, m, next),
+    portionsMain,
+  }
+}
+export function timeline(s: Data, m: Meal) {
+  if (!m.party) return []
+  const [h, min] = m.party.time.split(':').map(Number),
+    at = h * 60 + min
+  const clock = (n: number) =>
+    (n < 0 ? 'Dagen før ' : n >= 1440 ? 'Næste dag ' : '') +
+    String(Math.floor(((n + 1440) % 1440) / 60)).padStart(2, '0') +
+    '.' +
+    String((n + 1440) % 60).padStart(2, '0')
+  const list = courses(m),
+    starter = !!m.party.courses.Forret,
+    mainAt = at + (starter ? 30 : 0)
+  const rows = [
+    [
+      'Dagen før',
+      'Tjek allergier, plads på køl og antal gryder. Optø eventuelle frostvarer i køleskab.',
+    ],
+    [
+      'Tidligere på dagen',
+      m.party.courses.Dessert
+        ? 'Rør vaniljecremen og stil den tildækket på køl ved højst 4 °C.'
+        : 'Dæk bordet og find serveringsfade frem.',
+    ],
+  ]
+  const tasks = list
+    .map((c) => {
+      const duration = recipes[c.recipe].time + batches(c.recipe, portions(s, c.people) * c.factor)
+      const end = c.title === 'Forret' ? at : c.title === 'Dessert' ? mainAt + 40 : mainAt
+      return { end, duration, c }
+    })
+    .sort((a, b) => a.end - b.end)
+  let free = Infinity
+  for (const t of tasks.reverse()) {
+    const start = Math.min(t.end, free) - t.duration
+    free = start
+    rows.splice(2, 0, [
+      clock(start),
+      cap(t.c.title) +
+        ' · ' +
+        recipes[t.c.recipe].title +
+        '. ' +
+        t.duration +
+        ' min. Servér kl. ' +
+        clock(t.end) +
+        '.' +
+        (start + t.duration < t.end ? ' Hold koldt eller varmt indtil servering.' : ''),
+    ])
+  }
+  return rows
+}
+export function toBase(n: number, u: string): [number, string] {
+  return u === 'kg'
+    ? [n * 1000, 'g']
+    : u === 'l'
+      ? [n * 1000, 'ml']
+      : u === 'dl'
+        ? [n * 100, 'ml']
+        : [n, u]
+}
+export function shopping(s: Data, w: string, filter = '') {
+  const need: Record<string, Amounts> = {}
+  for (const d of week(w))
+    if (s.meals[d])
+      for (const [k, n] of Object.entries(details(s, d).ingredients)) (need[k] ??= {})[d] = n
+  for (const [key, v] of Object.entries(s.manual))
+    if (key.startsWith(w + ':')) (need[key.slice(11)] ??= {}).manual = v.amount
+  for (const key in s.bought)
+    if (key.startsWith(w + ':') && s.bought[key] > 0) need[key.slice(11)] ??= {}
+  return Object.entries(need)
+    .flatMap(([k, source]) => {
+      const key = w + ':' + k,
+        manual = s.manual[key]
+      if ((!foods[k] && !manual) || (filter && !source[filter])) return []
+      const [name, aisle, unit, defaultPack] = manual
+        ? [manual.name, manual.aisle, manual.unit, manual.pack]
+        : foods[k]
+      const product = s.matches[s.settings.store.replace(/[^A-Za-z0-9]/g, '') + ':' + k]
+      const matchKey = s.settings.store.replace(/[^A-Za-z0-9]/g, '') + ':' + k
+      const pack = product?.pack || defaultPack,
+        price = product && (!product.until || product.until >= today()) ? product.price : undefined
+      const total = Object.values(source).reduce((a, b) => a + b, 0),
+        pantry = s.pantry[key] || 0,
+        bought = s.bought[key] || 0
+      const required = Math.max(0, total - pantry),
+        remaining = Math.max(0, required - bought),
+        packs = Math.max(0, Math.ceil(remaining / pack - 1e-9))
+      return [
+        {
+          key,
+          k,
+          name,
+          aisle,
+          unit,
+          pack,
+          matchKey,
+          manual,
+          source,
+          total,
+          required,
+          remaining,
+          packs,
+          bought,
+          pantry,
+          product,
+          price,
+          consumption: price == null ? undefined : (total / pack) * price,
+          cost: price == null ? undefined : packs * price,
+        },
+      ]
+    })
+    .sort((a, b) => a.aisle - b.aisle || a.name.localeCompare(b.name, 'da'))
+}
+export type Item = ReturnType<typeof shopping>[number]
+export function estimate(items: Item[], d = '') {
+  const priced = items.filter((v) => v.price != null)
+  return {
+    known: priced.length,
+    complete: priced.length === items.length && items.length > 0,
+    consumption: priced.reduce(
+      (a, v) => a + (d ? ((v.source[d] || 0) / v.pack) * v.price! : v.consumption!),
+      0,
+    ),
+    cost: priced.reduce((a, v) => a + v.cost!, 0),
+  }
+}

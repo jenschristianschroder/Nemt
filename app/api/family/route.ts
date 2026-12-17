@@ -1,0 +1,164 @@
+import { scrypt, timingSafeEqual } from 'node:crypto'
+import { promisify } from 'node:util'
+import { cookies } from 'next/headers'
+import { schema } from '../../../lib/model'
+import { identity, hash, random, db, json, fail, allow, trusted, aiReady } from '../../../lib/server'
+const derive = promisify(scrypt)
+async function snapshot(household: string, handle: string) {
+  const {
+    rows: [row],
+  } = await db.query('select id,data,version from households where id=$1', [household])
+  return json({ ...row, handle, ai: aiReady() })
+}
+export async function GET() {
+  try {
+    const u = await identity()
+    return u ? await snapshot(u.household, u.handle) : json({ configured: !!process.env.DATABASE_URL })
+  } catch {
+    return fail()
+  }
+}
+export async function POST(r: Request) {
+  if (!trusted(r)) return fail('Ugyldig anmodning.', 403)
+  if (!process.env.DATABASE_URL)
+    return fail('Familiedeling er ikke sat op. Dine ændringer gemmes kun på denne enhed.')
+  try {
+    const b = await r.json(),
+      jar = await cookies()
+    if (b.action === 'logout') {
+      await db.query('delete from sessions where digest=$1', [
+        hash(jar.get('nemt')?.value ?? jar.get('aftensmad')?.value ?? ''),
+      ])
+      jar.delete('nemt')
+      jar.delete('aftensmad')
+      return json({})
+    }
+    if (['login', 'register'].includes(b.action)) {
+      const handle = String(b.handle || '')
+        .trim()
+        .toLowerCase()
+      if (
+        !/^[a-z0-9æøå@._+-]{3,80}$/.test(handle) ||
+        typeof b.password !== 'string' ||
+        b.password.length < 10 ||
+        b.password.length > 150
+      )
+        return fail(
+          'Brug mindst 3 tegn uden mellemrum i brugernavnet og mindst 10 tegn i adgangskoden.',
+          400,
+        )
+      if (
+        !(await allow('login' + handle, 12, 900)) ||
+        !(await allow('ip' + r.headers.get('x-real-ip'), 60, 900))
+      )
+        return fail('For mange forsøg. Vent 15 minutter.', 429)
+      let account
+      if (b.action === 'register') {
+        const validated = schema.safeParse(b.data)
+        if (!validated.success) return fail('Tjek oplysningerne i din madplan.', 400)
+        const salt = random(),
+          password = salt + ':' + ((await derive(b.password, salt, 64)) as Buffer).toString('hex')
+        const c = await db.connect()
+        try {
+          await c.query('begin')
+          const result = b.invite
+            ? await c.query(
+                'delete from invitations where digest=$1 and expires>now() returning household as id',
+                [hash(String(b.invite).trim())],
+              )
+            : await c.query('insert into households(data) values($1) returning id', [validated.data])
+          if (!result.rowCount) {
+            await c.query('rollback')
+            return fail('Koden er brugt eller udløbet.', 400)
+          }
+          account = (
+            await c.query(
+              'insert into accounts(handle,hash,household) values($1,$2,$3) returning id,household',
+              [handle, password, result.rows[0].id],
+            )
+          ).rows[0]
+          await c.query('commit')
+        } catch (e) {
+          await c.query('rollback')
+          if ((e as { code: string }).code === '23505') return fail('Vælg et andet brugernavn.', 409)
+          throw e
+        } finally {
+          c.release()
+        }
+      } else {
+        account = (await db.query('select id,household,hash from accounts where handle=$1', [handle]))
+          .rows[0]
+        const [salt, value] = account?.hash.split(':') || [random(), '']
+        const key = (await derive(b.password, salt, 64)) as Buffer
+        if (!account || !timingSafeEqual(key, Buffer.from(value, 'hex')))
+          return fail('Forkert brugernavn eller adgangskode.', 401)
+      }
+      const token = random()
+      await db.query("insert into sessions values($1,$2,now()+interval '30 days')", [
+        hash(token),
+        account.id,
+      ])
+      jar.delete('aftensmad')
+      jar.set('nemt', token, {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: r.headers.get('x-forwarded-proto') === 'https' || !!process.env.VERCEL,
+        path: '/',
+        maxAge: 2592000,
+      })
+      return await snapshot(account.household, handle)
+    }
+    const u = await identity()
+    if (!u) return fail('Log ind igen for at synkronisere.', 401)
+    if (b.action === 'invite') {
+      if (!(await allow('invite' + u.id, 10, 3600)))
+        return fail('Vent en time, før du laver flere koder.', 429)
+      const code = random()
+      await db.query("insert into invitations values($1,$2,now()+interval '48 hours')", [
+        hash(code),
+        u.household,
+      ])
+      return json({ code })
+    }
+    if (b.action === 'save' && b.id === u.household) {
+      const v = schema.safeParse(b.data)
+      if (!v.success || JSON.stringify(v.data).length > 480000)
+        return fail('Kontrollér deltagere, mængder og plan for rester.', 422)
+      const c = await db.connect()
+      try {
+        await c.query('begin')
+        const row = (
+          await c.query(
+            "select version,data->'matches' as matches from households where id=$1 for update",
+            [u.household],
+          )
+        ).rows[0]
+        if (b.version !== row.version) {
+          await c.query('rollback')
+          return fail('Planen er ændret.', 409)
+        }
+        for (const [k, p] of Object.entries(v.data.matches))
+          if (row.matches[k]?.at !== p.at)
+            await c.query('insert into price_history(household,item,snapshot) values($1,$2,$3)', [
+              u.household,
+              k,
+              p,
+            ])
+        await c.query('update households set version=version+1,data=$1,updated_at=now() where id=$2', [
+          v.data,
+          u.household,
+        ])
+        await c.query('commit')
+        return json({ version: row.version + 1 })
+      } catch (e) {
+        await c.query('rollback')
+        throw e
+      } finally {
+        c.release()
+      }
+    }
+    return fail('Ingen adgang.', 403)
+  } catch {
+    return fail()
+  }
+}

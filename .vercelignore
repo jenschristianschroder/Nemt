@@ -1,0 +1,5 @@
+.preview-db
+design
+tests
+.env*
+*.tsbuildinfo

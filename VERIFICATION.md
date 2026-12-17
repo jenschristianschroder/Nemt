@@ -1,0 +1,42 @@
+# Release verification
+
+The checked build ran locally in the cloud workspace. No paid credentials or external carts were used.
+
+| Check | Result |
+| --- | --- |
+| Next.js production build and TypeScript | Passed with Node 24 and Next 16.5.2 |
+| Database setup | Migration and recipe upsert passed against PostgreSQL via PGlite with the pg client |
+| Seven automated domain tests | Passed. Monday/year boundary, six unique diners, portion scaling, vegetarian and guest exclusions, extras, purchased amounts, pantry, units, package rounding, incomplete prices, event aggregation, leftover allocation and concurrent merge/conflict cases |
+| Nemt rename | Chromium and WebKit verified the header, browser title, manifest short name and migration of an existing device-only plan |
+| Chromium and WebKit with iPhone 13 emulation | Passed cooking step and timer reload, three reusable guests added, one removed, profile retained, multi-course event creation, purchase/undo, manual addition, party filtering, account registration and invitation |
+| Separate API sessions | Passed cross-household write denial, join by invitation and rejected stale write. Disabled OpenAI and Goma endpoints returned unavailable |
+| Chromium offline | Passed full offline reload, shopping edit and purchase sync to a second account on reconnect after a stale version |
+| Responsive checks | Main tabs at 320, 390, 820 and 1440 pixels in Chromium and WebKit. No horizontal main overflow observed. WebKit at 320 px with 21 px base text, dark appearance and reduced motion passed a guest form keyboard test |
+| Preview | App root, manifest and family status returned HTTP 200 on the machine's non-loopback address. Preview uses a separate database from the test accounts |
+| External checks | Goma resource and issuer discovery returned OAuth metadata. Anonymous MCP initialization returned HTTP 401 with the documented challenge. The Salling developer landing page responded. Salling specification access was blocked |
+| Outstanding | No physical iPhone Safari, standalone home-screen install, actual iOS keyboard/safe area, live Vercel/Neon, billed OpenAI, authenticated Goma product lookup, retailer cart, store prices, checkout or real household-device test. Timing, ingredient/pack defaults and dietary metadata need family review |
+
+## Repeat locally
+
+Use an isolated database. The flow scripts create synthetic test households and only accept a loopback URL. Do not point them at production data.
+
+```sh
+npm ci
+npm test
+npm run build
+npm run preview
+```
+
+In a separate terminal with Chromium at /usr/bin/chromium, Playwright WebKit and the appropriate system libraries installed, run the following. WEBKIT_EXE can override the default WebKit launcher.
+
+```sh
+mkdir -p ../scratch
+export URL=http://127.0.0.1:3000
+node tests/view.cjs
+node tests/view.cjs webkit
+node tests/flow.cjs
+node tests/flow.cjs webkit
+node tests/access.cjs
+```
+
+On an actual iPhone, test initial and standalone sign-in over HTTPS, foreground resumption across a timer deadline, VoiceOver, Dynamic Type, text entry with the keyboard open, offline launch and cross-device reconcile. Confirm server price data and API usage only with intentionally configured credentials.
