@@ -78,6 +78,58 @@ export function exchangeMeals(
   return { data: { ...s, meals: { ...s.meals, ...pair } } }
 }
 
+export type RemovedDinner = {
+  date: string
+  removed: Meal
+  hadSkipped: boolean
+  linked?: { date: string; before: Meal; after: Meal }
+}
+
+// A deliberate removal leaves an explicit gap, including when the day is revisited.
+// Keep the other half of a leftovers pair as a standalone dinner.
+export function removeDinner(
+  s: Data,
+  d: string,
+  expected: Data['meals'],
+): { data: Data; undo: RemovedDinner } | { error: string } {
+  const removed = s.meals[d]
+  const changed = { error: 'Madplanen er ændret. Luk og vælg middagen igen.' }
+  if (!removed || !same(removed, expected[d])) return changed
+  const meals = { ...s.meals }
+  const undo: RemovedDinner = { date: d, removed, hadSkipped: s.skipped !== undefined }
+  if (removed.left || removed.from) {
+    const other = plus(d, removed.left ? 1 : -1)
+    const before = s.meals[other]
+    if (!before || !same(before, expected[other])) return changed
+    if (before.step || before.timer)
+      return { error: 'Madlavningen er i gang ' + day(other).toLowerCase() + '. Afslut den først.' }
+    const after = { ...before }
+    if (removed.left) {
+      delete after.from
+      after.prep = after.prep.filter((task) => task === extrasPrep)
+    } else {
+      delete after.left
+    }
+    meals[other] = after
+    undo.linked = { date: other, before, after }
+  }
+  delete meals[d]
+  return { data: { ...s, meals, skipped: { ...s.skipped, [d]: true } }, undo }
+}
+
+export function restoreDinner(
+  s: Data,
+  { date, removed, linked, hadSkipped }: RemovedDinner,
+): Data | undefined {
+  if (s.meals[date] || !s.skipped?.[date] || (linked && !same(s.meals[linked.date], linked.after)))
+    return
+  const meals = { ...s.meals, [date]: removed }
+  if (linked) meals[linked.date] = linked.before
+  const skipped = { ...s.skipped }
+  delete skipped[date]
+  return { ...s, meals, skipped: hadSkipped || Object.keys(skipped).length ? skipped : undefined }
+}
+
 export function planDay(s: Data, d: string): PlanDay {
   const meal = s.meals[d] || dinner(s, 0)
   if (protectedMeal(meal)) return { mode: 'keep', meal }

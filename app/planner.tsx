@@ -24,6 +24,7 @@ import {
   ArrowLeft,
   Timer,
   X,
+  Trash2,
   PartyPopper,
   Sparkles,
   ListChecks,
@@ -70,7 +71,15 @@ import { SignIn } from './sign-in'
 import { useFamily } from './session'
 import { Settings, ProfileForm } from './settings'
 import { Proposal } from './planning'
-import { newRecipe, protectedMeal, exchangeMeals, type MealExchange } from '../lib/planning'
+import {
+  newRecipe,
+  protectedMeal,
+  exchangeMeals,
+  removeDinner,
+  restoreDinner,
+  type RemovedDinner,
+  type MealExchange,
+} from '../lib/planning'
 import { ExchangePicker, MealDays } from './meal-exchange'
 import { Family, Agenda } from './family'
 import { Shop } from './shop'
@@ -82,6 +91,7 @@ type Panel =
   | 'add'
   | 'swap'
   | 'exchange'
+  | 'remove'
   | 'create'
   | 'roles'
   | 'recipe'
@@ -114,7 +124,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
     [panels, stack] = useState<Panel[]>([]),
     [cooking, cook] = useState(false),
     [draft, setDraft] = useState<Meal>(),
-    [toast, tell] = useState<string | MealExchange>(''),
+    [toast, tell] = useState<string | MealExchange | RemovedDinner>(''),
     [time, clock] = useState(Date.now),
     [person, edit] = useState(''),
     [guestDraft, staged] = useState<Record<string, Person>>({})
@@ -177,6 +187,12 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
       close()
       tell(undo ? 'Ombytningen er fortrudt' : { ...pair, expected: result.data.meals })
     }
+  }
+  function undoChange(action: MealExchange | RemovedDinner) {
+    if (!('removed' in action)) return exchange(action, true)
+    const restored = restoreDinner(s, action)
+    if (!restored) return tell('Madplanen er ændret. Middagen kunne ikke gendannes.')
+    if (save(restored)) tell('Middagen er gendannet')
   }
   const change = (patch: Partial<Meal>, state = s) => {
     const skipped = { ...state.skipped }
@@ -349,6 +365,13 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
       ))}
     </div>
   )
+  const removeButton = (className: string) =>
+    s.meals[d] && (
+      <button className={className + ' removeDinner'} onClick={() => open('remove')}>
+        <Trash2 />
+        <span>Fjern fra madplan</span>
+      </button>
+    )
   const tonight = (
     <>
       <div className="pageTitle spread">
@@ -446,6 +469,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
               Fordel opgaver
               <ChevronRight />
             </button>
+            {removeButton('line')}
           </div>
           <Notices s={s} m={m} />
         </>
@@ -543,6 +567,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
           <ChevronRight />
         </button>
       ))}
+      {removeButton('row wide')}
       <button className="row wide" onClick={() => change({ locked: !m.locked })}>
         {tick(m.locked)}Lås retten i madplanen
       </button>
@@ -733,6 +758,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
     guest: 'Hvem spiser med?',
     add: person ? 'Redigér profil' : 'Tilføj gæst',
     exchange: 'Byt med en anden dag',
+    remove: 'Fjern middag?',
     swap: s.meals[d] ? 'Byt ret' : 'Tilføj en ret',
     create: 'Ny opskrift med AI',
     roles: 'Fordel opgaver',
@@ -829,6 +855,19 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
         <Sheet key={panel} title={title[panel]} back={back} prev={panels.length > 1}>
           {panel === 'settings' && <Settings family={family} save={save} tell={tell} />}
           {panel === 'meal' && mealMenu}
+          {panel === 'remove' && (
+            <RemoveDinner
+              s={s}
+              d={d}
+              cancel={back}
+              commit={(data, undo) => {
+                if (save(data)) {
+                  close()
+                  tell(undo)
+                }
+              }}
+            />
+          )}
           {panel === 'guest' && guestSheet}
           {panel === 'add' && (
             <ProfileForm
@@ -1110,17 +1149,81 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
         ) : (
           <div className="toast exchangeToast" role="status">
             <span>
-              {monday(toast.from) === monday(toast.to)
-                ? day(toast.from) + ' og ' + day(toast.to).toLowerCase()
-                : date(toast.from) + ' og ' + date(toast.to)}{' '}
-              er byttet
+              {'removed' in toast
+                ? 'Middag fjernet · ' + day(toast.date)
+                : (monday(toast.from) === monday(toast.to)
+                    ? day(toast.from) + ' og ' + day(toast.to).toLowerCase()
+                    : date(toast.from) + ' og ' + date(toast.to)) + ' er byttet'}
             </span>
-            <button onClick={() => exchange(toast, true)}>Fortryd</button>
+            <button onClick={() => undoChange(toast)}>Fortryd</button>
           </div>
         ))}
     </>
   )
 }
+function RemoveDinner({
+  s,
+  d,
+  cancel,
+  commit,
+}: {
+  s: Data
+  d: string
+  cancel: () => void
+  commit: (data: Data, undo: RemovedDinner) => void
+}) {
+  const [initial] = useState(s)
+  const result = removeDinner(s, d, initial.meals)
+  if ('error' in result)
+    return (
+      <>
+        <p role="alert">{result.error}</p>
+        <button className="outline" onClick={cancel}>
+          Tilbage
+        </button>
+      </>
+    )
+  const { removed, linked } = result.undo
+  return (
+    <>
+      <div className="row dinnerSummary">
+        <img className="thumb" src={photo(removed.recipe)} alt="" />
+        <span className="grow">
+          <small>
+            {day(d)} {date(d)} · {removed.people.length} pers.
+          </small>
+          <b>{recipeFor(s, removed.recipe).title}</b>
+        </span>
+      </div>
+      <p>Dagen står uden middag, og indkøbslisten opdateres. Du kan tilføje en ret igen senere.</p>
+      {removed.locked && (
+        <p className="warn">Retten er låst. Hvis du fortsætter, fjernes den alligevel.</p>
+      )}
+      {removed.party && <p className="warn">Alle retter i selskabsmenuen fjernes.</p>}
+      {(!!removed.step || !!removed.timer) && (
+        <p className="warn">Madlavningen afbrydes, og et eventuelt ur stopper.</p>
+      )}
+      {linked && (
+        <p className="hint">
+          {day(linked.date)} {date(linked.date)} ·{' '}
+          {removed.left
+            ? 'I skal lave retten fra bunden, da der ikke længere er rester.'
+            : 'Retten bliver i madplanen uden ekstra portioner til næste dag.'}
+        </p>
+      )}
+      <div className="removeActions">
+        <button className="outline" onClick={cancel}>
+          Annuller
+        </button>
+        <button className="primary" onClick={() => commit(result.data, result.undo)}>
+          <Trash2 />
+          Fjern middag
+        </button>
+      </div>
+    </>
+  )
+}
+
 function EventEditor({
   s,
   d,
