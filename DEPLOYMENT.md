@@ -19,6 +19,8 @@ With a GitHub administrator login, run `bash scripts/protect-main.sh` once. The 
 
 ## Operation
 
+The workflow requests the Vercel environment explicitly and passes its expected name to the build as NEMT_RELEASE_TARGET. If Vercel selects a different environment, the release stops before building or migrating. For a brand-new project Vercel may require an initial production deployment before previews are available. Keep the environment checks enabled.
+
 1. A branch push runs npm ci, tests, a type-checked Next.js production build and two migration passes on disposable PGlite. These checks use no provider secrets.
 2. An owner-authored PR from this repository also deploys a preview. External PRs only run verification. The preview gets an isolated nemt-pr-N branch of the empty main branch in [nemt-previews](https://console.neon.tech/app/projects/purple-breeze-81292544). Never copy production data into this project. A branch is reused until the PR closes. Open the Vercel URL from the Actions summary. Use only synthetic data. Avoid sharing preview URLs publicly.
 3. Closing or merging the PR runs cleanup using scripts from the default branch. The script checks the exact project, parent, name and ID and refuses protected or primary branches. Vercel retains deployment artifacts per project retention. The closed PR's app loses access to its database when cleanup succeeds. Re-run failed cleanup jobs after fixing credentials. Check Neon for leftover branches if a run was cancelled or a source branch was removed.

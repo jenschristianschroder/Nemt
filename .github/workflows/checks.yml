@@ -117,8 +117,10 @@ jobs:
             args+=(--env OPENAI_DAILY_LIMIT=0)
           fi
           if [[ "$GITHUB_REF" == refs/heads/main ]]; then
-            args+=(--prod)
+            args+=(--prod --build-env NEMT_RELEASE_TARGET=production)
           else
+            # Vercel can default the first deployment of a project to production.
+            args+=(--environment preview --build-env NEMT_RELEASE_TARGET=preview)
             args+=(--env "DATABASE_URL=$DATABASE_URL" --build-env "DATABASE_URL=$DATABASE_URL" --build-env "MIGRATION_URL=$MIGRATION_URL")
           fi
           url=$("$RUNNER_TEMP/cli/node_modules/.bin/vercel" deploy "${args[@]}")
