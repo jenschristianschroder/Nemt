@@ -376,6 +376,7 @@ export function elapsed(s: Data, m: Meal, next?: Meal) {
       : 0)
   )
 }
+export const extrasPrep = 'Find rene skåle og separat bestik til tilvalg'
 export function details(s: Data, d: string, m: Meal = s.meals[d]) {
   const ingredients: Amounts = {},
     steps: Step[] = [],
@@ -439,7 +440,7 @@ export function details(s: Data, d: string, m: Meal = s.meals[d]) {
     }
     if (Object.keys(extras).length) {
       active += 2
-      prep.push('Find rene skåle og separat bestik til tilvalg')
+      prep.push(extrasPrep)
       steps.splice(Math.max(start + 1, steps.length - 1), 0, [
         'Anret tilvalg separat',
         Object.entries(extras)

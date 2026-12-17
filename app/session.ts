@@ -71,8 +71,10 @@ export function useFamily(expiresAt: number) {
   function update(s: Data) {
     if (!ref.current) return
     if (Date.now() >= expiresAt) return lock()
+    // A quick undo can restore the saved plan before the debounced write starts.
+    const pending = busy.current || !same(s, ref.current.base.data)
     save({ ...ref.current, s })
-    message('Venter på synkronisering')
+    message(pending ? 'Venter på synkronisering' : '')
   }
 
   async function sync() {

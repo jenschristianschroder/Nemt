@@ -32,6 +32,24 @@ export function reconcile(base: Data, local: Data, remote: Data) {
         .map((k) => [k, s[k] || {}]),
     ),
   })
-  const result = schema.safeParse(merge(normalize(base), normalize(local), normalize(remote)))
+  // Do not attach another cook's timer, prep or diners to a different recipe.
+  // Keeping local edits after a conflict must also reject the other half of
+  // an incoming swap, otherwise both days could end up with the same dish.
+  const incoming = { ...remote.meals }
+  for (const [date, before] of Object.entries(base.meals)) {
+    const mine = local.meals[date],
+      theirs = remote.meals[date]
+    if (mine?.recipe === theirs?.recipe || same(before, mine) || same(before, theirs)) continue
+    conflict = true
+    incoming[date] = before
+    if (!theirs || theirs.recipe === before.recipe) continue
+    for (const [other, meal] of Object.entries(base.meals)) {
+      if (meal.recipe === theirs.recipe && remote.meals[other]?.recipe === before.recipe)
+        incoming[other] = meal
+    }
+  }
+  const result = schema.safeParse(
+    merge(normalize(base), normalize(local), normalize({ ...remote, meals: incoming })),
+  )
   return { data: result.success ? result.data : local, conflict: conflict || !result.success }
 }
