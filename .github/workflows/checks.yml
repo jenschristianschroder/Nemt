@@ -114,7 +114,7 @@ jobs:
           args=(--yes --archive=tgz)
           # Disable AI in previews and after the repository secret is removed.
           if [[ "$OPENAI_CONFIGURED" != true ]]; then
-            args+=(--env OPENAI_DAILY_LIMIT=0)
+            args+=(--env OPENAI_DISABLED=1)
           fi
           if [[ "$GITHUB_REF" == refs/heads/main ]]; then
             args+=(--prod --build-env NEMT_RELEASE_TARGET=production)

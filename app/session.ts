@@ -18,7 +18,7 @@ export async function post(body: unknown, api = 'family') {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(26000),
+    signal: AbortSignal.timeout(api === 'calendar' ? 52000 : 26000),
   })
   const v = await r.json()
   if (!r.ok) throw Object.assign(Error(v.error || 'Forbindelsen blev afbrudt.'), { status: r.status })

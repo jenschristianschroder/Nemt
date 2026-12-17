@@ -209,7 +209,7 @@ export function Settings({
       </label>
       <p>
         {base.ai
-          ? 'AI er tilsluttet med en daglig grænse. Kun valgte forespørgsler sendes til OpenAI.'
+          ? 'AI er tilsluttet. Kun valgte forespørgsler sendes til OpenAI.'
           : 'AI er ikke aktiv. Du kan planlægge med de indbyggede opskrifter.'}
       </p>
       <details>

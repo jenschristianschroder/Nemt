@@ -15,11 +15,15 @@
   "dependencies": {
     "@fontsource-variable/dm-sans": "^5.3.1",
     "@fontsource-variable/fraunces": "^5.3.2",
+    "ical.js": "^2.2.1",
+    "ipaddr.js": "^2.5.0",
     "lucide-react": "^1.93.0",
     "next": "^16.5.2",
+    "papaparse": "^5.7.2",
     "pg": "^8.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "read-excel-file": "^9.3.29",
     "sharp": "^0.35.6",
     "zod": "^4.6.7"
   },
@@ -27,6 +31,7 @@
     "@electric-sql/pglite": "^0.6.3",
     "@electric-sql/pglite-socket": "^0.3.4",
     "@types/node": "^26.6.12",
+    "@types/papaparse": "^5.5.3",
     "@types/pg": "^8.23.1",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",

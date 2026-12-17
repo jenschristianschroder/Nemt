@@ -53,30 +53,8 @@ export function Sources({ sources }: { sources?: Citation[] }) {
   )
 }
 
-// Decode and redraw locally so no original file, EXIF or location data leaves the device.
-async function screenshot(file: File) {
-  if (!/^image\/(jpeg|png|webp|heic|heif)$/.test(file.type) || file.size > 16000000) throw Error()
-  const img = new Image()
-  img.src = URL.createObjectURL(file)
-  try {
-    await img.decode()
-    const canvas = document.createElement('canvas')
-    for (const size of [1400, 1150, 950, 720]) {
-      const ratio = Math.min(1, size / Math.max(img.naturalWidth, img.naturalHeight))
-      canvas.width = Math.max(1, Math.round(img.naturalWidth * ratio))
-      canvas.height = Math.max(1, Math.round(img.naturalHeight * ratio))
-      const ctx = canvas.getContext('2d')!
-      ctx.fillStyle = 'white'
-      ctx.fillRect(0, 0, canvas.width, canvas.height)
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
-      const data = canvas.toDataURL('image/jpeg', 0.8)
-      if (data.length <= 255000) return data
-    }
-    throw Error()
-  } finally {
-    URL.revokeObjectURL(img.src)
-  }
-}
+import { screenshot } from '../lib/image'
+
 export function NewRecipe({ s, meal, d, choose, saveOnly = false }: Props & { saveOnly?: boolean }) {
   const [prompt, write] = useState(''),
     [images, setImages] = useState<string[]>([])
@@ -113,7 +91,7 @@ export function NewRecipe({ s, meal, d, choose, saveOnly = false }: Props & { sa
     setBusy('Klargør billeder …')
     warn('')
     try {
-      setImages([...images, ...(await Promise.all(files.map(screenshot)))])
+      setImages([...images, ...(await Promise.all(files.map((file) => screenshot(file))))])
     } catch {
       warn('Billedet kunne ikke åbnes. Prøv et skærmbillede i PNG eller JPEG.')
     } finally {
@@ -376,9 +354,8 @@ export function NewRecipe({ s, meal, d, choose, saveOnly = false }: Props & { sa
           </select>
         </label>
         <small>
-          Hver søgning og opskrift bruger ét AI-forsøg. Ved søgning deles linket eller teksten med
-          OpenAI og søgetjenester. Ved oprettelse sendes tekst, billeder og kosthensyn til OpenAI. Undgå
-          private oplysninger.
+          Ved søgning deles linket eller teksten med OpenAI og søgetjenester. Ved oprettelse sendes
+          tekst, billeder og kosthensyn til OpenAI. Undgå private oplysninger.
         </small>
       </fieldset>
       {error && (

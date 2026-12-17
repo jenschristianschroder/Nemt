@@ -1,4 +1,5 @@
 import { dinner, monday, plus, rank, recent, setAttendance, type Data, type Meal } from './model'
+import { calendarRank, suggestDinner, eventsOn } from './calendar'
 import { same } from './sync'
 
 export type PlanDay = {
@@ -33,7 +34,12 @@ export function protectedMeal(m: Meal) {
 
 export function planDay(s: Data, d: string): PlanDay {
   const meal = s.meals[d] || dinner(s, 0)
-  return { mode: protectedMeal(meal) ? 'keep' : s.skipped?.[d] ? 'skip' : 'plan', meal }
+  if (protectedMeal(meal)) return { mode: 'keep', meal }
+  const suggestion = suggestDinner(s, d, meal)
+  return {
+    mode: s.skipped?.[d] || suggestion?.allOut ? 'skip' : 'plan',
+    meal: suggestion?.meal ?? meal,
+  }
 }
 
 export function withDiners(day: PlanDay, people: string[]): PlanDay {
@@ -57,7 +63,7 @@ export function propose(s: Data, plan: Plan, goal: string, refresh = false) {
   for (const [d, { mode, meal, suggested }] of Object.entries(plan)) {
     if (mode === 'skip') continue
     if (mode === 'plan' && !meal.locked && (refresh || !suggested)) {
-      const options = rank(s, meal, d, goal, used)
+      const options = calendarRank(s, d, meal, rank(s, meal, d, goal, used))
       const history = recent(s, d)
       const fresh = options.filter((id) => !used.includes(id) && !history.has(id))
       const prior = goal === 'Gentag sidste uge' ? s.meals[plus(d, -7)]?.recipe : undefined
@@ -83,7 +89,9 @@ export function planChanged(live: Data, initial: Data, plan: Plan) {
     Object.entries(plan).some(
       ([d, day]) =>
         day.mode !== 'keep' &&
-        (!same(live.meals[d], initial.meals[d]) || live.skipped?.[d] !== initial.skipped?.[d]),
+        (!same(eventsOn(live, d), eventsOn(initial, d)) ||
+          !same(live.meals[d], initial.meals[d]) ||
+          live.skipped?.[d] !== initial.skipped?.[d]),
     )
   )
 }

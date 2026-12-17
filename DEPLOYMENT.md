@@ -38,10 +38,10 @@ The workflow requests the Vercel environment explicitly and passes its expected 
 
 Only the production release step reads the optional GitHub secret. It passes the key over stdin to the Vercel CLI, which writes a sensitive production variable before deployment. A failed sync stops the release. Verification and preview jobs never receive the key. Deployment makes no OpenAI requests.
 
-The [server route](app/api/chef/route.ts) requires a signed-in user action and allows 30 attempts per Copenhagen day by default, both per household and across the site. Failed requests count. This limit does not guarantee a monetary cap. See [configuration and data sent to OpenAI](README.md#configuration).
+AI endpoints require a signed-in user action. All registered households can generate billable requests. There is no application quota. Monitor provider usage and billing. See [configuration and data sent to OpenAI](README.md#configuration).
 
 * To rotate the key, update the GitHub secret, run the workflow on main, verify the release and revoke the old key at OpenAI.
-* To disable AI, remove the GitHub secret and run the workflow on main. The new deployment sets OPENAI_DAILY_LIMIT=0. Remove the stored production key in Vercel as well. For immediate revocation, revoke it at OpenAI since older deployments retain their configuration.
+* To disable AI, remove the GitHub secret and run the workflow on main. The new deployment sets OPENAI_DISABLED=1. Remove the stored production key in Vercel as well. For immediate revocation, revoke it at OpenAI since older deployments retain their configuration.
 
 ## Database changes and recovery
 

@@ -1,0 +1,101 @@
+import { type Activity, dinnerLabels, cookLabels } from './activity'
+import { type Data, type Meal, setAttendance, recipeFor } from './model'
+
+export function occurs(a: Activity, d: string) {
+  return (
+    d >= a.date &&
+    (a.weekly
+      ? (!a.until || d <= a.until) &&
+        !a.exceptions?.includes(d) &&
+        new Date(d).getUTCDay() === new Date(a.date).getUTCDay()
+      : d <= a.end)
+  )
+}
+export const eventsOn = (s: Data, d: string) =>
+  Object.entries(s.calendar || {})
+    .filter(([, a]) => occurs(a, d))
+    .sort(([, a], [, b]) => a.start.localeCompare(b.start) || a.title.localeCompare(b.title, 'da'))
+export const names = (s: Data, a: Activity) => a.people.map((k) => s.people[k]?.name).join(', ')
+export const timing = (a: Activity) => a.start + (a.finish ? '–' + a.finish : '')
+export function eventInfo(a: Activity) {
+  return [
+    a.dinner !== 'normal' && a.title !== dinnerLabels[a.dinner] && dinnerLabels[a.dinner],
+    a.cook !== 'auto' && cookLabels[a.cook],
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
+export function suggestDinner(s: Data, d: string, m: Meal) {
+  const entries = eventsOn(s, d).map(([, a]) => a)
+  if (!entries.length) return
+  const people = new Set(m.people)
+  const unavailable = new Set<string>(),
+    cooks = new Set<string>()
+  const notes: string[] = []
+  let busy = false,
+    late = false
+  for (const k of new Set(entries.flatMap((a) => a.people))) {
+    const person = s.people[k]
+    const events = entries.filter((a) => a.people.includes(k))
+    const states = new Set(events.map((a) => a.dinner).filter((v) => v !== 'normal'))
+    const evening = events.some((a) => {
+      if (!a.start) return false
+      const startsBefore = a.start < '19:00' || (!a.weekly && a.date < d)
+      const endsAfter = (!a.weekly && a.end > d) || (a.finish ? a.finish > '17:00' : a.start >= '16:00')
+      return startsBefore && endsAfter
+    })
+    const cant = events.some((a) => a.cook === 'no')
+    const can = events.some((a) => a.cook === 'yes')
+    if (cant || (!can && evening) || states.has('late') || states.has('out')) unavailable.add(k)
+    else if (can) cooks.add(k)
+    if (can && cant) notes.push('Tjek madlavning for ' + person.name)
+    if (states.size > 1 || states.has('ask')) {
+      notes.push('Tjek ' + person.name)
+    } else if (states.has('out')) {
+      people.delete(k)
+      notes.push(person.name + ' spiser ude')
+    } else if (states.has('late')) {
+      people.add(k)
+      late = true
+      notes.push('Gem en portion til ' + person.name)
+    } else if (states.has('home')) {
+      people.add(k)
+      notes.push(person.name + ' spiser med')
+    }
+    if (people.has(k) && (evening || cant)) busy = true
+  }
+  const allOut = !people.size
+  const meal = setAttendance(m, allOut ? m.people : [...people])
+  if (!allOut) {
+    if (meal.people.every((k) => meal.skip.includes(k))) meal.skip = []
+    const available = meal.people.filter((k) => !unavailable.has(k) && !meal.skip.includes(k))
+    const chooseCook = m.roles[0] || busy || cooks.size
+    const cook = chooseCook
+      ? available.find((k) => cooks.has(k)) ||
+        (available.includes(m.roles[0])
+          ? m.roles[0]
+          : available.find((k) => s.people[k].type === 'home')) ||
+        ''
+      : ''
+    meal.roles = meal.roles.map((k, i) => (i === 0 ? cook : k === cook || unavailable.has(k) ? '' : k))
+    if (!cook && chooseCook) busy = true
+    if (busy) notes.push('Vælg en hurtig ret')
+    if (cook !== m.roles[0] || cooks.size || busy)
+      notes.push(cook ? s.people[cook].name + ' laver mad' : 'Aftal madlavning')
+  } else notes.push('Ingen hjemme')
+  return { meal, allOut, notes, busy, late }
+}
+
+export function calendarRank(s: Data, d: string, m: Meal, options: number[]) {
+  const hint = suggestDinner(s, d, m)
+  if (!hint?.busy && !hint?.late) return options
+  const score = (id: number) => {
+    const r = recipeFor(s, id)
+    const warms =
+      /suppe|gryde|pasta|lasagne|karry|curry|dahl|dal\b|chili|bolognese|ragout|risotto|stuvning|sauce|sovs/i.test(
+        r.title,
+      )
+    return (hint.busy ? (r.time <= 25 ? 0 : 1) : 0) + (hint.late && !warms ? 1 : 0)
+  }
+  return [...options].sort((a, b) => score(a) - score(b))
+}

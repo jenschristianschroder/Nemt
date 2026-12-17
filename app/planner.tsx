@@ -73,6 +73,7 @@ import { useFamily } from './session'
 import { Settings, ProfileForm } from './settings'
 import { Proposal } from './planning'
 import { newRecipe } from '../lib/planning'
+import { Family, Agenda } from './family'
 import { Shop } from './shop'
 import { same } from '../lib/sync'
 import { chef } from '../lib/clientChef'
@@ -91,7 +92,7 @@ type Panel =
   | 'extras'
   | 'suggest'
   | 'done'
-const tabs = ['I aften', 'Madplan', 'Indkøb']
+const tabs = ['I aften', 'Madplan', 'Indkøb', 'Familie']
 export default function App({ expiresAt }: { expiresAt: number }) {
   const family = useFamily(expiresAt)
   if (family.locked) return <SignIn expired />
@@ -118,7 +119,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
     [person, edit] = useState(''),
     [guestDraft, staged] = useState<Record<string, Person>>({})
   const area = useRef<HTMLElement>(null),
-    scroll = useRef([0, 0, 0])
+    scroll = useRef([0, 0, 0, 0])
   useEffect(() => {
     const status = new URLSearchParams(location.search).get('goma')
     if (status) {
@@ -353,6 +354,14 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
         </h1>
         {dateNav}
       </div>
+      <Agenda
+        s={s}
+        d={d}
+        open={() => {
+          setWeek(monday(d))
+          navigate(3, d)
+        }}
+      />
       {s.skipped?.[d] ? (
         <section className="card freeNight">
           <CalendarDays />
@@ -805,7 +814,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
                   aria-current={tab === j ? 'page' : undefined}
                   onClick={() => navigate(j, j ? d : now)}
                 >
-                  {[<Sunset />, <CalendarDays />, <ShoppingBasket />][j]}
+                  {[<Sunset />, <CalendarDays />, <ShoppingBasket />, <Users />][j]}
                   {t}
                 </button>
               ))}
@@ -852,6 +861,17 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
             tonight
           ) : tab === 1 ? (
             weekly
+          ) : tab === 3 ? (
+            <Family
+              s={s}
+              w={w}
+              now={now}
+              setWeek={setWeek}
+              save={save}
+              plan={() => open('plan')}
+              ai={base.ai}
+              tell={tell}
+            />
           ) : (
             <Shop s={s} w={w} setWeek={setWeek} save={save} online tell={tell} />
           )}
@@ -1035,6 +1055,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
               ai={base.ai}
               commit={(v, start) => {
                 if (save(v)) {
+                  setTab(1)
                   setWeek(monday(start))
                   select(start)
                   area.current?.scrollTo(0, 0)

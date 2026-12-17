@@ -130,13 +130,21 @@ export async function POST(r: Request) {
         await c.query('begin')
         const row = (
           await c.query(
-            "select version,data->'matches' as matches from households where id=$1 for update",
+            "select version,data->'calendar' as calendar,data->'matches' as matches from households where id=$1 for update",
             [u.household],
           )
         ).rows[0]
         if (b.version !== row.version) {
           await c.query('rollback')
           return fail('Planen er ændret.', 409)
+        }
+        // Older clients omit calendar when saving another part of the household.
+        if (row.calendar && !v.data.calendar) {
+          v.data.calendar = row.calendar
+          if (!schema.safeParse(v.data).success || JSON.stringify(v.data).length > 480000) {
+            await c.query('rollback')
+            return fail('Genindlæs Nemt for at hente kalenderen.', 422)
+          }
         }
         for (const [k, p] of Object.entries(v.data.matches))
           if (row.matches[k]?.at !== p.at)

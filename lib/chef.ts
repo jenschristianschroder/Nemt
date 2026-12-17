@@ -49,6 +49,8 @@ const planInput = z
       .array(
         z.object({
           date: z.iso.date().optional(),
+          quick: z.boolean().optional(),
+          reheat: z.boolean().optional(),
           current: main,
           options: z.array(main).min(1).max(12),
           favourites: z.array(main).max(12).optional(),
@@ -163,7 +165,7 @@ export function openAIRequest(data: RequestData) {
     text: format(selection),
     instructions:
       base +
-      ' Vælg ét nummer fra options pr. dag i rækkefølge. Forslag er rangeret efter familiens præferencer og de sidste fire uger. Prioritér variation, favoritter, fælles råvarer og højst 25 minutter på hverdage. Undgå lessOften. Respektér kost og allergier. Forklar kort eller besvar spørgsmålet. Ved selskab koordinér serveringstid og forberedelser.',
+      ' Vælg ét nummer fra options pr. dag i rækkefølge. Forslag er rangeret efter familiens præferencer og de sidste fire uger. Prioritér variation, favoritter, fælles råvarer og højst 25 minutter på hverdage. Ved quick vælges en hurtig ret med kort aktiv tid, ved reheat en ret der kan genopvarmes i portioner. Undgå lessOften. Respektér kost og allergier. Forklar kort eller besvar spørgsmålet. Ved selskab koordinér serveringstid og forberedelser.',
     input: JSON.stringify({
       ...rest,
       days,

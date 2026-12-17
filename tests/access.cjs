@@ -13,7 +13,7 @@ const assert = require('node:assert/strict')
   await p.goto(process.env.URL || 'http://127.0.0.1:3111')
   await register(p)
   await p.addStyleTag({ content: 'html {font-size: 21px}' })
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 4; i++) {
     await p.locator('nav button').nth(i).click()
     console.log(
       'Enlarged text',
