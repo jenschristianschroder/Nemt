@@ -1,0 +1,151 @@
+name: Nemt checks and deployment
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Never cancel a running migration or race a PR cleanup against branch creation.
+concurrency:
+  group: nemt-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || github.ref }}
+  cancel-in-progress: false
+
+env:
+  NEXT_TELEMETRY_DISABLED: '1'
+  VERCEL_ORG_ID: team_gBCDChvyZo6DXkZ7mikU8qTX
+  VERCEL_PROJECT_ID: prj_XEkhJePXWnoKRWzq5QLhrqRPHWEx
+
+jobs:
+  verify:
+    name: Verify Nemt
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Apply migrations twice against disposable Postgres
+        run: node_modules/.bin/pglite-server --include-database-url --exit-after-run --run "npm run migrate && npm run migrate"
+
+  release:
+    name: Deploy to Vercel
+    needs: verify
+    if: >-
+      github.repository == 'jenschristianschroder/Nemt' &&
+      (github.ref == 'refs/heads/main' ||
+       (github.event_name == 'pull_request' &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        github.event.pull_request.user.login == github.repository_owner))
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+      - name: Reject stale production reruns
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          current=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [[ "$current" != "$GITHUB_SHA" ]]; then
+            echo "::error::Deploy the latest main commit instead of this older revision."
+            exit 1
+          fi
+      - name: Check credentials
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          NEON_API_KEY: ${{ github.event_name == 'pull_request' && secrets.NEON_API_KEY || '' }}
+        run: |
+          if [[ -z "$VERCEL_TOKEN" ]]; then
+            echo "::error::Set VERCEL_TOKEN in Nemt Actions secrets. See DEPLOYMENT.md."
+            exit 1
+          fi
+          if [[ "$GITHUB_EVENT_NAME" == pull_request && -z "$NEON_API_KEY" ]]; then
+            echo "::error::Set the nemt-previews NEON_API_KEY. See DEPLOYMENT.md."
+            exit 1
+          fi
+      - name: Install pinned Vercel CLI
+        run: npm install --prefix "$RUNNER_TEMP/cli" --no-audit --no-fund vercel@69.4.0
+      - name: Prepare disposable Neon preview
+        if: github.event_name == 'pull_request'
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          PR: ${{ github.event.number }}
+        run: node scripts/neon-preview.mjs create "$PR"
+      - name: Sync optional OpenAI key to Vercel production
+        id: openai
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_TELEMETRY_DISABLED: '1'
+        run: |
+          set -euo pipefail
+          if [[ -n "$OPENAI_API_KEY" ]]; then
+            printf '%s' "$OPENAI_API_KEY" | "$RUNNER_TEMP/cli/node_modules/.bin/vercel" env add OPENAI_API_KEY \
+              --project "$VERCEL_PROJECT_ID" --scope "$VERCEL_ORG_ID" \
+              --environment production --sensitive --force --yes
+            echo 'configured=true' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build, migrate and publish
+        env:
+          OPENAI_CONFIGURED: ${{ steps.openai.outputs.configured }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_TELEMETRY_DISABLED: '1'
+        run: |
+          set -euo pipefail
+          args=(--yes --archive=tgz)
+          # Disable AI in previews and after the repository secret is removed.
+          if [[ "$OPENAI_CONFIGURED" != true ]]; then
+            args+=(--env OPENAI_DAILY_LIMIT=0)
+          fi
+          if [[ "$GITHUB_REF" == refs/heads/main ]]; then
+            args+=(--prod --build-env NEMT_RELEASE_TARGET=production)
+          else
+            # Vercel can default the first deployment of a project to production.
+            args+=(--environment preview --build-env NEMT_RELEASE_TARGET=preview)
+            args+=(--env "DATABASE_URL=$DATABASE_URL" --build-env "DATABASE_URL=$DATABASE_URL" --build-env "MIGRATION_URL=$MIGRATION_URL")
+          fi
+          url=$("$RUNNER_TEMP/cli/node_modules/.bin/vercel" deploy "${args[@]}")
+          [[ "$url" == https://*.vercel.app ]]
+          echo "### [Open Nemt]($url)" >> "$GITHUB_STEP_SUMMARY"
+
+  cleanup:
+    name: Remove Neon preview
+    if: >-
+      github.event.action == 'closed' &&
+      github.repository == 'jenschristianschroder/Nemt' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+      - name: Delete only this PR's branch
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          PR: ${{ github.event.number }}
+        run: node scripts/neon-preview.mjs clean "$PR"

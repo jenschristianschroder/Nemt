@@ -1,4 +1,3 @@
-begin;
 create table if not exists households (
  id uuid primary key default gen_random_uuid(), version integer not null default 1,
  data jsonb not null check(jsonb_typeof(data)='object'), updated_at timestamptz not null default now()
@@ -26,4 +25,3 @@ create table if not exists price_history (
 create table if not exists connections(
  account uuid primary key references accounts on delete cascade, state_hash text, verifier text, client_id text, token text, expires timestamptz not null
 );
-commit;

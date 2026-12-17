@@ -3,3 +3,7 @@ design
 tests
 .env*
 *.tsbuildinfo
+.github
+*.md
+scripts/neon-preview.mjs
+scripts/protect-main.sh
