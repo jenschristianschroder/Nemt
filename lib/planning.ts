@@ -1,4 +1,4 @@
-import { dinner, monday, plus, rank, setAttendance, type Data, type Meal } from './model'
+import { dinner, monday, plus, rank, recent, setAttendance, type Data, type Meal } from './model'
 import { same } from './sync'
 
 export type PlanDay = {
@@ -44,22 +44,35 @@ export function withDiners(day: PlanDay, people: string[]): PlanDay {
 // Preserve manual swaps on returning from review. Only refresh unlocked dates on request.
 export function propose(s: Data, plan: Plan, goal: string, refresh = false) {
   const next = { ...plan }
-  const used: number[] = []
+  const fixed = Object.values(plan).filter(
+    ({ mode, meal, suggested }) =>
+      mode === 'keep' || (mode === 'plan' && (meal.locked || (!refresh && suggested))),
+  )
+  const used = fixed.map((day) => day.meal.recipe)
+  const previous = new Set(
+    Object.entries(plan).flatMap(([date, day]) =>
+      day.suggested || s.meals[date] ? [day.meal.recipe] : [],
+    ),
+  )
   for (const [d, { mode, meal, suggested }] of Object.entries(plan)) {
     if (mode === 'skip') continue
     if (mode === 'plan' && !meal.locked && (refresh || !suggested)) {
-      const options = rank(s, meal, monday(d), goal, used)
+      const options = rank(s, meal, d, goal, used)
+      const history = recent(s, d)
+      const fresh = options.filter((id) => !used.includes(id) && !history.has(id))
       const prior = goal === 'Gentag sidste uge' ? s.meals[plus(d, -7)]?.recipe : undefined
       const id =
         prior != null && options.includes(prior)
           ? prior
-          : (options.find((n) => n !== meal.recipe && !used.includes(n)) ??
+          : (fresh.find((id) => !previous.has(id)) ??
+            fresh[0] ??
+            options.find((n) => n !== meal.recipe && !used.includes(n)) ??
             options.find((n) => n !== meal.recipe) ??
             options[0] ??
             meal.recipe)
       next[d] = { mode, meal: newRecipe(meal, id), suggested: true }
+      used.push(id)
     }
-    used.push(next[d].meal.recipe)
   }
   return next
 }

@@ -16,6 +16,7 @@ import {
   type Item,
   format,
   quantity,
+  recipeFor,
   money,
   stores,
   week,
@@ -27,7 +28,7 @@ import {
   today,
   date,
 } from '../lib/model'
-import { recipes, aisles, foods } from '../lib/recipes'
+import { aisles, foods } from '../lib/recipes'
 import { Sheet, tick, WeekNav, Num } from './ui'
 import { post } from './session'
 export function Shop({
@@ -580,7 +581,7 @@ function ItemEdit({
         .filter(([k]) => k !== 'manual')
         .map(([d, n]) => (
           <p key={d}>
-            {day(d)} · {recipes[s.meals[d].recipe].title} · {quantity(n, v.unit)}
+            {day(d)} · {recipeFor(s, s.meals[d].recipe).title} · {quantity(n, v.unit)}
           </p>
         ))}
       {v.manual && (

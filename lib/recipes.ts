@@ -1,6 +1,8 @@
+import { additions, staples } from './collection.ts'
 // Grams (drained where noted), millilitres, or pieces. Pack sizes are editable planning defaults.
 export const aisles = ['Frugt og grønt', 'Køl', 'Kolonial', 'Brød', 'Frost', 'Øvrige']
 export const foods: Record<string, [string, number, string, number, string?]> = {
+  ...staples,
   pasta: ['Rigatoni', 2, 'g', 500, 'hvede,gluten'],
   tom: ['Cherrytomater', 0, 'g', 250],
   gar: ['Hvidløg', 0, 'fed', 10],
@@ -54,7 +56,7 @@ export const foods: Record<string, [string, number, string, number, string?]> = 
 }
 export type Amounts = Record<string, number>
 export type Step = [string, string, number?]
-type Recipe = {
+export type Recipe = {
   title: string
   description: string
   time: number
@@ -62,6 +64,7 @@ type Recipe = {
   ingredients: Amounts
   prep: string[]
   steps: Step[]
+  sources?: { title: string; url: string }[]
   quick?: boolean
   vegan?: boolean
 }
@@ -295,8 +298,10 @@ export const recipes: Recipe[] = [
       ['Kog igennem', 'Rør {white} og {pass} i. Lad simre og rør undervejs.', 9],
     ],
   },
+  ...additions,
 ]
-export const mainIds = [0, 1, 2, 3, 4, 5, 6, 7, 8, 11]
+export const mainIds = [0, 1, 2, 3, 4, 5, 6, 7, 8, 11, ...additions.map((_, i) => i + 12)]
 export function photo(id: number) {
+  if (id >= recipes.length) return '/food/ai.svg'
   return '/food/' + id + '.webp'
 }

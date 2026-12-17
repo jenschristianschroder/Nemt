@@ -1991,3 +1991,222 @@ dialog:has(.mealPlanner) {
     display: none;
   }
 }
+
+/* Reusable dinner picker and recipe workshop */
+.recipePicker {
+  padding-top: 8px;
+}
+.recipePicker > small {
+  margin: 0 0 12px;
+}
+.recipeTabs,
+.inspire,
+.mustHave,
+.mustHave button,
+.pickRow,
+.sources a {
+  display: flex;
+  align-items: center;
+}
+.recipeTabs {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  gap: 3px;
+  padding: 4px;
+  margin-bottom: 15px;
+}
+.recipeTabs button {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+  min-height: 42px;
+  font-size: 0.89rem;
+  border-radius: 12px;
+  flex: 1 0 auto;
+  white-space: nowrap;
+}
+.recipeTabs button[aria-pressed='true'] {
+  background: var(--dark);
+  color: white;
+}
+.recipeTabs svg,
+.inspire svg,
+.mustHave svg,
+.sources svg {
+  width: 17px;
+  height: 17px;
+}
+.pickRow {
+  border-bottom: 1px solid var(--line);
+}
+.pickRow .icon[aria-pressed='true'],
+.planHeart svg {
+  color: var(--alert);
+}
+.pickRow .grow small {
+  margin: 4px 0 0;
+  font-size: 0.83rem;
+}
+.newRecipe fieldset {
+  border: none;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.newRecipe textarea {
+  resize: vertical;
+  color: inherit;
+  font: inherit;
+  font-weight: 450;
+  display: block;
+  background: var(--paper);
+  border-radius: 13px;
+  border: 1px solid var(--line);
+  width: 100%;
+  padding: 12px;
+  margin-top: 6px;
+}
+.newRecipe select {
+  width: auto;
+  min-width: 118px;
+}
+.newRecipe .spread {
+  gap: 12px;
+}
+.inspire {
+  justify-content: space-between;
+  margin: -8px 0 6px;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.inspire button,
+.recipePreview .planLink {
+  min-height: 44px;
+}
+.mustHave {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.mustHave button {
+  gap: 4px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 8px 11px;
+  font-size: 0.84rem;
+  min-height: 38px;
+}
+.mustHave button[aria-pressed='true'] {
+  background: var(--pale);
+  border-color: var(--ink);
+}
+.screenShot {
+  position: relative;
+  margin: 6px 10px 0 0;
+}
+.screenShot img {
+  height: 102px;
+  width: 94px;
+  object-fit: cover;
+  border-radius: 12px;
+}
+.screenShot svg {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  padding: 4px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--paper);
+}
+.found,
+.sourceHint,
+.plannerAI,
+.aiStatus {
+  background: var(--pale);
+  padding: 12px 15px;
+  border-radius: 15px;
+  margin: 10px 0;
+  font-size: 0.9rem;
+  color: var(--ink);
+}
+.found p {
+  white-space: pre-wrap;
+  margin-top: 0;
+}
+.sources {
+  margin: 12px 0;
+}
+.sources a {
+  gap: 8px;
+  min-height: 38px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.ingredientLine {
+  gap: 16px;
+  border-bottom: 1px solid var(--line);
+  padding: 9px 0;
+}
+.ingredientLine b {
+  white-space: nowrap;
+}
+.plannerAI button {
+  min-height: 40px;
+}
+.plannerAI small {
+  margin: 9px 0 0;
+}
+.planEntry .pinned {
+  padding: 0 4px 12px 0;
+}
+.planEntry .editDiners {
+  min-width: 0;
+}
+@media (max-width: 470px) {
+  .dateRow .planFaces .avatar:nth-child(n + 4) {
+    display: none;
+  }
+  .dateRow .editDiners {
+    gap: 4px;
+    padding: 0;
+  }
+  .dateRow {
+    gap: 4px;
+  }
+  .recipeTabs button {
+    font-size: 0.83rem;
+  }
+  .inspire .planLink {
+    font-size: 0.83rem;
+    gap: 5px;
+  }
+}
+@media (max-width: 375px) {
+  .dateRow .planFaces .avatar:nth-child(n + 3) {
+    display: none;
+  }
+  .recipeTabs svg {
+    display: none;
+  }
+  .includeDay small {
+    font-size: 0.76rem;
+  }
+}
+.createShortcut {
+  min-height: 44px;
+  margin: -5px 0 13px;
+  font-size: 0.92rem;
+}
+.createShortcut svg:first-child {
+  background: var(--pale);
+  border-radius: 50%;
+  padding: 3px;
+  width: 26px;
+  height: 26px;
+}
+.createShortcut svg:last-child {
+  width: 17px;
+}

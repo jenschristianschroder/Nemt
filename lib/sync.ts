@@ -23,12 +23,15 @@ export function reconcile(base: Data, local: Data, remote: Data) {
     conflict = true
     return b
   }
-  // Older household snapshots have no skipped-day map. Merge new skips by date.
-  const normalize = (s: Data) => (s.skipped ? s : { ...s, skipped: {} })
-  const result = schema.safeParse(
-    base.skipped || local.skipped || remote.skipped
-      ? merge(normalize(base), normalize(local), normalize(remote))
-      : merge(base, local, remote),
-  )
+  // Merge by date or recipe even when upgrading older household snapshots.
+  const normalize = (s: Data) => ({
+    ...s,
+    ...Object.fromEntries(
+      (['skipped', 'custom', 'feedback'] as const)
+        .filter((k) => base[k] || local[k] || remote[k])
+        .map((k) => [k, s[k] || {}]),
+    ),
+  })
+  const result = schema.safeParse(merge(normalize(base), normalize(local), normalize(remote)))
   return { data: result.success ? result.data : local, conflict: conflict || !result.success }
 }

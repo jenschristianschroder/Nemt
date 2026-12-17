@@ -43,3 +43,23 @@ node tests/access.cjs
 ```
 
 On an actual iPhone, test initial and standalone sign-in over HTTPS, foreground resumption across a timer deadline, VoiceOver, Dynamic Type, text entry with the keyboard open, offline launch and cross-device reconcile. Confirm server price data and API usage only with intentionally configured credentials.
+
+## Recipe variety and inspiration
+
+Phone views with synthetic data show [creating a recipe](design/implemented/new-recipe.png), [choosing a favourite in a plan](design/implemented/weekly-favourites.png) and [swapping a dinner](design/implemented/swap-favourites.png).
+
+Unit tests cover four-week history, distinct filtered AI choices, favourite ranking, feedback, all 100 main dishes, ingredient constraints, source URLs, portion scaling, timers, saved recipes and isolated household data. The mobile inspiration test uses an isolated PGlite database, a real signed-in local API session and a mock at the OpenAI transport boundary. It checks the inaccessible-link fallback, citations, an image upload, required ingredients, saving a favourite, locking one day in a week, a direct swap and the shopping list. It does not exercise real Facebook visibility or paid OpenAI services.
+
+After building, start the isolated server in one terminal.
+
+```sh
+node_modules/.bin/pglite-server -h 127.0.0.1 -p 5648 --include-database-url --exit-after-run --run "npm run migrate && OPENAI_API_KEY=nemt-test node --require ./tests/mock-responses.cjs node_modules/.bin/next start -H 127.0.0.1 -p 3213"
+```
+
+Run the browser tests in another terminal.
+
+```sh
+export URL=http://127.0.0.1:3213 MOCK_RESPONSES=1
+node tests/inspiration.cjs
+node tests/inspiration.cjs webkit
+```
