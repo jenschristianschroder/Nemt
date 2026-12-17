@@ -4,10 +4,11 @@ GitHub Actions controls releases through [.github/workflows/checks.yml](.github/
 
 ## One-time setup
 
-[GitHub Actions secrets](https://github.com/jenschristianschroder/Nemt/settings/secrets/actions) must contain two values. Use the secrets UI or the interactive commands below, without putting values in command arguments, files or chat.
+Set the two deployment credentials in [GitHub Actions secrets](https://github.com/jenschristianschroder/Nemt/settings/secrets/actions). Use the secrets UI or the interactive commands below, without putting values in command arguments, files or chat.
 
 * **VERCEL_TOKEN** from [Vercel tokens](https://vercel.com/account/tokens), limited to the jcschrod team. Used for preview and production deployments. Set an expiry and rotate before expiry.
-* **NEON_API_KEY** from [Neon](https://console.neon.tech) under organization Settings → API keys → Create new → Project-scoped. Choose only **nemt-previews**. Only preview jobs need this key. Keep production credentials out of GitHub.
+* **NEON_API_KEY** from [Neon](https://console.neon.tech) under organization Settings → API keys → Create new → Project-scoped. Choose only **nemt-previews**. Only preview jobs need this key. Keep production database credentials out of GitHub.
+* **OPENAI_API_KEY** is optional. Add it only for production AI suggestions with API billing enabled. See [OpenAI in production](#openai-in-production).
 
 ```sh
 gh secret set VERCEL_TOKEN --repo jenschristianschroder/Nemt
@@ -29,7 +30,16 @@ With a GitHub administrator login, run `bash scripts/protect-main.sh` once. The 
 * [Production Neon](https://console.neon.tech/app/projects/damp-fog-37925090) uses main in AWS Frankfurt. Vercel uses fra1, Node 24 and the Next.js preset. Only the production target has persistent DATABASE_URL (pooled nemt_app role) and MIGRATION_URL (direct owner connection) in Vercel. Both are sensitive. Vercel project variables can also be accessed by server code at runtime. Restrict project access and keep them out of browser bundles and logs. Only the migration script needs the owner URL. Never promote a preview to production.
 * Preview credentials are generated for the dedicated preview project. Its direct URL is passed as a build variable, its pooled URL as a runtime and build variable. No OPENAI_API_KEY or Goma configuration is necessary. Stay on Hobby/Free. Preview branches count against the Neon quota. Close unused PRs before opening more. If a quota is reached, resolve it without purchasing capacity.
 * When changing providers or accounts, update the workflow IDs, the production host guard in scripts/release.mjs and the preview project and parent guards in scripts/neon-preview.mjs. Keep Vercel system environment variables enabled. Do not select a production endpoint in a preview.
-* The app permits creation of independent households. Login controls existing data, not public sign-up. Keep OpenAI disabled until access and billing are reviewed. No domain registration, email service, cart checkout or paid infrastructure is part of this pipeline.
+* The app permits creation of independent households. Anyone who can register can use the shared AI allowance. Restrict access to the intended family and review API billing before enabling AI.
+
+## OpenAI in production
+
+Only the production release step reads the optional GitHub secret. It passes the key over stdin to the Vercel CLI, which writes a sensitive production variable before deployment. A failed sync stops the release. Verification and preview jobs never receive the key. Deployment makes no OpenAI requests.
+
+The [server route](app/api/chef/route.ts) requires a signed-in user action and allows three attempts per Copenhagen day by default, both per household and across the site. Failed requests count. This limit does not guarantee a monetary cap. See [configuration and data sent to OpenAI](README.md#configuration).
+
+* To rotate the key, update the GitHub secret, run the workflow on main, verify the release and revoke the old key at OpenAI.
+* To disable AI, remove the GitHub secret and run the workflow on main. The new deployment sets OPENAI_DAILY_LIMIT=0. Remove the stored production key in Vercel as well. For immediate revocation, revoke it at OpenAI since older deployments retain their configuration.
 
 ## Database changes and recovery
 

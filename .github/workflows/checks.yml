@@ -89,13 +89,33 @@ jobs:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
           PR: ${{ github.event.number }}
         run: node scripts/neon-preview.mjs create "$PR"
+      - name: Sync optional OpenAI key to Vercel production
+        id: openai
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_TELEMETRY_DISABLED: '1'
+        run: |
+          set -euo pipefail
+          if [[ -n "$OPENAI_API_KEY" ]]; then
+            printf '%s' "$OPENAI_API_KEY" | "$RUNNER_TEMP/cli/node_modules/.bin/vercel" env add OPENAI_API_KEY \
+              --project "$VERCEL_PROJECT_ID" --scope "$VERCEL_ORG_ID" \
+              --environment production --sensitive --force --yes
+            echo 'configured=true' >> "$GITHUB_OUTPUT"
+          fi
       - name: Build, migrate and publish
         env:
+          OPENAI_CONFIGURED: ${{ steps.openai.outputs.configured }}
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_TELEMETRY_DISABLED: '1'
         run: |
           set -euo pipefail
           args=(--yes --archive=tgz)
+          # Disable AI in previews and after the repository secret is removed.
+          if [[ "$OPENAI_CONFIGURED" != true ]]; then
+            args+=(--env OPENAI_DAILY_LIMIT=0)
+          fi
           if [[ "$GITHUB_REF" == refs/heads/main ]]; then
             args+=(--prod)
           else
