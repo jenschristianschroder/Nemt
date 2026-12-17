@@ -27,7 +27,7 @@ export function reconcile(base: Data, local: Data, remote: Data) {
   const normalize = (s: Data) => ({
     ...s,
     ...Object.fromEntries(
-      (['skipped', 'custom', 'feedback'] as const)
+      (['skipped', 'custom', 'feedback', 'calendar'] as const)
         .filter((k) => base[k] || local[k] || remote[k])
         .map((k) => [k, s[k] || {}]),
     ),

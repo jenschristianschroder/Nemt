@@ -152,16 +152,33 @@ export function Notices({ s, m, full = false }: { s: Data; m: Meal; full?: boole
     </>
   )
 }
-export function WeekNav({ w, change }: { w: string; change: (d: string) => void }) {
+export function WeekNav({
+  w,
+  change,
+  current,
+}: {
+  w: string
+  change: (d: string) => void
+  current?: string
+}) {
   const end = plus(w, 6)
+  const label = (
+    <b>
+      {w.slice(5, 7) === end.slice(5, 7) ? Number(w.slice(-2)) + '.' : date(w)} – {date(end)}
+    </b>
+  )
   return (
     <div className="weekNav">
       <button aria-label="Forrige uge" className="icon" onClick={() => change(plus(w, -7))}>
         <ChevronLeft />
       </button>
-      <b>
-        {w.slice(5, 7) === end.slice(5, 7) ? Number(w.slice(-2)) + '.' : date(w)} – {date(end)}
-      </b>
+      {current && current !== w ? (
+        <button title="Gå til denne uge" onClick={() => change(current)}>
+          {label}
+        </button>
+      ) : (
+        label
+      )}
       <button aria-label="Næste uge" className="icon" onClick={() => change(plus(w, 7))}>
         <ChevronRight />
       </button>

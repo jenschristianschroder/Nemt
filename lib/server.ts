@@ -26,13 +26,13 @@ export async function identity() {
     )
   ).rows[0] as { id: string; household: string; handle: string; expires: Date } | undefined
 }
-export function trusted(r: Request) {
+export function trusted(r: Request, maxBytes = 600000) {
   const origin = r.headers.get('origin')
   return (
     !!origin &&
     new URL(origin).host === r.headers.get('host') &&
     r.headers.get('content-type')?.split(';')[0] === 'application/json' &&
-    Number(r.headers.get('content-length') || 0) < 600000
+    Number(r.headers.get('content-length') || 0) < maxBytes
   )
 }
 export async function allow(key: string, count: number, seconds: number) {
@@ -42,17 +42,4 @@ export async function allow(key: string, count: number, seconds: number) {
   )
   return result.rows[0].count <= count
 }
-const maxDailyAttempts = 30
-export const aiLimit = () =>
-  Math.min(
-    maxDailyAttempts,
-    Math.max(0, Number(process.env.OPENAI_DAILY_LIMIT ?? maxDailyAttempts) || 0),
-  )
-export const aiReady = () => !!process.env.OPENAI_API_KEY && !!aiLimit()
-export async function reserveAiAttempt(household: string, day: string) {
-  const limit = aiLimit()
-  return (
-    (await allow('ai' + household + day, limit, 172800)) &&
-    (await allow('deployment-ai' + day, limit, 172800))
-  )
-}
+export const aiReady = () => !!process.env.OPENAI_API_KEY && process.env.OPENAI_DISABLED !== '1'

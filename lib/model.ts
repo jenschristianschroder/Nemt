@@ -1,4 +1,5 @@
 import { customStart, generatedRecipe } from './generated'
+import { activity } from './activity'
 import { z } from 'zod'
 import { foods, recipes, mainIds, type Amounts, type Step, type Recipe } from './recipes'
 export const format = (n: number) => n.toLocaleString('da-DK', { maximumFractionDigits: 2 })
@@ -115,6 +116,7 @@ export const schema = z
   .object({
     people: z.record(id, personSchema),
     meals: z.record(z.iso.date(), mealSchema),
+    calendar: z.record(id, activity).optional(),
     skipped: z.record(z.iso.date(), z.literal(true)).optional(),
     pantry: z.record(mapKey, qty),
     bought: z.record(mapKey, qty),
@@ -136,6 +138,10 @@ export const schema = z
   })
   .superRefine((s, c) => {
     if (s.people.a?.type !== 'home') c.addIssue({ code: 'custom', message: 'Husstand mangler' })
+    for (const entry of Object.values(s.calendar || {})) {
+      if (entry.people.some((p) => !Object.hasOwn(s.people, p)))
+        c.addIssue({ code: 'custom', message: 'Ukendt person i kalenderen' })
+    }
     for (const [d, m] of Object.entries(s.meals)) {
       if (m.recipe >= customStart && !s.custom?.[m.recipe])
         c.addIssue({ code: 'custom', message: 'Opskrift mangler' })

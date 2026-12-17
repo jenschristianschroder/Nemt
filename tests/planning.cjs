@@ -136,11 +136,11 @@ if (!origin.startsWith('http://127.0.0.1:')) throw Error('Run against the local 
     assert.equal(calls.length, 2)
     await click('Luk')
     await p.route('**/api/chef', (route) =>
-      route.fulfill({ status: 429, json: { error: 'Dagens grænse er nået.' } }),
+      route.fulfill({ status: 429, json: { error: 'Prøv igen senere.' } }),
     )
     await plan()
     await next()
-    await p.getByText(/Dagens AI-grænse er nået/).waitFor()
+    await p.getByText(/AI er midlertidigt optaget/).waitFor()
     assert(await button('Gem madplan').isEnabled())
     assert.deepEqual(errors, [])
     console.log('Mock AI excludes skipped and locked nights and maps each group by date')

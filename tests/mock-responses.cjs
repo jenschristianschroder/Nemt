@@ -2,6 +2,10 @@
 if (process.env.OPENAI_API_KEY !== 'nemt-test') throw Error('Start only with the test key')
 const original = global.fetch
 global.fetch = async (url, options) => {
+  if (String(url) === 'https://api.openai.com/v1/audio/transcriptions') {
+    if (!options.body.get('file') || options.body.get('language') !== 'da') throw Error()
+    return Response.json({ text: 'Mor spiller tennis søndag.' })
+  }
   if (String(url) !== 'https://api.openai.com/v1/responses') return original(url, options)
   const req = JSON.parse(options.body)
   const answer = (value, annotations = []) =>
@@ -20,6 +24,28 @@ global.fetch = async (url, options) => {
         },
       ],
     })
+  if (req.text?.format?.name === 'familie') {
+    const [message, image] = req.input[0].content
+    const { days, names, text } = JSON.parse(message.text)
+    if (days[6][1] !== 'Søndag' || !names.includes('Mor') || req.store !== false || (!image && !text))
+      return Response.error()
+    const event = {
+      title: 'Tennis',
+      date: days[6][0],
+      end: days[6][0],
+      people: ['Mor'],
+      start: '17:00',
+      finish: '19:00',
+      dinner: 'late',
+      cook: 'no',
+      location: 'Hallen',
+      weekly: false,
+      warning: '',
+    }
+    return answer({
+      events: [event, { ...event, title: 'Uklar aftale', people: ['Ukendt'], warning: 'Tjek navnet' }],
+    })
+  }
   if (req.tools) {
     if (req.input !== 'https://www.facebook.com/reel/123/') return answer('Ikke tilgængelig.')
     return answer('En lignende ret med broccoli og tofu.', [

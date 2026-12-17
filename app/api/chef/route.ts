@@ -1,6 +1,5 @@
 import { chefInput, openAIRequest, readResult } from '../../../lib/chef'
-import { today } from '../../../lib/model'
-import { trusted, db, json, fail, aiReady, reserveAiAttempt, identity } from '../../../lib/server'
+import { trusted, db, json, fail, aiReady, identity } from '../../../lib/server'
 export const maxDuration = 30
 export async function POST(r: Request) {
   if (!trusted(r)) return fail('Ingen adgang.', 403)
@@ -13,7 +12,6 @@ export async function POST(r: Request) {
     if (!parsed.success) return fail('Tjek oplysningerne.', 400)
     action = parsed.data.action
     const request = openAIRequest(parsed.data)
-    if (!(await reserveAiAttempt(u.household, today()))) return fail('Dagens grænse er nået.', 429)
     const model = process.env.OPENAI_MODEL || 'gpt-4.1-mini'
     id = (
       await db.query('insert into ai_usage(household,action,model) values($1,$2,$3) returning id', [

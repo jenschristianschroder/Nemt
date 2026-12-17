@@ -1,3 +1,4 @@
+import { calendarRank, suggestDinner } from './calendar'
 import { post } from '../app/session'
 import { type Data, type Meal, rank, today, recent, courses, recipeFor } from './model'
 
@@ -23,7 +24,8 @@ export function chefRequest(
   const days = meals.map((m, i) => {
     const d = dates?.[i] ?? today()
     const history = recent(s, d)
-    const ranked = rank(s, m, d)
+    const hint = action === 'week' ? suggestDinner(s, d, m) : undefined
+    const ranked = hint ? calendarRank(s, d, m, rank(s, m, d)) : rank(s, m, d)
     let options = [m.recipe]
     if (action === 'week' && !m.locked && !m.party && !m.from && !m.left) {
       options = options.filter((n) => ranked.includes(n))
@@ -37,6 +39,7 @@ export function chefRequest(
     } else if (action === 'party' && !m.locked) options = ranked.slice(0, 10)
     return {
       date: dates?.[i],
+      ...(hint ? { quick: hint.busy, reheat: hint.late } : {}),
       current: m.recipe,
       options,
       favourites: options.filter((n) => s.likes[n]),

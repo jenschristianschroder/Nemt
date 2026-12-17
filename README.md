@@ -1,6 +1,6 @@
 # Nemt
 
-Danish dinner planning for a mixed-diet household. Next.js 16 App Router, TypeScript, PostgreSQL and a standalone PWA. No paid services are required to run the local version. Use Node 24 and npm. The original visual proposal is in [design](design/mobile.jpg) with the [weekly layout](design/desktop.jpg). The final build has [screenshots](design/implemented/) and a [verification record](VERIFICATION.md).
+Danish family and dinner planning for a mixed-diet household. Next.js 16 App Router, TypeScript, PostgreSQL and a standalone PWA. No paid services are required to run the local version. Use Node 24 and npm. The original visual proposal is in [design](design/mobile.jpg) with the [weekly layout](design/desktop.jpg). The final build has [screenshots](design/implemented/) and a [verification record](VERIFICATION.md).
 
 ## Try it locally
 
@@ -26,6 +26,15 @@ Open http://localhost:3000. The private preview script starts a development-only
 * Indkøb defaults to REMA 1000 in person as a changeable example. Select another store and shopping method under Butik og priser. Tap the three dots to edit stock allocated to this week, purchased quantity, pack, product and price. Scale and check off in the same unit, including drained weight. Event filters show that event's needs and remaining purchases for the whole week to avoid double counting. Keep a second tab closed while shopping offline. Local storage contains the household data for offline use. Use trusted devices and log out when finished on shared devices.
 * On iPhone, visit the HTTPS deployment in Safari. Choose Del → Føj til hjemmeskærm and open the new icon. Log in again if the standalone app has separate storage. Open the app while online. Each launch and reload requires server confirmation of the session. Shopping in an already open signed-in session works through a connection drop until the session expires. The cooking timer uses a saved absolute deadline. There are no background alerts. After a disconnection, keep the app open online for sync.
 
+## Family calendar
+
+* **Familie** shares a Monday–Sunday week with Madplan and Indkøb. Tap + beside a day for one or more people, a guest or a repeating activity. A weekly series can have an end date, single-date changes and exclusions. **I aften** shows today's activities. The household can edit shared entries.
+* **Tilføj planer** accepts typed text, Danish speech, a photo of a handwritten week, a Howbout screenshot, PDF, CSV, Excel (.xlsx, first worksheet), iCalendar (.ics), or a direct HTTPS/webcal feed. Copy the [CSV example](public/familie.csv) and replace the names. Use Danish weekdays for the selected week or explicit ISO dates. Re-import a feed to review updates over the next eight weeks. Remove cancellations manually. This is a read-only import with no background sync or Howbout login. The server fetches direct iCal links once without cookies or redirects. Only use links you have permission to share.
+* Review every import. Uncertain rows and changes are initially unchecked. Tap the pencil to correct names and dates, choose dinner attendance or limit sharing. **Vis som optaget** removes title, notes and location. **Kun aftensmad** also strips times. Redaction happens before household storage. A private original cannot be recovered in Nemt.
+* Calendar changes leave saved dinners intact. **Tjek ændringer** can apply new attendance and roles to an eligible dinner. **Planlæg aftensmad** suggests diners, guests, nights to skip, available cooks and quick or reheatable meals. Evening activities between 17 and 19 affect cooking availability, with explicit overrides. Edit each day and review before saving. Locked dishes, parties, leftovers and cooking in progress remain protected. Indkøb uses the saved meals.
+* CSV, Excel and iCalendar files are parsed on device. AI actions require the configured production key. With an explicit tap the selected text, image or PDF, week dates and household profile names are sent to OpenAI for extraction with up to 6,000 output tokens. A separate action sends up to one minute of audio to gpt-4o-mini-transcribe. Check the transcript before extraction. Crop sensitive information before sending. Nemt stores approved calendar entries, not original media, audio, feed URLs or AI transcripts. Meal generation receives only quick and reheat flags from the calendar.
+* Run the browser checks against an isolated, disposable local database with the mock server preload in tests/mock-responses.cjs, OPENAI_API_KEY=nemt-test and MOCK_RESPONSES=1. Set URL to the local server and run node tests/calendar.cjs and node tests/calendar.cjs webkit.
+
 ## Automated deployments
 
 See [DEPLOYMENT.md](DEPLOYMENT.md) for the live project configuration, Actions secrets, PR previews, production deploys, rollback and branch protection.
@@ -47,11 +56,11 @@ See [DEPLOYMENT.md](DEPLOYMENT.md) for the live project configuration, Actions s
 | APP_ORIGIN | Canonical HTTPS site origin for Goma OAuth. Omit to keep the connector disabled. |
 | OPENAI_API_KEY | Optional direct OpenAI API key with separately confirmed API billing. Leave empty until billing and consent are confirmed. |
 | OPENAI_MODEL | Defaults to gpt-4.1-mini. Use a Responses model with structured output, image input and web search support. |
-| OPENAI_DAILY_LIMIT | Defaults to 30 attempted calls per Copenhagen day, enforced per household and across the deployment. Set a lower limit or 0 to disable AI. The maximum is 30. |
+| OPENAI_DISABLED | Set to 1 to disable AI even with a key. No daily request cap. Open registration lets any signed-in household generate billable requests. |
 
 The signed-in AI route calls the OpenAI Responses API directly with `store: false`. Each action requires a tap. Planning sends a short list per date, relevant diet and preference fields, and the request without account or profile names. Web search sends only the search text or cleaned link. Queries may be shared with search providers. Recipe creation sends the user's instructions, optional source summary, dietary information and any locally resized images to OpenAI. Avoid private screenshots and ask guests before sharing dietary details. Images and raw searches are excluded from household saves. Selected recipes and citation links are shared with household members.
 
-Planning and advice allow 600 output tokens, public search 700 and recipe creation 1,600. Search and recipe creation each consume one attempt. Web search may carry additional tool charges. Failed provider calls count and usage records include returned token counts. Configure a spending policy with the provider. The [structured output](https://developers.openai.com/api/docs/guides/structured-outputs) is checked against allowed IDs or vegetarian ingredient keys, time, requested ingredients and known dietary conflicts. Review instructions, allergens and quantities before use. Ordinary edits, favourites and the local planner work without AI.
+Planning and advice allow 600 output tokens, public search 700 and recipe creation 1,600. Web search may carry additional tool charges. Usage records include returned token counts. Configure a spending policy with the provider. The [structured output](https://developers.openai.com/api/docs/guides/structured-outputs) is checked against allowed IDs or vegetarian ingredient keys, time, requested ingredients and known dietary conflicts. Review instructions, allergens and quantities before use. Ordinary edits, favourites and the local planner work without AI.
 
 ## Data and reliability
 

@@ -1,3 +1,4 @@
+import { suggestDinner } from '../lib/calendar'
 import { useRef, useState } from 'react'
 import {
   ArrowRight,
@@ -27,6 +28,7 @@ import {
   residents,
   restrictions,
   uid,
+  dinner,
   type Data,
   type Person,
 } from '../lib/model'
@@ -327,7 +329,7 @@ export function Proposal({
     } catch (e) {
       say(
         ((e as { status?: number }).status === 429
-          ? 'Dagens AI-grænse er nået.'
+          ? 'AI er midlertidigt optaget.'
           : 'AI er ikke tilgængelig.') + ' Forslaget fra opskriftssamlingen er bevaret.',
       )
     } finally {
@@ -461,8 +463,8 @@ export function Proposal({
                         placeholder="Fx mere asiatisk og mild mad"
                       />
                       <small>
-                        Ét AI-forsøg for {rangeLabel(groups[0])}. Ønsker og kosthensyn sendes til
-                        OpenAI. {groups.length > 1 ? 'Resten planlægges lokalt.' : ''}
+                        AI planlægger {rangeLabel(groups[0])}. Ønsker og kosthensyn sendes til OpenAI.{' '}
+                        {groups.length > 1 ? 'Resten planlægges lokalt.' : ''}
                       </small>
                     </>
                   )}
@@ -489,6 +491,7 @@ export function Proposal({
                 {dates.map((d) => {
                   const { mode, meal } = plan[d]
                   const selected = mode === 'plan'
+                  const hints = suggestDinner(s, d, s.meals[d] || dinner(s, 0))?.notes
                   const reason = s.meals[d] && protectedMeal(s.meals[d])
                   const label = day(d) + ' ' + shortDate(d)
                   const names = meal.people.map((id) => s.people[id].name).join(', ')
@@ -564,6 +567,41 @@ export function Proposal({
                           </button>
                         )}
                       </div>
+                      {!!hints?.length && (
+                        <small className="familyHint">
+                          Fra Familie · {hints.join(' · ')}
+                          {reason ? ' · Retten er beskyttet' : ''}
+                        </small>
+                      )}
+                      {selected && !!hints?.length && editing === d && (
+                        <label className="cookChoice">
+                          Madlavning
+                          <select
+                            value={meal.roles[0]}
+                            onChange={(e) => {
+                              const k = e.target.value
+                              update({
+                                [d]: {
+                                  ...plan[d],
+                                  meal: {
+                                    ...meal,
+                                    roles: meal.roles.map((id, i) =>
+                                      i === 0 ? k : id === k ? '' : id,
+                                    ),
+                                  },
+                                },
+                              })
+                            }}
+                          >
+                            <option value="">Aftales senere</option>
+                            {meal.people.map((k) => (
+                              <option key={k} value={k}>
+                                {s.people[k].name}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
                       {selected && meal.locked && (
                         <button
                           className="planLink pinned"
@@ -666,6 +704,14 @@ export function Proposal({
                     {elapsed(s, meal, nextMeal)} min. <Users />
                     {meal.people.length} pers.
                   </small>
+                  {suggestDinner(s, d, meal) && (
+                    <small>
+                      {meal.people.map((k) => s.people[k].name).join(', ')} ·{' '}
+                      {s.people[meal.roles[0]]?.name
+                        ? 'Kok: ' + s.people[meal.roles[0]].name
+                        : 'Kok aftales'}
+                    </small>
+                  )}
                   {warning && <small className="warn">{warning}</small>}
                 </span>
                 {mode === 'plan' ? (
