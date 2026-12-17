@@ -1184,7 +1184,7 @@ details[open] summary:after {
   }
   .below {
     flex-wrap: wrap;
-    gap: 0;
+    gap: 0 18px;
     margin: 12px 0;
   }
   .preparation h2.line {
@@ -2898,4 +2898,30 @@ body:has(.days.dragging) .toast {
   body:has(.planBtn) .toast {
     bottom: calc(var(--nav) + env(safe-area-inset-bottom) + 78px);
   }
+}
+
+.removeDinner {
+  color: var(--alert);
+}
+.dinnerSummary {
+  padding: 12px;
+  border-radius: 16px;
+  background: var(--bg);
+}
+.removeActions {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 10px;
+}
+.removeActions button.outline {
+  flex: 1 0 auto;
+  width: auto;
+}
+.removeActions button.primary {
+  flex: 2 0 auto;
+  width: auto;
+  background: #933f2c;
+}
+.removeActions button.primary:hover {
+  background: #763323;
 }
