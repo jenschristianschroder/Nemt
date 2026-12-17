@@ -8,7 +8,7 @@ export const parent = 'br-cold-hill-bg1h5bte'
 const api = 'https://console.neon.tech/api/v2/projects/' + project
 
 async function request(path, method = 'GET', body) {
-  const key = process.env.NEON_API_KEY
+  const key = process.env.NEON_API_KEY?.trim()
   if (!key) throw Error('Missing NEON_API_KEY for nemt-previews')
   const response = await fetch(api + path, {
     method,
@@ -17,7 +17,19 @@ async function request(path, method = 'GET', body) {
     headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
     body: body && JSON.stringify(body),
   })
-  if (!response.ok) throw Error('Neon ' + method + ' failed with status ' + response.status)
+  // Report only a classification. Provider bodies may include account or connection data.
+  if (!response.ok) {
+    const reason =
+      {
+        400: 'request rejected',
+        401: 'invalid or expired API key',
+        403: 'API key lacks access to nemt-previews',
+        404: 'project or branch not found or inaccessible',
+        409: 'branch operation in progress',
+        429: 'rate limit exceeded',
+      }[response.status] || 'provider unavailable'
+    throw Error('Neon ' + method + ' ' + path.split('?')[0] + ' failed: ' + reason)
+  }
   return method === 'DELETE' ? undefined : response.json()
 }
 

@@ -6,4 +6,4 @@ tests
 .github
 *.md
 scripts/neon-preview.mjs
-scripts/configure-github.sh
+scripts/protect-main.sh

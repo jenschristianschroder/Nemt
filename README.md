@@ -21,11 +21,15 @@ Open http://localhost:3000. The private preview script starts a development-only
 * Indkøb defaults to REMA 1000 in person as a changeable example. Select another store and shopping method under Butik og priser. Tap the three dots to edit stock allocated to this week, purchased quantity, pack, product and price. Scale and check off in the same unit, including drained weight. Event filters show that event's needs and remaining purchases for the whole week to avoid double counting. Keep a second tab closed while shopping offline. Local storage contains the household data for offline use. Use trusted devices and log out when finished on shared devices.
 * On iPhone, visit the HTTPS deployment in Safari. Choose Del → Føj til hjemmeskærm and open the new icon. Log in again if the standalone app has separate storage. Let the online app finish loading once before shopping offline. The cooking timer uses a saved absolute deadline. There are no background alerts. After a disconnection, keep the app open online for sync.
 
+## Automated deployments
+
+See [DEPLOYMENT.md](DEPLOYMENT.md) for the live project configuration, Actions secrets, PR previews, production deploys, rollback and branch protection.
+
 ## Vercel Hobby and Neon Free
 
 1. Use a **private, noncommercial** Vercel Hobby project and a dedicated Neon Free Postgres project in AWS Frankfurt (aws-eu-central-1). Keep Neon's scale-to-zero enabled. Project functions use fra1 from vercel.json. Check the provider dashboards for current quota before provisioning. No upgrade or credit purchase is part of this setup.
-2. Copy .env.example to .env.local. Keep it private. Set DATABASE_URL to the Neon **pooled** TLS connection string, with a direct TLS connection in MIGRATION_URL for migrations. Use a dedicated database and restrict credentials to this project. The migration is additive. Run npm run migrate from a trusted terminal. This runs db/001.sql and upserts the recipe catalogue from lib/recipes.ts. Back up before changing a populated database. Keep existing recipe indices stable.
-3. Deploy the application root with the Next.js preset on Vercel, Node 24, npm ci and npm run build. Configure DATABASE_URL in the production project's server environment. MIGRATION_URL is local only. Do not use the test database on Vercel. Use a separate database for any developer preview. Set APP_ORIGIN to the final HTTPS origin without a trailing slash to permit Goma sign-in. Redeploy after variable changes.
+2. Copy .env.example to .env.local. Keep it private. Set DATABASE_URL to the Neon **pooled** TLS connection string, with a direct TLS connection in MIGRATION_URL for migrations. Use a dedicated database and restrict credentials to this project. The migration is additive. Run npm run migrate from a trusted terminal. This applies new files under db/migrations in order and upserts the recipe catalogue from lib/recipes.ts. Back up before changing a populated database. Keep existing recipe indices stable.
+3. The GitHub Actions workflow deploys with Node 24, the Next.js preset and the Vercel build command from vercel.json. Configure DATABASE_URL and MIGRATION_URL as production-only sensitive variables. Use a separate Neon project for previews. Set APP_ORIGIN to the final HTTPS origin without a trailing slash only when ready to test Goma sign-in. Redeploy after variable changes. Keep .preview-db off Vercel.
 4. Test accounts, guest changes and offline resync on the production origin before relying on them. Registration currently creates independent households. For public URLs, restrict access to the family before adding credentials or personal data. There is no email verification or recovery flow. No secrets belong in public variables or source control.
 5. The [Hobby limits](https://vercel.com/docs/plans/hobby) checked for this build include 4 CPU hours, 360 GB-hours of provisioned memory, 1 million function invocations, 100 GB fast data transfer and 10 GB fast origin transfer per included period. This is a small household design with static WebP assets, no scheduled jobs, no always-on production server and a maximum three database connections per Node pool. Signed-in visible clients poll every 30 seconds. Close idle sessions to allow the database to suspend. Monitor both dashboards. Quotas can change. See [Neon and Vercel](https://neon.com/docs/guides/vercel-overview) and the [Next.js PWA guide](https://nextjs.org/docs/app/guides/progressive-web-apps).
 
@@ -34,7 +38,7 @@ Open http://localhost:3000. The private preview script starts a development-only
 | Variable | Use |
 | --- | --- |
 | DATABASE_URL | Pooled TLS PostgreSQL URL for family sharing and auth. No browser exposure. |
-| MIGRATION_URL | Optional direct database connection for npm run migrate. Falls back to DATABASE_URL. |
+| MIGRATION_URL | Direct migration connection required for Vercel releases. Local migrations can fall back to DATABASE_URL. |
 | APP_ORIGIN | Canonical HTTPS site origin for Goma OAuth. Omit to keep the connector disabled. |
 | OPENAI_API_KEY | Optional direct OpenAI API key with separately confirmed API billing. Leave empty until billing and consent are confirmed. |
 | OPENAI_MODEL | Defaults to gpt-4.1-mini. Must support structured output on the Responses API. |

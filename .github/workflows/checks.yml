@@ -58,6 +58,16 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
+      - name: Reject stale production reruns
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          current=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [[ "$current" != "$GITHUB_SHA" ]]; then
+            echo "::error::Deploy the latest main commit instead of this older revision."
+            exit 1
+          fi
       - name: Check credentials
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
@@ -89,7 +99,7 @@ jobs:
           if [[ "$GITHUB_REF" == refs/heads/main ]]; then
             args+=(--prod)
           else
-            args+=(--env DATABASE_URL --build-env DATABASE_URL --build-env MIGRATION_URL)
+            args+=(--env "DATABASE_URL=$DATABASE_URL" --build-env "DATABASE_URL=$DATABASE_URL" --build-env "MIGRATION_URL=$MIGRATION_URL")
           fi
           url=$("$RUNNER_TEMP/cli/node_modules/.bin/vercel" deploy "${args[@]}")
           [[ "$url" == https://*.vercel.app ]]

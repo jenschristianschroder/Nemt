@@ -59,3 +59,21 @@ test('cleanup selects only the exact disposable PR branch and is idempotent', as
   }
   await assert.rejects(preview('clean', '../main', call), /numeric/)
 })
+test('release rejects incorrect environment/database pairings before building', async () => {
+  const { spawnSync } = await import('node:child_process')
+  for (const [env, host] of [
+    ['preview', 'ep-icy-mode-bgin2ocq.c-9.eu-central-1.aws.neon.tech'],
+    ['production', 'ep-test.eu-central-1.aws.neon.tech'],
+  ]) {
+    const result = spawnSync(process.execPath, ['scripts/release.mjs'], {
+      encoding: 'utf8',
+      env: {
+        VERCEL_ENV: env,
+        DATABASE_URL: 'postgresql://' + host + '/neondb',
+        MIGRATION_URL: 'postgresql://' + host + '/neondb',
+      },
+    })
+    assert.notEqual(result.status, 0)
+    assert.match(result.stderr, /targets do not agree/)
+  }
+})

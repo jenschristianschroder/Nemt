@@ -1,0 +1,40 @@
+# Nemt deployments
+
+GitHub Actions controls releases through [.github/workflows/checks.yml](.github/workflows/checks.yml). Vercel builds the source on the linked project, runs migrations after a successful Next.js build and publishes only when the build command succeeds. The native Git auto-deploy path is disabled in vercel.json. The CLI uses the project and team IDs in the workflow. No GitHub installation on Vercel is required.
+
+## One-time setup
+
+[GitHub Actions secrets](https://github.com/jenschristianschroder/Nemt/settings/secrets/actions) must contain two values. Use the secrets UI or the interactive commands below, without putting values in command arguments, files or chat.
+
+* **VERCEL_TOKEN** from [Vercel tokens](https://vercel.com/account/tokens), limited to the jcschrod team. Used for preview and production deployments. Set an expiry and rotate before expiry.
+* **NEON_API_KEY** from [Neon](https://console.neon.tech) under organization Settings → API keys → Create new → Project-scoped. Choose only **nemt-previews**. Only preview jobs need this key. Keep production credentials out of GitHub.
+
+```sh
+gh secret set VERCEL_TOKEN --repo jenschristianschroder/Nemt
+gh secret set NEON_API_KEY --repo jenschristianschroder/Nemt
+```
+
+With a GitHub administrator login, run `bash scripts/protect-main.sh` once. The ruleset requires an up-to-date PR with a successful **Verify Nemt** check, blocks force pushes and deletion, and allows a solo owner to merge without a second reviewer. Check [rulesets](https://github.com/jenschristianschroder/Nemt/settings/rules) for active enforcement. Changes to workflows and scripts should receive particular scrutiny before merge. Limit write access to trusted maintainers. Anyone able to push arbitrary workflows to this public repository could exercise repository secrets.
+
+## Operation
+
+1. A branch push runs npm ci, tests, a type-checked Next.js production build and two migration passes on disposable PGlite. These checks use no provider secrets.
+2. An owner-authored PR from this repository also deploys a preview. External PRs only run verification. The preview gets an isolated nemt-pr-N branch of the empty main branch in [nemt-previews](https://console.neon.tech/app/projects/purple-breeze-81292544). Never copy production data into this project. A branch is reused until the PR closes. Open the Vercel URL from the Actions summary. Use only synthetic data. Avoid sharing preview URLs publicly.
+3. Closing or merging the PR runs cleanup using scripts from the default branch. The script checks the exact project, parent, name and ID and refuses protected or primary branches. Vercel retains deployment artifacts per project retention. The closed PR's app loses access to its database when cleanup succeeds. Re-run failed cleanup jobs after fixing credentials. Check Neon for leftover branches if a run was cancelled or a source branch was removed.
+4. Pushes to main run verification then deploy production to [Vercel](https://vercel.com/jcschrod/nemt). Deployment runs are serialized per ref or PR. Re-run production from [Actions](https://github.com/jenschristianschroder/Nemt/actions/workflows/checks.yml) → Run workflow → main. Running on another branch only verifies it. Use this after setting the initial secrets. The workflow rejects obsolete main revisions. GitHub sends workflow failure notifications according to each person's [notification settings](https://github.com/settings/notifications).
+5. Check the deployment summary and logs, open the production site, and check /api/family signed out for configured=true. This endpoint confirms configuration only. Verify an actual login and shared change before trusting family data to it.
+
+## Credentials and regions
+
+* [Production Neon](https://console.neon.tech/app/projects/damp-fog-37925090) uses main in AWS Frankfurt. Vercel uses fra1, Node 24 and the Next.js preset. Only the production target has persistent DATABASE_URL (pooled nemt_app role) and MIGRATION_URL (direct owner connection) in Vercel. Both are sensitive. Vercel project variables can also be accessed by server code at runtime. Restrict project access and keep them out of browser bundles and logs. Only the migration script needs the owner URL. Never promote a preview to production.
+* Preview credentials are generated for the dedicated preview project. Its direct URL is passed as a build variable, its pooled URL as a runtime and build variable. No OPENAI_API_KEY or Goma configuration is necessary. Stay on Hobby/Free. Preview branches count against the Neon quota. Close unused PRs before opening more. If a quota is reached, resolve it without purchasing capacity.
+* When changing providers or accounts, update the workflow IDs, the production host guard in scripts/release.mjs and the preview project and parent guards in scripts/neon-preview.mjs. Keep Vercel system environment variables enabled. Do not select a production endpoint in a preview.
+* The app permits creation of independent households. Login controls existing data, not public sign-up. Keep OpenAI disabled until access and billing are reviewed. No domain registration, email service, cart checkout or paid infrastructure is part of this pipeline.
+
+## Database changes and recovery
+
+Add the next three-digit file in db/migrations, for example 002_index.sql. Never modify, delete or renumber previously applied SQL. Use plain transactional SQL without explicit BEGIN or COMMIT. The runner validates SHA-256 checksums under a PostgreSQL advisory lock, applies pending files and refreshes the recipe catalogue in one transaction. It can adopt the original idempotent 001 schema on its first run. The old application can still receive requests during deployment. Add fields first, switch code in a later release and remove obsolete fields only after rollback compatibility is no longer needed. Back up before any destructive change.
+
+A failed build or migration prevents that release from being promoted. A later hosting failure can still leave committed schema changes in place. Fix forward with a new migration. For an urgent application regression, restore a previous compatible production deployment in Vercel and verify the production domain. That does not roll back Neon. After a Vercel instant rollback, check automatic domain assignment before releasing again. A Git revert must preserve the migration history.
+
+For local verification use Node 24, npm ci, npm test and npm run build. Run npm run migrate only on an intended database. npm run preview is an isolated local preview with its own PostgreSQL files.
