@@ -2739,3 +2739,163 @@ dialog:has(.mealPlanner) {
     font-size: 0.76rem;
   }
 }
+
+body:has(.days.dragging) .toast {
+  visibility: hidden;
+}
+.day.today.dropHere,
+.day.today.unavailable {
+  box-shadow: none;
+  border-color: transparent;
+}
+/* Swap dishes between planned dates. Only the handle takes over touch scrolling. */
+.exchangeTip {
+  margin: 0 0 12px;
+  color: var(--soft);
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+.exchangeTip svg {
+  vertical-align: middle;
+  color: var(--ink);
+}
+.exchangeGrip {
+  touch-action: none;
+  -webkit-touch-callout: none;
+  cursor: grab;
+  color: var(--ink);
+}
+.dayBody,
+.exchangeGrip {
+  -webkit-user-select: none;
+  user-select: none;
+}
+.dayBody img {
+  -webkit-user-drag: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .day:has(.exchangeGrip) .dayBody {
+    cursor: grab;
+  }
+}
+@media (min-width: 761px) {
+  .dayFoot .icon {
+    min-width: 0;
+    flex: 0 1 44px;
+  }
+}
+.days.dragging button {
+  cursor: grabbing;
+  transform: none;
+}
+.day.pickedUp {
+  opacity: 0.56;
+  border: 1px dashed var(--dark);
+}
+.day.dropHere,
+.day.unavailable {
+  outline: 2px solid var(--dark);
+  outline-offset: 1px;
+  background: var(--pale);
+}
+.day.unavailable {
+  outline-color: var(--alert);
+  background: var(--cream);
+}
+.exchangeGhost {
+  position: fixed;
+  z-index: 10;
+  left: 0;
+  top: 0;
+  transform: translateY(-150%);
+  pointer-events: none;
+  color: white;
+  background: #174f39;
+  box-shadow: 0 8px 24px #112b2050;
+  border-radius: 18px;
+  padding: 6px 15px 6px 6px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: max-content;
+  max-width: min(312px, 94vw);
+  overflow-wrap: anywhere;
+  font-size: 0.93rem;
+  font-weight: 600;
+}
+.exchangeGhost.blocked {
+  background: #8c3d2a;
+}
+.exchangeGhost img {
+  width: 44px;
+  height: 44px;
+  object-fit: cover;
+  border-radius: 13px;
+}
+.exchangeGhost svg {
+  vertical-align: middle;
+  margin-inline: 2px;
+}
+.exchangeLink,
+.exchangeSummary {
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: var(--pale);
+  color: var(--ink);
+}
+.exchangeLink {
+  margin-bottom: 16px;
+}
+.exchangeOptions {
+  margin-top: 10px;
+}
+.exchangeOptions button:disabled {
+  opacity: 1;
+  color: var(--soft);
+}
+.exchangeOptions button:disabled img {
+  opacity: 0.52;
+}
+.exchangeOptions button:enabled:hover {
+  background: var(--pale);
+}
+.exchangeToast {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 4px 16px;
+  max-width: min(94vw, 500px);
+  font-size: 0.93rem;
+  bottom: calc(var(--nav) + env(safe-area-inset-bottom) + 20px);
+}
+.exchangeToast button {
+  pointer-events: auto;
+  min-height: 44px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (max-width: 760px) {
+  .exchangeTip {
+    font-size: 0.82rem;
+  }
+  .dayFoot .exchangeGrip {
+    order: 2;
+    width: 40px;
+  }
+  .dayFoot .exchangeGrip svg {
+    width: 22px;
+    height: 22px;
+  }
+  .dayFoot:has(.exchangeGrip) .icon:last-child {
+    width: 36px;
+  }
+  .days .dayBody {
+    padding-right: 0;
+  }
+  .dayMeta {
+    column-gap: 6px;
+  }
+  body:has(.planBtn) .toast {
+    bottom: calc(var(--nav) + env(safe-area-inset-bottom) + 78px);
+  }
+}

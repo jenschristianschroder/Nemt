@@ -17,15 +17,13 @@ import {
   ChefHat,
   Plus,
   BookOpen,
-  Clock3,
+  ArrowLeftRight,
   Check,
   Utensils,
   ArrowRight,
   ArrowLeft,
   Timer,
   X,
-  LockKeyhole,
-  LockKeyholeOpen,
   PartyPopper,
   Sparkles,
   ListChecks,
@@ -72,7 +70,8 @@ import { SignIn } from './sign-in'
 import { useFamily } from './session'
 import { Settings, ProfileForm } from './settings'
 import { Proposal } from './planning'
-import { newRecipe } from '../lib/planning'
+import { newRecipe, protectedMeal, exchangeMeals, type MealExchange } from '../lib/planning'
+import { ExchangePicker, MealDays } from './meal-exchange'
 import { Family, Agenda } from './family'
 import { Shop } from './shop'
 import { same } from '../lib/sync'
@@ -82,6 +81,7 @@ type Panel =
   | 'guest'
   | 'add'
   | 'swap'
+  | 'exchange'
   | 'create'
   | 'roles'
   | 'recipe'
@@ -114,7 +114,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
     [panels, stack] = useState<Panel[]>([]),
     [cooking, cook] = useState(false),
     [draft, setDraft] = useState<Meal>(),
-    [toast, tell] = useState(''),
+    [toast, tell] = useState<string | MealExchange>(''),
     [time, clock] = useState(Date.now),
     [person, edit] = useState(''),
     [guestDraft, staged] = useState<Record<string, Person>>({})
@@ -167,12 +167,24 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
     family.update(parsed.data)
     return true
   }
+  function exchange(pair: MealExchange, undo = false) {
+    const result = exchangeMeals(s, pair)
+    if ('error' in result) {
+      tell(result.error)
+      return
+    }
+    if (save(result.data)) {
+      close()
+      tell(undo ? 'Ombytningen er fortrudt' : { ...pair, expected: result.data.meals })
+    }
+  }
   const change = (patch: Partial<Meal>, state = s) => {
     const skipped = { ...state.skipped }
     delete skipped[d]
     return save({ ...state, skipped, meals: { ...state.meals, [d]: { ...m, ...patch } } })
   }
   function navigate(i: number, when = now) {
+    tell('')
     scroll.current[tab] = area.current?.scrollTop || 0
     setTab(i)
     select(when)
@@ -211,7 +223,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
   }, [])
   useEffect(() => {
     if (!toast) return
-    const t = setTimeout(() => tell(''), 3000)
+    const t = setTimeout(() => tell(''), typeof toast === 'string' ? 3000 : 7500)
     return () => clearTimeout(t)
   }, [toast])
   useEffect(() => {
@@ -457,87 +469,17 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
           <ChevronRight />
         </button>
       )}
-      <div className="days">
-        {dates.map((dt) => {
-          const a = s.meals[dt],
-            t = a ? elapsed(s, a, s.meals[plus(dt, 1)]) : 0
-          return (
-            <article
-              className={'card day ' + (dt === now ? 'today ' : '') + (a?.party ? 'event' : '')}
-              key={dt}
-            >
-              <button
-                className="dayBody"
-                onClick={() => {
-                  select(dt)
-                  if (!a) {
-                    open('swap')
-                    return
-                  }
-                  open('meal')
-                }}
-              >
-                <span className="dayDate">
-                  {day(dt)} <span>{Number(dt.slice(-2))}.</span>
-                </span>
-                {a ? (
-                  <>
-                    <img src={photo(a.recipe)} alt="" />
-                    <span className="dayName">{recipeFor(s, a.recipe).title}</span>
-                    <span className="dayMeta">
-                      <span>
-                        <Clock3 />
-                        {t} min.
-                      </span>
-                      <span>
-                        <Users />
-                        {a.people.length} pers.
-                      </span>
-                    </span>
-                    {a.party && (
-                      <small>
-                        <PartyPopper />
-                        {a.party.time.replace(':', '.')}
-                      </small>
-                    )}
-                    {a.from && <small>Rester</small>}
-                    {restrictions(s, a).blocks.length > 0 && <small className="warn">Tjek kost</small>}
-                  </>
-                ) : (
-                  <span className="empty">
-                    <Plus />
-                    {s.skipped?.[dt] ? 'Ingen middag' : 'Vælg ret'}
-                  </span>
-                )}
-              </button>
-              {a && (
-                <div className="dayFoot">
-                  <button
-                    className="icon"
-                    aria-label="Byt ret"
-                    disabled={a.from || a.left}
-                    onClick={() => {
-                      select(dt)
-                      open('swap')
-                    }}
-                  >
-                    <Shuffle />
-                  </button>
-                  <button
-                    className="icon"
-                    title={a.locked ? 'Lås op' : 'Lås ret'}
-                    onClick={() =>
-                      save({ ...s, meals: { ...s.meals, [dt]: { ...a, locked: !a.locked } } })
-                    }
-                  >
-                    {a.locked ? <LockKeyhole /> : <LockKeyholeOpen />}
-                  </button>
-                </div>
-              )}
-            </article>
-          )
-        })}
-      </div>
+      <MealDays
+        s={s}
+        dates={dates}
+        now={now}
+        save={save}
+        exchange={exchange}
+        show={(dt, key) => {
+          select(dt)
+          open(key)
+        }}
+      />
       <div className="columns">
         <button className="card row" onClick={() => open('prep')}>
           <ListChecks />
@@ -579,6 +521,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
         [
           ['guest', 'Hvem spiser med?', <Users />, m.people.length],
           ['swap', 'Byt ret', <Shuffle />, null],
+          ['exchange', 'Byt med en anden dag', <ArrowLeftRight />, protectedMeal(m) || null],
           ['extras', 'Tilvalg', <ChefHat />, Object.keys(m.extras).length],
           ['roles', 'Fordel opgaver', <Utensils />, null],
           ['party', 'Middagsselskab', <PartyPopper />, m.party?.time.replace(':', '.')],
@@ -587,7 +530,11 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
         <button
           key={key}
           className="row wide"
-          disabled={(key === 'swap' || key === 'party') && (m.from || m.left)}
+          disabled={
+            key === 'exchange'
+              ? !!protectedMeal(m)
+              : (key === 'swap' || key === 'party') && (m.from || m.left)
+          }
           onClick={() => open(key)}
         >
           {icon}
@@ -785,6 +732,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
   const title: Record<Panel, string> = {
     guest: 'Hvem spiser med?',
     add: person ? 'Redigér profil' : 'Tilføj gæst',
+    exchange: 'Byt med en anden dag',
     swap: s.meals[d] ? 'Byt ret' : 'Tilføj en ret',
     create: 'Ny opskrift med AI',
     roles: 'Fordel opgaver',
@@ -966,6 +914,14 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
               }}
             />
           )}
+          {panel === 'exchange' && <ExchangePicker s={s} from={d} exchange={exchange} />}
+          {panel === 'swap' && s.meals[d] && !protectedMeal(m) && (
+            <button className="wide line exchangeLink" onClick={() => open('exchange')}>
+              <ArrowLeftRight />
+              <span className="grow">Byt med en anden dag</span>
+              <ChevronRight />
+            </button>
+          )}
           {panel === 'swap' && (
             <RecipePicker
               s={s}
@@ -1124,7 +1080,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
               </button>
             </>
           )}
-          {toast && (
+          {typeof toast === 'string' && toast && (
             <div className="toast" role="status">
               {toast}
             </div>
@@ -1145,11 +1101,23 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
           </button>
         </Sheet>
       )}
-      {!panel && toast && (
-        <div className="toast" role="status">
-          {toast}
-        </div>
-      )}
+      {!panel &&
+        toast &&
+        (typeof toast === 'string' ? (
+          <div className="toast" role="status">
+            {toast}
+          </div>
+        ) : (
+          <div className="toast exchangeToast" role="status">
+            <span>
+              {monday(toast.from) === monday(toast.to)
+                ? day(toast.from) + ' og ' + day(toast.to).toLowerCase()
+                : date(toast.from) + ' og ' + date(toast.to)}{' '}
+              er byttet
+            </span>
+            <button onClick={() => exchange(toast, true)}>Fortryd</button>
+          </div>
+        ))}
     </>
   )
 }

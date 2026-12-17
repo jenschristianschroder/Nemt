@@ -1,4 +1,16 @@
-import { dinner, monday, plus, rank, recent, setAttendance, type Data, type Meal } from './model'
+import {
+  day,
+  dinner,
+  extrasPrep,
+  monday,
+  plus,
+  rank,
+  recent,
+  restrictions,
+  setAttendance,
+  type Data,
+  type Meal,
+} from './model'
 import { calendarRank, suggestDinner, eventsOn } from './calendar'
 import { same } from './sync'
 
@@ -30,6 +42,40 @@ export function protectedMeal(m: Meal) {
   if (m.step || m.timer) return 'Madlavning i gang'
   if (m.locked) return 'Låst ret'
   return ''
+}
+
+export type MealExchange = { from: string; to: string; expected: Data['meals'] }
+
+// Only recipe-specific preparation travels with the dish. Diners, roles and extras
+// belong to the date. Validate both directions before committing a single update.
+export function exchangeMeals(
+  s: Data,
+  { from, to, expected }: MealExchange,
+): { data: Data } | { error: string } {
+  for (const d of [from, to]) {
+    const m = s.meals[d]
+    if (!same(m, expected[d])) return { error: 'Madplanen er ændret. Vælg dagene igen.' }
+    if (!m || s.skipped?.[d]) return { error: day(d) + ' · Ingen planlagt ret' }
+    const reason = protectedMeal(m)
+    if (reason)
+      return {
+        error: day(d) + ' · ' + (reason === 'Låst ret' ? 'Lås retten op først' : reason),
+      }
+  }
+  const first = s.meals[from],
+    second = s.meals[to]
+  if (first.recipe === second.recipe) return { error: 'Samme ret begge dage' }
+  function move(source: Meal, target: Meal): Meal {
+    const prep = source.prep.filter((item) => item !== extrasPrep)
+    if (target.prep.includes(extrasPrep)) prep.push(extrasPrep)
+    return { ...target, recipe: source.recipe, prep }
+  }
+  const pair = { [from]: move(second, first), [to]: move(first, second) }
+  for (const [d, m] of Object.entries(pair)) {
+    const problem = restrictions(s, m).blocks[0]
+    if (problem) return { error: day(d) + ' · ' + problem }
+  }
+  return { data: { ...s, meals: { ...s.meals, ...pair } } }
 }
 
 export function planDay(s: Data, d: string): PlanDay {
