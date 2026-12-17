@@ -1,17 +1,17 @@
 import pg from 'pg'
-import { readFile } from 'node:fs/promises'
-import { recipes, foods } from '../lib/recipes.ts'
-const connectionString = process.env.MIGRATION_URL || process.env.DATABASE_URL
-if (!connectionString) throw Error('DATABASE_URL missing')
-const c = new pg.Client({ connectionString })
-await c.connect()
+import { files, migrate } from './runner.mjs'
+const connectionString = process.env.MIGRATION_URL || (!process.env.VERCEL && process.env.DATABASE_URL)
+if (!connectionString) throw Error('Missing direct MIGRATION_URL')
+const c = new pg.Client({ connectionString, connectionTimeoutMillis: 15000 })
 try {
-  await c.query(await readFile(new URL('001.sql', import.meta.url), 'utf8'))
-  for (let [i, r] of recipes.entries())
-    await c.query(
-      'insert into recipe_catalog values ($1,$2) on conflict(id) do update set recipe=excluded.recipe',
-      [i, { ...r, foods: Object.fromEntries(Object.keys(r.ingredients).map((k) => [k, foods[k]])) }],
-    )
+  const migrations = await files()
+  await c.connect()
+  const changed = await migrate(c, migrations)
+  console.log('Nemt schema verified. Applied:', changed.join(', ') || 'none')
+} catch (err) {
+  // Driver errors may contain sensitive connection details. Never echo connection strings.
+  console.error('Migration failed.', err.code || err.name)
+  process.exitCode = 1
 } finally {
   await c.end()
 }

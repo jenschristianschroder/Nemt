@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build --webpack",
     "start": "next start",
-    "test": "node --import tsx tests/core.test.ts",
+    "test": "node --import tsx --test tests/*.test.ts tests/*.test.mjs",
     "migrate": "node --env-file-if-exists=.env.local db/migrate.mjs",
     "preview": "pglite-server -h 127.0.0.1 -p 5645 -d .preview-db -m 5 --include-database-url --exit-after-run --run \"npm run migrate && next start -H 0.0.0.0 -p 3000\""
   },
