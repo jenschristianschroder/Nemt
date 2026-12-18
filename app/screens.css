@@ -105,6 +105,30 @@
 }
 
 /* Tonight and the shared dinner menu */
+.freeNight .primary {
+  margin-top: 16px;
+}
+.freeNight p {
+  margin-bottom: 0;
+}
+.weekPrep p {
+  font-size: 0.9rem;
+  margin-top: 0;
+}
+.weekPrep p:last-child {
+  margin-top: 16px;
+}
+.weekPrep .prepList {
+  border-bottom: 1px solid var(--line);
+  scroll-margin-block: 76px 8px;
+}
+.weekPrep summary {
+  padding: 11px 0;
+}
+.weekPrep summary > small {
+  margin: 0;
+  white-space: nowrap;
+}
 .dishTitle {
   margin-top: 0;
 }
@@ -152,15 +176,18 @@
   margin-top: 0;
 }
 .nightRows svg:last-child,
+.weekPrep summary svg,
 .mealMenu svg:last-child {
   width: 18px;
   color: var(--soft);
 }
 .nightRows summary:after,
+.weekPrep summary:after,
 .mealMenu summary:after {
   display: none;
 }
 .nightRows details[open] summary svg:last-child,
+.weekPrep details[open] summary svg,
 .mealMenu details[open] summary svg:last-child,
 .plannerChoice[aria-expanded='true'] > svg:last-child {
   transform: rotate(180deg);

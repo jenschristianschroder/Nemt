@@ -144,7 +144,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
     }
   }, [])
   const panel = panels.at(-1),
-    m = s.meals[d] || dinner(s, rank(s, dinner(s, 0), d)[0] ?? 0),
+    m = s.meals[d] || dinner(s, 0),
     r = recipeFor(s, m.recipe),
     info = details(s, d, m),
     fav = s.likes[m.recipe],
@@ -195,14 +195,16 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
     if (!restored) return tell('Madplanen er ændret. Middagen kunne ikke gendannes.')
     if (save(restored)) tell('Middagen er gendannet')
   }
-  const change = (patch: Partial<Meal>, state = s) => {
-    const next = { ...state, meals: { ...state.meals, [d]: { ...m, ...patch } } }
-    if (state.skipped?.[d]) {
+  const saveDinner = (dt: string, meal: Meal, state = s) => {
+    const next = { ...state, meals: { ...state.meals, [dt]: meal } }
+    if (state.skipped?.[dt]) {
       next.skipped = { ...state.skipped }
-      delete next.skipped[d]
+      delete next.skipped[dt]
     }
     return save(next)
   }
+  const change = (patch: Partial<Meal>, state = s) =>
+    !!state.meals[d] && saveDinner(d, { ...m, ...patch }, state)
   function navigate(i: number, when = now) {
     tell('')
     scroll.current[tab] = area.current?.scrollTop || 0
@@ -215,22 +217,18 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
   function move(when: string) {
     select(when)
     setWeek(monday(when))
-    if (!s.meals[when] && !s.skipped?.[when])
-      save({
-        ...s,
-        meals: { ...s.meals, [when]: dinner(s, rank(s, dinner(s, 0), when)[0] ?? 0) },
-      })
+    tell('')
   }
   function toggle() {
     save({ ...s, likes: { ...s.likes, [m.recipe]: !fav } })
     tell(fav ? 'Fjernet fra favoritter' : 'Gemt som favorit · Lav igen')
   }
   function start() {
+    if (!s.meals[d]) return
     if (conflicts.length) {
       open('recipe')
       return
     }
-    if (!s.meals[d]) change({})
     close()
     cook(true)
   }
@@ -261,31 +259,60 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
   }, [panels.length, cooking])
   const cookName = s.people[m.roles[0]]?.name
   const who = (p: string, state = s) => <Avatar id={p} name={state.people[p]?.name || 'Husstand'} />
-  const prep = (
-    <details className="prepList">
-      <summary>
-        <ClipboardCheck />
-        Forberedelse
-        <span className="grow" />
-        <small>
-          {info.prep.filter((x) => m.prep.includes(x)).length} af {info.prep.length}
-        </small>
-        <ChevronDown />
-      </summary>
-      {info.prep.map((x) => (
-        <button
-          key={x}
-          className="wide row task"
-          aria-pressed={m.prep.includes(x)}
-          onClick={() =>
-            change({ prep: m.prep.includes(x) ? m.prep.filter((t) => t !== x) : [...m.prep, x] })
-          }
-        >
-          {tick(m.prep.includes(x), true)} {x}
-        </button>
-      ))}
-    </details>
-  )
+  function prepList(dt: string, weekly: boolean) {
+    const meal = s.meals[dt]
+    if (!meal) return null
+    const tasks = dt === d ? info.prep : details(s, dt).prep
+    if (!weekly && !tasks.length) return null
+    const done = tasks.filter((task) => meal.prep.includes(task)).length
+    return (
+      <details
+        className="prepList"
+        key={dt}
+        onToggle={(e) => {
+          if (weekly && e.currentTarget.open) e.currentTarget.scrollIntoView({ block: 'nearest' })
+        }}
+      >
+        <summary>
+          {weekly ? (
+            <span className="grow">
+              {day(dt)} {date(dt, { day: 'numeric', month: 'short' })}
+              <small>{recipeFor(s, meal.recipe).title}</small>
+            </span>
+          ) : (
+            <>
+              <ClipboardCheck />
+              <span className="grow">Forberedelse</span>
+            </>
+          )}
+          <small>{tasks.length ? done + ' af ' + tasks.length : 'Ingen opgaver'}</small>
+          <ChevronDown />
+        </summary>
+        {tasks.map((task) => {
+          const checked = meal.prep.includes(task)
+          return (
+            <button
+              key={task}
+              className="wide row task"
+              aria-pressed={checked}
+              onClick={() => {
+                const prep = checked ? meal.prep.filter((t) => t !== task) : [...meal.prep, task]
+                saveDinner(dt, { ...meal, prep })
+              }}
+            >
+              {tick(checked, true)} {task}
+            </button>
+          )
+        })}
+        {weekly && (
+          <button className="row wide" onClick={() => navigate(0, dt)}>
+            <span className="grow">Vis middagen</span>
+            <ChevronRight />
+          </button>
+        )}
+      </details>
+    )
+  }
   const dateNav = (
     <div className="dateNav">
       <button className="icon" aria-label="Dagen før" onClick={() => move(plus(d, -1))}>
@@ -349,12 +376,12 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
         <h1>{d === now ? 'I aften' : day(d)}</h1>
         {dateNav}
       </div>
-      {s.skipped?.[d] ? (
+      {!s.meals[d] ? (
         <>
           <section className="card freeNight">
             <CalendarDays />
             <h2>Ingen middag planlagt</h2>
-            <p>Dagen er sprunget over i madplanen.</p>
+            {s.skipped?.[d] && <p>Dagen er sprunget over i madplanen.</p>}
             <button className="primary" onClick={() => open('swap')}>
               <Plus />
               Tilføj en ret
@@ -409,7 +436,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
               <small>Ret middag</small>
               <ChevronRight />
             </button>
-            {info.prep.length > 0 && prep}
+            {prepList(d, false)}
             {agenda}
             {!conflicts.length && <Notices s={s} m={m} />}
           </div>
@@ -493,93 +520,92 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
   const hasExtras = m.people.some(
     (k) => !m.skip.includes(k) && (m.extras[k] || allowed(s.people[k]).length),
   )
-  const mealMenu =
-    !s.meals[d] && s.skipped?.[d] ? (
-      <p>Der er ikke længere en middag på denne dag.</p>
-    ) : (
-      <div className="mealMenu">
-        <div className="row dinnerSummary">
-          <img className="thumb" src={photo(m.recipe)} alt="" />
+  const mealMenu = !s.meals[d] ? (
+    <p>Der er ikke længere en middag på denne dag.</p>
+  ) : (
+    <div className="mealMenu">
+      <div className="row dinnerSummary">
+        <img className="thumb" src={photo(m.recipe)} alt="" />
+        <span className="grow">
+          <small>
+            {day(d)} {date(d)} · {info.time} min.
+          </small>
+          <b>{r.title}</b>
+        </span>
+      </div>
+      <Notices s={s} m={m} />
+      {mealAction('recipe', 'Se opskrift', <BookOpen />)}
+      {mealAction(
+        'guest',
+        'Deltagere og kok',
+        <Users />,
+        m.people.length + (m.people.length === 1 ? ' person' : ' personer'),
+      )}
+      {!m.left && !m.from && mealAction('swap', 'Vælg en anden ret', <Shuffle />)}
+      {s.meals[d] &&
+        !protectedMeal(m) &&
+        mealAction('exchange', 'Byt med en anden dag', <ArrowLeftRight />)}
+      {m.party && mealAction('party', 'Ret selskab', <PartyPopper />)}
+      {m.from && <p>Rester fra i går. Redigér planen for rester på dagen før.</p>}
+      <details>
+        <summary>
+          <Ellipsis />
           <span className="grow">
+            Flere valg
             <small>
-              {day(d)} {date(d)} · {info.time} min.
+              {hasExtras ? 'Tilvalg, opgaver' : 'Opgaver'}
+              {!m.from && !m.left && !m.party ? ', selskab' : ''} og lås
             </small>
-            <b>{r.title}</b>
           </span>
-        </div>
-        <Notices s={s} m={m} />
-        {mealAction('recipe', 'Se opskrift', <BookOpen />)}
-        {mealAction(
-          'guest',
-          'Deltagere og kok',
-          <Users />,
-          m.people.length + (m.people.length === 1 ? ' person' : ' personer'),
-        )}
-        {!m.left && !m.from && mealAction('swap', 'Vælg en anden ret', <Shuffle />)}
-        {s.meals[d] &&
-          !protectedMeal(m) &&
-          mealAction('exchange', 'Byt med en anden dag', <ArrowLeftRight />)}
-        {m.party && mealAction('party', 'Ret selskab', <PartyPopper />)}
-        {m.from && <p>Rester fra i går. Redigér planen for rester på dagen før.</p>}
-        <details>
-          <summary>
-            <Ellipsis />
-            <span className="grow">
-              Flere valg
-              <small>
-                {hasExtras ? 'Tilvalg, opgaver' : 'Opgaver'}
-                {!m.from && !m.left && !m.party ? ', selskab' : ''} og lås
-              </small>
-            </span>
-            <ChevronDown />
-          </summary>
-          {hasExtras && mealAction('extras', 'Tilvalg', <ChefHat />)}
-          {mealAction('roles', 'Fordel opgaver', <Utensils />)}
-          {!m.left && !m.from && !m.party && mealAction('party', 'Middagsselskab', <PartyPopper />)}
-          <button
-            className="row wide"
-            aria-pressed={m.locked}
-            onClick={() => change({ locked: !m.locked })}
-          >
-            {tick(m.locked)}Lås retten i madplanen
-          </button>
-          {!m.from &&
-            !m.party &&
-            dates[6] !== d &&
-            (m.left ||
-              (!s.skipped?.[plus(d, 1)] &&
-                !protectedMeal(s.meals[plus(d, 1)] || dinner(s, m.recipe)) &&
-                [1, 5, 11].includes(m.recipe))) && (
-              <button
-                className="row wide"
-                onClick={() => {
-                  const nd = plus(d, 1),
-                    b = s.meals[nd] || dinner(s, m.recipe)
-                  const target = { ...newRecipe(b, m.recipe), from: !m.left }
-                  if (!m.left && restrictions(s, target).blocks.length) {
-                    tell('Rester passer ikke til deltagernes kost.')
-                    return
-                  }
-                  save({ ...s, meals: { ...s.meals, [d]: { ...m, left: !m.left }, [nd]: target } })
-                }}
-              >
-                {tick(!!m.left)}
-                <span>
-                  Lav ekstra til i morgen
-                  <small>Erstatter morgendagens ret. Vælg karry, dahl eller bønner i tomat.</small>
-                </span>
-              </button>
-            )}
-          {tab !== 0 && (
-            <button className="row wide" onClick={() => navigate(0, d)}>
-              Vis middagen
-              <ArrowRight />
+          <ChevronDown />
+        </summary>
+        {hasExtras && mealAction('extras', 'Tilvalg', <ChefHat />)}
+        {mealAction('roles', 'Fordel opgaver', <Utensils />)}
+        {!m.left && !m.from && !m.party && mealAction('party', 'Middagsselskab', <PartyPopper />)}
+        <button
+          className="row wide"
+          aria-pressed={m.locked}
+          onClick={() => change({ locked: !m.locked })}
+        >
+          {tick(m.locked)}Lås retten i madplanen
+        </button>
+        {!m.from &&
+          !m.party &&
+          dates[6] !== d &&
+          (m.left ||
+            (!s.skipped?.[plus(d, 1)] &&
+              !protectedMeal(s.meals[plus(d, 1)] || dinner(s, m.recipe)) &&
+              [1, 5, 11].includes(m.recipe))) && (
+            <button
+              className="row wide"
+              onClick={() => {
+                const nd = plus(d, 1),
+                  b = s.meals[nd] || dinner(s, m.recipe)
+                const target = { ...newRecipe(b, m.recipe), from: !m.left }
+                if (!m.left && restrictions(s, target).blocks.length) {
+                  tell('Rester passer ikke til deltagernes kost.')
+                  return
+                }
+                save({ ...s, meals: { ...s.meals, [d]: { ...m, left: !m.left }, [nd]: target } })
+              }}
+            >
+              {tick(!!m.left)}
+              <span>
+                Lav ekstra til i morgen
+                <small>Erstatter morgendagens ret. Vælg karry, dahl eller bønner i tomat.</small>
+              </span>
             </button>
           )}
-        </details>
-        {removeButton('row wide')}
-      </div>
-    )
+        {tab !== 0 && (
+          <button className="row wide" onClick={() => navigate(0, d)}>
+            Vis middagen
+            <ArrowRight />
+          </button>
+        )}
+      </details>
+      {removeButton('row wide')}
+    </div>
+  )
   const guestState = { ...s, people: { ...s.people, ...guestDraft } }
   const inParty = panels.includes('party')
   const attendee = draft || m
@@ -962,7 +988,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
               like={(id) => save({ ...s, likes: { ...s.likes, [id]: !s.likes[id] } })}
               choose={(id, recipe, like) => {
                 if (
-                  change(newRecipe(m, id), {
+                  saveDinner(d, newRecipe(m, id), {
                     ...s,
                     ...(s.meals[d] ? { feedback: rejected(s, [m.recipe]) } : {}),
                     ...(recipe ? { custom: { ...s.custom, [id]: recipe } } : {}),
@@ -970,7 +996,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
                   })
                 ) {
                   close()
-                  tell('Retten er skiftet')
+                  tell(s.meals[d] ? 'Retten er skiftet' : 'Retten er føjet til madplanen')
                 }
               }}
             />
@@ -1051,24 +1077,16 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
               }}
             />
           )}
-          {panel === 'prep' && (
-            <>
-              <p>Vælg det, du har tid til. Gem snitning og tilberedning til selve dagen.</p>
-              {dates
-                .filter((dt) => s.meals[dt])
-                .slice(0, 4)
-                .map((dt) => (
-                  <button className="row wide" key={dt} onClick={() => navigate(0, dt)}>
-                    <span className="grow">
-                      {day(dt)}
-                      <small>{details(s, dt).prep[0]}</small>
-                    </span>
-                    <ChevronRight />
-                  </button>
-                ))}
-              <p>{storage}</p>
-            </>
-          )}
+          {panel === 'prep' &&
+            (planned.length ? (
+              <div className="weekPrep">
+                <p>Gem snitning og tilberedning til selve dagen.</p>
+                {dates.map((dt) => prepList(dt, true))}
+                <p>{storage}</p>
+              </div>
+            ) : (
+              <p>Ingen middage planlagt i denne uge.</p>
+            ))}
           {panel === 'suggest' &&
             residents(s).map((k) => (
               <label key={k}>
