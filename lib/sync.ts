@@ -41,7 +41,7 @@ export function reconcile(base: Data, local: Data, remote: Data) {
         ]),
     ),
     ...Object.fromEntries(
-      (['skipped', 'custom', 'feedback', 'calendar'] as const)
+      (['skipped', 'custom', 'feedback', 'calendar', 'purchasedFor'] as const)
         .filter((k) => base[k] || local[k] || remote[k])
         .map((k) => [k, s[k] || {}]),
     ),
@@ -62,10 +62,38 @@ export function reconcile(base: Data, local: Data, remote: Data) {
         incoming[other] = meal
     }
   }
+  // The purchased amount and the dinners it covers describe one edit. If
+  // both shoppers changed that pair, keep the local pair together for "mine".
+  const bought = { ...remote.bought }
+  const reservations = { ...base.purchasedFor, ...local.purchasedFor, ...remote.purchasedFor }
+  const purchasedFor = { ...remote.purchasedFor }
+  for (const key of Object.keys(reservations)) {
+    const pair = (s: Data) => [s.bought[key], s.purchasedFor?.[key]]
+    if (
+      same(pair(base), pair(local)) ||
+      same(pair(base), pair(remote)) ||
+      same(pair(local), pair(remote))
+    )
+      continue
+    conflict = true
+    if (local.bought[key] === undefined) delete bought[key]
+    else bought[key] = local.bought[key]
+    if (local.purchasedFor?.[key]) purchasedFor[key] = local.purchasedFor[key]
+    else delete purchasedFor[key]
+  }
   const result = schema.safeParse(
     same(base, local)
       ? remote
-      : merge(normalize(base), normalize(local), normalize({ ...remote, meals: incoming })),
+      : merge(
+          normalize(base),
+          normalize(local),
+          normalize({
+            ...remote,
+            meals: incoming,
+            bought,
+            ...(Object.keys(reservations).length ? { purchasedFor } : {}),
+          }),
+        ),
   )
   return { data: result.success ? result.data : local, conflict: conflict || !result.success }
 }

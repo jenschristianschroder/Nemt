@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import {
   Plus,
   ShoppingBasket,
+  CalendarDays,
   SlidersHorizontal,
   Store,
   ChevronRight,
@@ -14,8 +15,6 @@ import {
 } from 'lucide-react'
 import {
   type Data,
-  type Item,
-  format,
   quantity,
   recipeFor,
   money,
@@ -23,20 +22,35 @@ import {
   week,
   monday,
   day,
-  shopping,
   estimate,
   uid,
   toBase,
   today,
-  date,
 } from '../lib/model'
 import { aisles, foods } from '../lib/recipes'
-import { Sheet, tick, WeekNav, Num } from './ui'
+import { same } from '../lib/sync'
+import {
+  tripItems,
+  tripWeeks,
+  wholeWeek,
+  dinnersIn,
+  canUndo,
+  undoPurchase,
+  checkItem,
+  setWeeklyPurchase,
+  type Trip,
+  type TripItem,
+  type UndoPurchase,
+} from '../lib/trip'
+import { TripPicker, tripLabel, dinnerCount } from './trip'
+import { Sheet, tick, WeekNav, Num, shortDate } from './ui'
 import { post, sessionFetch } from './session'
 export function Shop({
   s,
   w,
   setWeek,
+  trip,
+  selectTrip,
   save,
   online,
   tell,
@@ -44,13 +58,15 @@ export function Shop({
   s: Data
   w: string
   setWeek: (d: string) => void
+  trip?: Trip
+  selectTrip: (value: Trip) => void
   save: (s: Data) => boolean
   online: boolean
   tell: (s: string) => void
 }) {
   const [modal, open] = useState(''),
     [filter, show] = useState(''),
-    [undo, remember] = useState<{ key: string; was: number; after: number }>(),
+    [undo, remember] = useState<UndoPurchase>(),
     [goma, connect] = useState(false)
   const store = s.settings.store
   const [review, setReview] = useState(false)
@@ -63,16 +79,24 @@ export function Shop({
   }, [online])
   const dates = week(w)
   const parties = dates.filter((d) => s.meals[d]?.party)
-  const actual = parties.includes(filter) ? filter : ''
-  const dinners = dates.filter((d) => s.meals[d] && (!actual || actual === d))
-  const items = shopping(s, w, actual),
+  const actual = !trip && parties.includes(filter) ? filter : ''
+  const scope =
+    trip || (actual ? { start: actual, end: actual, omit: [], manual: false } : wholeWeek(w))
+  const weeks = tripWeeks(scope)
+  const dinners = dinnersIn(s, scope)
+  const items = tripItems(s, scope),
     done = items.filter((v) => !v.packs).length,
-    cost = estimate(items, actual),
+    cost = estimate(items),
     item = items.find((v) => v.key === modal)
-  function buy(v: Item) {
-    const after = v.packs ? v.bought + v.pack * v.packs : 0
-    remember({ key: v.key, was: v.bought, after })
-    save({ ...s, bought: { ...s.bought, [v.key]: after } })
+  function apply(value: Trip) {
+    show('')
+    remember(undefined)
+    selectTrip(value)
+    open('')
+  }
+  function buy(v: TripItem) {
+    const result = checkItem(s, v)
+    if (save(result.data)) remember(result.undo)
   }
   const outstanding = items.filter((v) => v.packs)
   const listText = outstanding
@@ -130,15 +154,25 @@ export function Shop({
     <>
       <div className="pageTitle spread">
         <h1>Indkøb</h1>
-        <WeekNav
-          w={w}
-          current={monday(today())}
-          change={(d) => {
-            show('')
-            remember(undefined)
-            setWeek(d)
-          }}
-        />
+        {trip ? (
+          <div className="weekNav tripNav">
+            <button className="line" onClick={() => open('dinners')}>
+              <CalendarDays />
+              <b>{tripLabel(trip)}</b>
+            </button>
+            <button onClick={() => apply(wholeWeek(w))}>Hele ugen</button>
+          </div>
+        ) : (
+          <WeekNav
+            w={w}
+            current={monday(today())}
+            change={(d) => {
+              show('')
+              remember(undefined)
+              setWeek(d)
+            }}
+          />
+        )}
         <div className="barActions">
           <button className="primary" onClick={() => open('add')}>
             <Plus /> Tilføj vare
@@ -149,9 +183,18 @@ export function Shop({
         <button className="row coverage card wide" onClick={() => open('dinners')}>
           <Utensils />
           <span className="grow">
-            {dinners.length} {dinners.length === 1 ? 'middag' : 'middage'}
+            {dinnerCount(dinners.length)}
+            {trip && !!dinners.length && dinners.length <= 4 && (
+              <small>
+                {dinners.map((d) => day(d).slice(0, 3) + '. ' + Number(d.slice(-2)) + '.').join(' · ')}
+              </small>
+            )}
+            {trip && dinners.length > 4 && trip.omit.some((d) => s.meals[d]) && (
+              <small>Udvalgte retter</small>
+            )}
+            {trip && !trip.manual && <small>Uden ekstra varer</small>}
           </span>
-          <small>Se retter</small>
+          <small>Vælg retter</small>
           <ChevronRight />
         </button>
         <div className="controls">
@@ -159,12 +202,12 @@ export function Shop({
             <b>
               {done} af {items.length} varer
             </b>
-            {undo && s.bought[undo.key] === undo.after && (
+            {undo && canUndo(s, undo) && (
               <button
                 className="line"
                 onClick={() => {
-                  save({ ...s, bought: { ...s.bought, [undo.key]: undo.was } })
-                  remember(undefined)
+                  const data = undoPurchase(s, undo)
+                  if (data && save(data)) remember(undefined)
                 }}
               >
                 <Undo2 />
@@ -180,11 +223,14 @@ export function Shop({
             <span style={{ width: (items.length ? (100 * done) / items.length : 0) + '%' }} />
           </div>
           <div className="pair">
-            {!!parties.length && (
+            {!trip && !!parties.length && (
               <select
                 aria-label="Filtrér selskab"
                 value={actual}
-                onChange={(e) => show(e.target.value)}
+                onChange={(e) => {
+                  remember(undefined)
+                  show(e.target.value)
+                }}
               >
                 <option value="">Hele ugen</option>
                 {parties.map((dt) => (
@@ -195,9 +241,15 @@ export function Shop({
               </select>
             )}
           </div>
-          {actual && <small>Viser selskabets varer med ugens samlede restkøb.</small>}
+          {actual && <small>Kun varer til selskabet. Ekstra varer vises under Hele ugen.</small>}
         </div>
-        {!items.length && <p>Ingen varer endnu. Tilføj en vare eller planlæg ugen.</p>}
+        {!items.length && (
+          <p>
+            {dinners.length
+              ? 'Ingen varer til de valgte middage. Rester købes til dagen, hvor retten laves.'
+              : 'Ingen varer endnu. Tilføj en vare eller vælg andre datoer.'}
+          </p>
+        )}
         {aisles.map(
           (name, i) =>
             items.some((v) => v.aisle === i) && (
@@ -244,7 +296,7 @@ export function Shop({
         <Sheet
           title={
             modal === 'dinners'
-              ? 'Middage på listen'
+              ? 'Vælg middage'
               : modal === 'add'
                 ? 'Tilføj vare'
                 : modal === 'store'
@@ -255,33 +307,7 @@ export function Shop({
           }
           back={() => open('')}
         >
-          {modal === 'dinners' && (
-            <>
-              <p>
-                {date(w)} – {date(dates[6])}
-                {actual ? ' · Filtreret på selskab' : ''}
-              </p>
-              {dates
-                .filter((d) => !actual || actual === d)
-                .map((d) => {
-                  const m = s.meals[d]
-                  return (
-                    <div key={d} className="row">
-                      <span className="grow">
-                        <small>
-                          {day(d)} {date(d)}
-                        </small>
-                        {m ? recipeFor(s, m.recipe).title : 'Ingen middag'}
-                        {m?.from && <small>Rester fra dagen før</small>}
-                        {m?.party && <small>Inklusive selskabsmenu</small>}
-                      </span>
-                      {m && <small>{m.people.length} pers.</small>}
-                    </div>
-                  )
-                })}
-              <p>Tryk på en vares navn for at se, hvilke retter den indgår i.</p>
-            </>
-          )}
+          {modal === 'dinners' && <TripPicker s={s} initial={scope} apply={apply} />}
           {modal === 'add' && (
             <form
               onSubmit={(e) => {
@@ -289,20 +315,17 @@ export function Shop({
                 const f = new FormData(e.currentTarget),
                   name = String(f.get('name')).trim(),
                   [amount, unit] = toBase(Number(f.get('n')), String(f.get('unit')))
+                const target = String(f.get('week') || weeks[0])
+                const earlier = Object.entries(s.manual).find(
+                  ([, v]) => v.name.toLowerCase() === name.toLowerCase() && v.unit === unit,
+                )
                 const key =
-                  w +
+                  target +
                   ':' +
                   (Object.keys(foods).find(
                     (k) => foods[k][0].toLowerCase() === name.toLowerCase() && foods[k][2] === unit,
                   ) ||
-                    Object.keys(s.manual)
-                      .find(
-                        (k) =>
-                          k.startsWith(w + ':') &&
-                          s.manual[k].name.toLowerCase() === name.toLowerCase() &&
-                          s.manual[k].unit === unit,
-                      )
-                      ?.slice(11) ||
+                    earlier?.[0].slice(11) ||
                     uid())
                 const ref = foods[key.slice(11)]
                 if (
@@ -316,14 +339,31 @@ export function Shop({
                         amount: amount + (s.manual[key]?.amount || 0),
                         unit,
                         aisle: ref?.[1] ?? Number(f.get('aisle')),
-                        pack: ref?.[3] || s.manual[key]?.pack || amount,
+                        pack: ref?.[3] || s.manual[key]?.pack || earlier?.[1].pack || amount,
                       },
                     },
                   })
-                )
-                  open('')
+                ) {
+                  if (trip && !trip.manual) apply({ ...trip, manual: true })
+                  else {
+                    show('')
+                    open('')
+                  }
+                }
               }}
             >
+              {weeks.length > 1 && (
+                <label>
+                  Gem varen i
+                  <select name="week">
+                    {weeks.map((dt) => (
+                      <option key={dt} value={dt}>
+                        {tripLabel(wholeWeek(dt))}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <label>
                 Vare
                 <input
@@ -375,6 +415,7 @@ export function Shop({
               <button className="primary wide">Tilføj til listen</button>
             </form>
           )}
+          {modal.includes(':') && !item && <p>Varen er ikke længere på listen.</p>}
           {item && (
             <ItemEdit
               item={item}
@@ -446,6 +487,9 @@ export function Shop({
           )}
           {modal === 'review' && (
             <>
+              <b>
+                {tripLabel(scope)} · {dinnerCount(dinners.length)}
+              </b>
               <p>
                 {store} · {cost.known} af {items.length} priser kendt. Tjek allergener, mængder, tilbud
                 og medlemskrav i butikken.
@@ -550,23 +594,24 @@ function ItemEdit({
   save,
   goma,
 }: {
-  item: Item
+  item: TripItem
   s: Data
   save: (s: Data) => void
   goma: boolean
 }) {
   const [opening] = useState(v)
-  const [bought, buy] = useState(v.bought),
-    [pantry, have] = useState(v.pantry),
-    [pack, size] = useState(v.pack),
-    [result, set] = useState(''),
-    [manual, amount] = useState(v.manual?.amount || 0)
+  const [values, setValues] = useState(() =>
+    Object.fromEntries(
+      v.parts.map(({ item }) => [
+        item.key,
+        { pantry: item.pantry, bought: item.bought, manual: item.manual?.amount || 0 },
+      ]),
+    ),
+  )
+  const [pack, size] = useState(v.pack),
+    [result, set] = useState('')
   const store = s.settings.store
-  const changed =
-    v.bought !== opening.bought ||
-    v.pantry !== opening.pantry ||
-    v.product?.at !== opening.product?.at ||
-    v.matchKey !== opening.matchKey
+  const changed = !same(v, opening)
   return (
     <form
       onSubmit={(e) => {
@@ -574,6 +619,7 @@ function ItemEdit({
         const f = new FormData(e.currentTarget),
           name = String(f.get('product')).trim(),
           price = f.get('price')
+        if (changed) return
         const matches = { ...s.matches }
         if (name || price || pack !== v.pack)
           matches[v.matchKey] = {
@@ -586,18 +632,20 @@ function ItemEdit({
             at: new Date().toISOString(),
           }
         else delete matches[v.matchKey]
-        const list = { ...s.manual }
-        if (v.manual) {
-          if (manual || bought) list[v.key] = { ...v.manual, amount: manual }
-          else delete list[v.key]
+        const manual = { ...s.manual },
+          pantry = { ...s.pantry }
+        let data = s
+        for (const part of v.parts) {
+          const { item, selected } = part
+          const row = values[item.key]
+          if (item.manual && selected.some((x) => x.date === 'manual')) {
+            if (row.manual || row.bought) manual[item.key] = { ...item.manual, amount: row.manual }
+            else delete manual[item.key]
+          }
+          if (row.pantry !== item.pantry) pantry[item.key] = row.pantry
+          data = setWeeklyPurchase(data, part, row.bought)
         }
-        save({
-          ...s,
-          bought: { ...s.bought, [v.key]: bought },
-          pantry: { ...s.pantry, [v.key]: pantry },
-          manual: list,
-          matches,
-        })
+        save({ ...data, manual, pantry, matches })
       }}
     >
       <p>Behov i alt · {quantity(v.total, v.unit)}</p>
@@ -605,16 +653,45 @@ function ItemEdit({
         .filter(([k]) => k !== 'manual')
         .map(([d, n]) => (
           <p key={d}>
-            {day(d)} · {recipeFor(s, s.meals[d].recipe).title} · {quantity(n, v.unit)}
+            {day(d)} {shortDate(d)} · {recipeFor(s, s.meals[d].recipe).title} · {quantity(n, v.unit)}
           </p>
         ))}
-      {v.manual && (
-        <Num title="Ekstra på listen (0 fjerner)" value={manual} unit={v.unit} onChange={amount} />
-      )}
-      <div className="pair">
-        <Num title="På lager til ugen" unit={v.unit} value={pantry} onChange={have} />
-        <Num title="Købt" unit={v.unit} value={bought} onChange={buy} />
-      </div>
+      {opening.parts.map(({ item, selected, whole }) => {
+        const key = item.key
+        const row = values[key]
+        function update(field: keyof typeof row, n: number) {
+          setValues((old) => ({ ...old, [key]: { ...old[key], [field]: n } }))
+        }
+        return (
+          <div key={key}>
+            {(!whole || opening.parts.length > 1) && (
+              <h2>Hele ugen · {tripLabel(wholeWeek(key.slice(0, 10)))}</h2>
+            )}
+            {item.manual && selected.some((x) => x.date === 'manual') && (
+              <Num
+                title="Ekstra på listen (0 fjerner)"
+                value={row.manual}
+                unit={v.unit}
+                onChange={(n) => update('manual', n)}
+              />
+            )}
+            <div className="pair">
+              <Num
+                title="På lager til ugen"
+                unit={v.unit}
+                value={row.pantry}
+                onChange={(n) => update('pantry', n)}
+              />
+              <Num
+                title="Købt"
+                unit={v.unit}
+                value={row.bought}
+                onChange={(n) => update('bought', n)}
+              />
+            </div>
+          </div>
+        )
+      })}
       <h2>Produkt hos {store}</h2>
       {goma && (
         <>
@@ -670,9 +747,11 @@ function ItemEdit({
         </small>
       )}
       {changed && <p className="warn">En anden har rettet varen. Åbn den igen for at se ændringen.</p>}
-      <button className="primary wide sticky" disabled={!pack || changed}>
-        Gem vare
-      </button>
+      <div className="planFooter">
+        <button className="primary wide" disabled={!pack || changed}>
+          Gem vare
+        </button>
+      </div>
     </form>
   )
 }
