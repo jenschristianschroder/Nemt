@@ -55,6 +55,7 @@ const partySchema = z.object({
   budget: qty,
   courses: z.partialRecord(z.enum(['Forret', 'Tilbehør', 'Dessert']), courseSchema),
 })
+const timeOfDay = z.union([z.literal(''), z.iso.time({ precision: -1 })])
 const mealSchema = z.object({
   recipe: z
     .number()
@@ -66,6 +67,7 @@ const mealSchema = z.object({
   locked: z.boolean(),
   skip: ids,
   party: partySchema.optional(),
+  serveAt: timeOfDay.optional(),
   left: z.boolean().optional(),
   from: z.boolean().optional(),
   prep: z.array(word),
@@ -108,6 +110,8 @@ const match = z.object({
   terms: word,
   until: word,
 })
+const reply = z.enum(['home', 'out', 'late', 'cook'])
+export type Reply = z.infer<typeof reply>
 const mapKey = z
   .string()
   .regex(/^[a-zA-Z0-9:-]{1,120}$/)
@@ -117,6 +121,7 @@ export const schema = z
     people: z.record(id, personSchema),
     meals: z.record(z.iso.date(), mealSchema),
     calendar: z.record(id, activity).optional(),
+    attendance: z.record(z.iso.date(), z.record(id, reply)).optional(),
     skipped: z.record(z.iso.date(), z.literal(true)).optional(),
     pantry: z.record(mapKey, qty),
     bought: z.record(mapKey, qty),
@@ -134,10 +139,14 @@ export const schema = z
       .optional(),
     feedback: z.record(id, z.number().int().min(0).max(8)).optional(),
     suggest: z.record(id, word),
-    settings: z.object({ store: word, mode: word }),
+    settings: z.object({ store: word, mode: word, dinnerTime: timeOfDay.optional() }),
   })
   .superRefine((s, c) => {
     if (s.people.a?.type !== 'home') c.addIssue({ code: 'custom', message: 'Husstand mangler' })
+    for (const answers of Object.values(s.attendance || {})) {
+      if (Object.keys(answers).some((k) => !s.people[k] || s.people[k].type === 'once'))
+        c.addIssue({ code: 'custom', message: 'Ugyldig profil til aftensmad' })
+    }
     for (const entry of Object.values(s.calendar || {})) {
       if (entry.people.some((p) => !Object.hasOwn(s.people, p)))
         c.addIssue({ code: 'custom', message: 'Ukendt person i kalenderen' })

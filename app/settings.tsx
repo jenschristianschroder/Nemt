@@ -185,7 +185,9 @@ export function Settings({
                 </option>
               ))}
           </select>
-          <small>Vælg din avatar. Det gælder kun dit login.</small>
+          <small>
+            Vælg dit navn for at se dine planer og svare om aftensmad. Familien kan se dit svar.
+          </small>
         </label>
       </div>
       <button
@@ -218,6 +220,15 @@ export function Settings({
         </>
       )}
       {err && <p className="warn">{err}</p>}
+      <label>
+        Familiens spisetid
+        <input
+          type="time"
+          value={s.settings.dinnerTime || ''}
+          onChange={(e) => save({ ...s, settings: { ...s.settings, dinnerTime: e.target.value } })}
+        />
+        <small>Valgfrit. Du kan vælge en anden tid under Deltagere og kok.</small>
+      </label>
       {['home', 'guest'].map((type, i) => (
         <div key={type}>
           <h2>{i ? 'Faste gæster' : 'Husstand'}</h2>

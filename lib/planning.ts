@@ -188,6 +188,7 @@ export function planChanged(live: Data, initial: Data, plan: Plan) {
       ([d, day]) =>
         day.mode !== 'keep' &&
         (!same(eventsOn(live, d), eventsOn(initial, d)) ||
+          !same(live.attendance?.[d] || {}, initial.attendance?.[d] || {}) ||
           !same(live.meals[d], initial.meals[d]) ||
           live.skipped?.[d] !== initial.skipped?.[d]),
     )

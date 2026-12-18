@@ -1,38 +1,60 @@
 import { useState } from 'react'
 import { Camera, CalendarDays, ChevronRight, Plus, Repeat2, ChevronDown } from 'lucide-react'
 import { type Activity, emptyEvent } from '../lib/activity'
-import { day, date, monday, week, uid, type Data, recipeFor, restrictions } from '../lib/model'
-import { eventsOn, eventInfo, names, timing, suggestDinner } from '../lib/calendar'
-import { protectedMeal } from '../lib/planning'
+import { day, date, monday, week, uid, type Data } from '../lib/model'
+import { eventsOn, eventInfo, names, timing } from '../lib/calendar'
+import { MyReply, ReviewLink, replySummary } from './attendance'
 import { same } from '../lib/sync'
 import { WeekNav, Sheet } from './ui'
 import { ActivityEditor } from './activity-editor'
 import { ImportPlans } from './import-plans'
 
-function changedMeal(s: Data, d: string) {
-  const meal = s.meals[d]
-  if (!meal || !eventsOn(s, d).length) return
-  const proposal = suggestDinner(s, d, meal)!
-  return proposal.allOut || !same(proposal.meal, meal) ? proposal : undefined
+function dinnerNote(s: Data, d: string, a: Activity, overview = false) {
+  const people = a.people.filter((id) => !s.attendance?.[d]?.[id])
+  if (!people.length) return ''
+  const who = names(s, { ...a, people })
+  if (a.dinner === 'late') return 'Gem en portion til ' + who
+  const note = eventInfo(a.dinner === 'home' ? { ...a, dinner: 'normal' } : a)
+  if (overview) return a.dinner === 'out' || a.dinner === 'ask' ? who + ' · ' + (note || a.title) : ''
+  return note && people.length !== a.people.length ? who + ' · ' + note : note
 }
-export function Agenda({ s, d, open }: { s: Data; d: string; open: () => void }) {
+
+export function Agenda({
+  s,
+  d,
+  me,
+  open,
+}: {
+  s: Data
+  d: string
+  me: string
+  open: (mine: boolean) => void
+}) {
   const entries = eventsOn(s, d)
-  if (!entries.length) return null
+  const mine = me ? entries.filter(([, a]) => a.people.includes(me)) : []
+  const answers = replySummary(s, d, '', me)
+  if (!entries.length && !answers) return null
   return (
-    <button className="dayAgenda line wide" onClick={open}>
+    <button className="dayAgenda line wide" onClick={() => open(!!mine.length)}>
       <CalendarDays />
       <span className="grow">
-        {entries.length} {entries.length === 1 ? 'aftale' : 'aftaler'} i dag
-        {entries
-          .filter(([, a]) => a.dinner === 'late' || a.dinner === 'out' || a.dinner === 'ask')
-          .map(([id, a]) => (
-            <small key={id}>
-              {a.dinner === 'late'
-                ? 'Gem en portion til ' + names(s, a)
-                : names(s, a) + ' · ' + (eventInfo(a) || a.title)}
-            </small>
-          ))}
-        {changedMeal(s, d) && <small className="dinnerDiff">Tjek ændringer til middagen</small>}
+        {mine.length
+          ? 'Mine planer'
+          : entries.length
+            ? entries.length + (entries.length === 1 ? ' aftale' : ' aftaler')
+            : 'Familiens svar'}
+        {mine.slice(0, 2).map(([id, a]) => (
+          <small key={id}>
+            {a.start && a.start.replace(':', '.') + ' · '}
+            {a.title}
+          </small>
+        ))}
+        {mine.length > 2 && <small>+ {mine.length - 2} flere</small>}
+        {entries.map(([id, a]) => {
+          const note = dinnerNote(s, d, a, true)
+          return note && <small key={'note-' + id}>{note}</small>
+        })}
+        {answers && <small>{answers}</small>}
       </span>
       <ChevronRight />
     </button>
@@ -41,6 +63,10 @@ export function Agenda({ s, d, open }: { s: Data; d: string; open: () => void })
 type Edit = { id?: string; event: Activity; occurrence?: string }
 export function Family({
   s,
+  me,
+  filter,
+  select,
+  review,
   w,
   now,
   setWeek,
@@ -50,6 +76,10 @@ export function Family({
   tell,
 }: {
   s: Data
+  me: string
+  filter: string
+  select: (id: string) => void
+  review: (d: string) => void
   w: string
   now: string
   setWeek: (d: string) => void
@@ -58,23 +88,24 @@ export function Family({
   ai: boolean
   tell: (v: string) => void
 }) {
-  const [filter, select] = useState(''),
-    [adding, add] = useState<boolean | File>(false),
+  const [adding, add] = useState<boolean | File>(false),
     [editor, edit] = useState<Edit>(),
     [error, show] = useState('')
-  const [adjust, setAdjust] = useState('')
   const days = week(w)
   const all = days.map((d) => eventsOn(s, d))
   const keys = Object.keys(s.people).filter(
     (k) =>
+      k === me ||
       s.people[k].type === 'home' ||
+      days.some((d) => s.attendance?.[d]?.[k]) ||
       all.some((entries) => entries.some(([, a]) => a.people.includes(k))),
   )
   const chosen = keys.includes(filter) ? filter : ''
+  const mine = !!me && chosen === me
   const open = (date: string) => {
     add(false)
     show('')
-    edit({ event: emptyEvent(date, chosen ? [chosen] : []) })
+    edit({ event: emptyEvent(date, chosen || me ? [chosen || me] : []) })
   }
   function commit(data: Data, d: string, count: number) {
     if (!save(data)) return false
@@ -82,7 +113,7 @@ export function Family({
     edit(undefined)
     show('')
     if (count && !days.includes(d)) setWeek(monday(d))
-    if (count) select('')
+    if (count && chosen && !eventsOn(data, d).some(([, a]) => a.people.includes(chosen))) select('')
     tell(count ? (count === 1 ? 'Plan gemt' : 'Gemt · ' + count + ' planer') : 'Plan slettet')
     return true
   }
@@ -131,17 +162,36 @@ export function Family({
         </div>
       </div>
       <div className="weekTools spread">
-        <span>
-          {total} {total === 1 ? 'aftale' : 'aftaler'}
-        </span>
-        <label className="whoFilter">
-          <select aria-label="Vis aftaler for" value={chosen} onChange={(e) => select(e.target.value)}>
-            <option value="">Alle i familien</option>
-            {keys.map((k) => (
-              <option key={k} value={k}>
-                {s.people[k].name}
-              </option>
-            ))}
+        {me ? (
+          <div className="calendarScope" role="group" aria-label="Kalendervisning">
+            <button aria-pressed={!chosen} onClick={() => select('')}>
+              Hele familien
+            </button>
+            <button aria-pressed={mine} onClick={() => select(me)}>
+              Mine planer
+            </button>
+          </div>
+        ) : (
+          <span>
+            {total} {total === 1 ? 'aftale' : 'aftaler'}
+          </span>
+        )}
+        <label className={'whoFilter' + (me ? ' otherPeople' : '')}>
+          <select
+            aria-label="Vis aftaler for"
+            value={mine ? '' : chosen}
+            onChange={(e) => select(e.target.value)}
+          >
+            <option value="" disabled={!!me}>
+              {me ? 'Andre' : 'Alle i familien'}
+            </option>
+            {keys
+              .filter((k) => k !== me)
+              .map((k) => (
+                <option key={k} value={k}>
+                  {s.people[k].name}
+                </option>
+              ))}
           </select>
           <ChevronDown />
         </label>
@@ -149,9 +199,7 @@ export function Family({
       <section className="calendarWeek" aria-label="Ugens planer">
         {days.map((d, i) => {
           const entries = visible[i]
-          const meal = s.meals[d]
-          const fixed = meal && protectedMeal(meal)
-          const adjustMeal = d >= now && changedMeal(s, d)
+          const answers = replySummary(s, d, chosen, mine && d >= now ? me : '')
           return (
             <section className={'familyDay' + (d === now ? ' today' : '')} key={d} aria-label={day(d)}>
               <button
@@ -165,10 +213,7 @@ export function Family({
               <div className="dayActivities">
                 {entries.length ? (
                   entries.map(([id, a]) => {
-                    const note =
-                      a.dinner === 'late'
-                        ? 'Gem en portion til ' + names(s, a)
-                        : eventInfo(a.dinner === 'home' ? { ...a, dinner: 'normal' } : a)
+                    const note = dinnerNote(s, d, a)
                     return (
                       <button
                         className="activity"
@@ -181,7 +226,9 @@ export function Family({
                         <span>
                           {a.start && <time title={timing(a)}>{a.start.replace(':', '.')}</time>}
                           <span>
-                            {a.title} · {names(s, a)} {a.weekly && <Repeat2 aria-label="Ugentlig" />}
+                            {a.title}
+                            {(!mine || a.people.length > 1) && ' · ' + names(s, a)}{' '}
+                            {a.weekly && <Repeat2 aria-label="Ugentlig" />}
                           </span>
                         </span>
                         {note && <small>{note}</small>}
@@ -193,14 +240,13 @@ export function Family({
                     Ingen aftaler
                   </button>
                 )}
-                {adjustMeal &&
-                  (fixed ? (
-                    <small className="dinnerDiff">{fixed} · Tjek madplanen</small>
-                  ) : (
-                    <button className="planLink" onClick={() => setAdjust(d)}>
-                      Tjek ændringer <ChevronRight />
-                    </button>
-                  ))}
+                {answers && <small className="dayReplies">{answers}</small>}
+                {mine && d >= now && <MyReply compact s={s} d={d} me={me} save={save} />}
+                {d >= now &&
+                  (!chosen ||
+                    s.meals[d]?.people.includes(chosen) ||
+                    s.attendance?.[d]?.[chosen] ||
+                    entries.length > 0) && <ReviewLink s={s} d={d} review={review} />}
               </div>
             </section>
           )
@@ -211,56 +257,6 @@ export function Family({
         <span className="grow" />
         <ChevronRight />
       </button>
-      {adjust && (
-        <Sheet title={day(adjust) + ' ' + date(adjust)} back={() => setAdjust('')}>
-          {(() => {
-            const meal = s.meals[adjust],
-              suggestion = changedMeal(s, adjust)
-            if (!suggestion || protectedMeal(meal)) return <p>Madplanen er ændret. Tjek den igen.</p>
-            const next = suggestion.meal
-            const blocked = restrictions(s, next).blocks
-            return (
-              <>
-                <b>{recipeFor(s, meal.recipe).title}</b>
-                <p>Gemt · {meal.people.map((k) => s.people[k].name).join(', ')}</p>
-                {suggestion.allOut ? (
-                  <p>
-                    Ingen spiser hjemme ifølge kalenderen. Du kan springe dagen over i Planlæg
-                    aftensmad.
-                  </p>
-                ) : (
-                  <>
-                    <p>
-                      Forslag · {next.people.map((k) => s.people[k].name).join(', ')}
-                      <br />
-                      Madlavning · {s.people[next.roles[0]]?.name || 'Aftales senere'}
-                    </p>
-                    <small>Du beholder retten. Indkøbslisten følger det nye antal portioner.</small>
-                    {blocked.length ? (
-                      <p className="warn">{blocked.join(' · ')}</p>
-                    ) : (
-                      <button
-                        className="primary"
-                        onClick={() => {
-                          if (save({ ...s, meals: { ...s.meals, [adjust]: next } })) {
-                            setAdjust('')
-                            tell('Madplanen er opdateret')
-                          }
-                        }}
-                      >
-                        Opdatér deltagere og opgaver
-                      </button>
-                    )}
-                  </>
-                )}
-                <button className="outline" onClick={() => setAdjust('')}>
-                  Behold som nu
-                </button>
-              </>
-            )
-          })()}
-        </Sheet>
-      )}
       {editor && (
         <Sheet title={editor.id ? 'Ret plan' : 'Ny plan'} back={() => edit(undefined)}>
           <ActivityEditor
