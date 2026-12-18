@@ -20,14 +20,23 @@ const body = (data, extra) => ({
 })
 const post = (path, value, cookie = '') => fetch(origin + '/api/' + path, body(value, { cookie }))
 const clients = []
+const both = 'dinner:read shopping:read offline_access'
+const range = { start: date, end: plus(date, 2) }
+const shop = (read, args = range) => read(args, 'get_shopping_list')
 const token = (params, path = 'token') =>
   fetch(origin + '/oauth/' + path, {
     method: 'POST',
     body: new URLSearchParams(params),
     redirect: 'error',
   })
-const renew = (refresh_token) =>
-  token({ grant_type: 'refresh_token', client_id: oauth.clientId, resource: endpoint, refresh_token })
+const renew = (refresh_token, scope) =>
+  token({
+    grant_type: 'refresh_token',
+    client_id: oauth.clientId,
+    resource: endpoint,
+    refresh_token,
+    ...(scope && { scope }),
+  })
 async function account(recipe, person, invite) {
   const handle = 'test' + randomUUID()
   const data = seed(date)
@@ -81,7 +90,7 @@ async function account(recipe, person, invite) {
     assert.equal(issued.expires_in, 3600)
     return issued
   }
-  const credentials = await authorize()
+  const credentials = await authorize(invite ? 'dinner:read offline_access' : both)
   assert(credentials.refresh_token)
   const key = credentials.access_token
   const snapshot = async () => (await fetch(origin + '/api/family', { headers: { cookie } })).json()
@@ -98,12 +107,17 @@ async function connect(key) {
   const { tools } = await client.listTools()
   assert.deepEqual(
     tools.map((t) => t.name),
-    ['get_dinner'],
+    ['get_dinner', 'get_shopping_list'],
   )
   assert.deepEqual(Object.keys(tools[0].inputSchema.properties), ['date'])
   assert.equal(tools[0].annotations.readOnlyHint, true)
   assert.deepEqual(tools[0]._meta.securitySchemes, [{ type: 'oauth2', scopes: ['dinner:read'] }])
-  return (args) => client.callTool({ name: 'get_dinner', arguments: args })
+  assert.deepEqual(Object.keys(tools[1].inputSchema.properties), ['start', 'end'])
+  assert.equal(tools[1].annotations.readOnlyHint, true)
+  assert.deepEqual(tools[1]._meta.securitySchemes, [
+    { type: 'oauth2', scopes: ['dinner:read', 'shopping:read'] },
+  ])
+  return (args, name = 'get_dinner') => client.callTool({ name, arguments: args })
 }
 const rpc = (key, extra = {}, path = endpoint) =>
   fetch(
@@ -129,6 +143,7 @@ try {
   assert.equal(metadata, origin + '/.well-known/oauth-protected-resource/api/mcp')
   const resource = await (await fetch(metadata)).json()
   assert.equal(resource.resource, endpoint)
+  assert.deepEqual(resource.scopes_supported, both.split(' '))
   assert.deepEqual(resource.authorization_servers, [origin])
   const server = await (await fetch(origin + '/.well-known/oauth-authorization-server')).json()
   assert.equal(server.issuer, origin)
@@ -158,8 +173,47 @@ try {
   assert.equal((await owner.manage('create')).status, 403)
   const status = await (await owner.manage('status')).json()
   assert.equal(status.lastRead, null)
-  assert.deepEqual(Object.keys(status).sort(), ['active', 'expires', 'lastRead', 'pending'])
-  const [one, two, three] = await Promise.all([mine({ date }), theirs({ date }), shared({ date })])
+  assert.deepEqual(Object.keys(status).sort(), ['active', 'expires', 'lastRead', 'pending', 'shopping'])
+  assert.equal(status.shopping, true)
+  assert.equal(owner.credentials.scope, both)
+  assert.equal(member.credentials.scope, 'dinner:read offline_access')
+  const [ours, otherList, blocked] = await Promise.all([shop(mine), shop(theirs), shop(shared)])
+  assert.equal(ours.structuredContent.dinners[0].dish, recipes[0].title)
+  assert.equal(otherList.structuredContent.dinners[0].dish, recipes[4].title)
+  assert.deepEqual(ours.structuredContent.skipped, [plus(date, 1)])
+  assert.deepEqual(ours.structuredContent.unplanned, [plus(date, 2)])
+  assert(ours.structuredContent.toBuy.some((v) => v.name === 'Rigatoni'))
+  assert(!otherList.structuredContent.toBuy.some((v) => v.name === 'Rigatoni'))
+  assert.doesNotMatch(
+    JSON.stringify(ours),
+    /Private|nemt_dinner_|people|calendar|allergy|diet|attendance|cookie|household|pantry|handle/i,
+  )
+  assert.equal(blocked.isError, true)
+  assert.equal(blocked.structuredContent, undefined)
+  assert.match(blocked._meta['mcp/www_authenticate'][0], /insufficient_scope/)
+  assert.equal((await (await member.manage('status')).json()).lastRead, null)
+  assert.equal((await renew(member.credentials.refresh_token, both)).status, 400)
+  const refreshedMember = await (await renew(member.credentials.refresh_token)).json()
+  assert.equal(refreshedMember.scope, 'dinner:read offline_access')
+  const newShared = await connect(refreshedMember.access_token)
+  assert.equal((await shop(newShared)).isError, true)
+  for (const args of [
+    { ...range, household: other.id },
+    { ...range, manual: true },
+    { ...range, end: plus(date, -1) },
+    { ...range, end: plus(date, 31) },
+    { start: date },
+    { ...range, start: '2026-02-31' },
+  ]) {
+    assert.equal(
+      await shop(mine, args).then(
+        (v) => v.isError,
+        (e) => e.code === -32602,
+      ),
+      true,
+    )
+  }
+  const [one, two, three] = await Promise.all([mine({ date }), theirs({ date }), newShared({ date })])
   assert.equal(one.structuredContent.dish, recipes[0].title)
   assert.equal(two.structuredContent.dish, recipes[4].title)
   assert.equal(three.structuredContent.dish, recipes[0].title)
@@ -194,19 +248,25 @@ try {
   assert.deepEqual(await owner.snapshot(), before)
   assert.equal((await owner.manage('revoke')).status, 200)
   assert.equal((await rpc(owner.key)).status, 401)
-  assert.equal((await rpc(member.key)).status, 200)
+  assert.equal((await rpc(refreshedMember.access_token)).status, 200)
   assert.equal((await rpc(other.key)).status, 200)
   assert.equal((await renew(owner.credentials.refresh_token)).status, 400)
-  const second = await owner.authorize()
+  const second = await owner.authorize(both)
   assert.notEqual(second.access_token, owner.key)
   assert.equal((await rpc(owner.key)).status, 401)
   assert.equal((await rpc(second.access_token)).status, 200)
   const rotated = await (await renew(second.refresh_token)).json()
   assert(rotated.refresh_token && rotated.refresh_token !== second.refresh_token)
+  assert.equal(rotated.scope, both)
+  assert.equal((await shop(await connect(rotated.access_token))).structuredContent.status, 'needed')
   assert.equal((await rpc(second.access_token)).status, 401)
   assert.equal((await rpc(rotated.access_token)).status, 200)
   assert.equal((await renew(second.refresh_token)).status, 400)
   assert.equal((await rpc(rotated.access_token)).status, 401)
+  const combined = await owner.authorize(both)
+  const reduced = await (await renew(combined.refresh_token, 'dinner:read offline_access')).json()
+  assert.equal(reduced.scope, 'dinner:read offline_access')
+  assert.equal((await shop(await connect(reduced.access_token))).isError, true)
   const once = await owner.authorize('dinner:read')
   assert(!once.refresh_token)
   assert.equal((await rpc(once.access_token)).status, 200)
@@ -218,7 +278,7 @@ try {
   assert.equal((await token(pending.fields(pendingCode))).status, 400)
   await Promise.all([owner, other, member].map((v) => v.manage('revoke')))
   console.log(
-    'Official MCP client verified OAuth discovery, PKCE, personal roles, privacy, household isolation, dates, status, unchanged plans, rotation and revocation.',
+    'Official MCP client verified OAuth discovery, PKCE, shopping consent, dinner-only refresh, personal roles, privacy, household isolation, dates, status, unchanged plans, rotation and revocation.',
   )
 } finally {
   await Promise.all(clients.map((c) => c.close()))

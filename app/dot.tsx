@@ -43,7 +43,13 @@ export function DinnerCopy({ s, person, d }: CopyProps) {
   )
 }
 
-type Access = { active: boolean; expires?: string; lastRead?: string; pending?: boolean }
+type Access = {
+  active: boolean
+  expires?: string
+  lastRead?: string
+  pending?: boolean
+  shopping?: boolean
+}
 const stamp = (time: string) =>
   new Date(time).toLocaleString('da-DK', {
     timeZone: 'Europe/Copenhagen',
@@ -141,8 +147,21 @@ function Connection({ handle }: { handle: string }) {
           <p>
             {access.pending
               ? 'Afslut forbindelsen i ChatGPT.'
-              : 'ChatGPT og din Dot har kun læseadgang til madplanen.'}
+              : access.shopping
+                ? 'Kun læseadgang til madplanen og indkøb til de gemte middage.'
+                : 'Kun læseadgang til madplanen.'}
           </p>
+          {!access.pending && !access.shopping && (
+            <>
+              <small>
+                Vil du også dele indkøb? Opdatér Nemt under Plugins i ChatGPT, og forbind igen for at
+                give adgang.
+              </small>
+              <a className="line" href="https://chatgpt.com/plugins" rel="noreferrer" target="_blank">
+                <ExternalLink /> Åbn Plugins i ChatGPT
+              </a>
+            </>
+          )}
           <div className="dotState">
             <b>{access.lastRead ? 'Seneste opslag' : 'Ingen opslag endnu'}</b>
             {access.lastRead && <small>{stamp(access.lastRead)}</small>}
@@ -152,7 +171,7 @@ function Connection({ handle }: { handle: string }) {
       ) : (
         access && (
           <>
-            <p>Spørg ChatGPT eller din Dot, hvad I skal spise. Begge bruger samme forbindelse.</p>
+            <p>Spørg ChatGPT eller din Dot, hvad I skal spise, og hvad I mangler at købe.</p>
             <ol>
               <li>Kopiér serveradressen nedenfor.</li>
               <li>
@@ -196,8 +215,8 @@ function Connection({ handle }: { handle: string }) {
       ) : confirmation ? (
         <>
           <p>
-            ChatGPT og din Dot kan ikke længere hente middage. Det, de allerede har set, kan stadig være
-            gemt.
+            ChatGPT og din Dot kan ikke længere hente madplan eller indkøb. Det, de allerede har set,
+            kan stadig være gemt.
           </p>
           <div className="spread">
             <button onClick={() => confirm(false)}>Annuller</button>

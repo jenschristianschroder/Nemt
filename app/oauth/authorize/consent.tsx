@@ -7,10 +7,12 @@ import { post } from '../../session'
 export function DinnerConsent({
   request,
   handle,
+  shopping,
   offline,
 }: {
   request: string
   handle: string
+  shopping: boolean
   offline: boolean
 }) {
   const [busy, wait] = useState(false)
@@ -38,7 +40,7 @@ export function DinnerConsent({
             <img src="/mark.svg" alt="" />
             Nemt
           </div>
-          <h1>Del madplanen med ChatGPT?</h1>
+          <h1>{shopping ? 'Del madplan og indkøb?' : 'Del madplanen med ChatGPT?'}</h1>
           <p>
             Logget ind som <b>{handle}</b>.
           </p>
@@ -46,11 +48,14 @@ export function DinnerConsent({
             <strong className="line">
               <ShieldCheck /> Kun læseadgang
             </strong>
-            <p>
-              ChatGPT og din Dot kan se én dag ad gangen fra alle uger. Du deler retten, spisetiden,
-              dine opgaver og om planen skal tjekkes.
-            </p>
-            <small>Kalenderaftaler, allergier og familiens profiler deles ikke.</small>
+            <p>ChatGPT og din Dot kan se retten, spisetiden, dine opgaver og om planen skal tjekkes.</p>
+            {shopping && (
+              <p>
+                For gemte middage kan de også se ingredienser, mængder, pakkestørrelser og hvad der
+                mangler.
+              </p>
+            )}
+            <small>Ekstra varer, kalenderaftaler, allergier og familiens profiler deles ikke.</small>
           </div>
           <p>
             Adgangen gælder i {offline ? '90 dage' : 'én time'} og erstatter en tidligere forbindelse.

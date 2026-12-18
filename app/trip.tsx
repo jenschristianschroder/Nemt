@@ -14,9 +14,10 @@ const stored = z.object({
 })
 
 // Only the date selection belongs to this tab. The household owns all purchases.
-export function useShoppingTrip(id: string, handle: string) {
+export function useShoppingTrip(id: string, handle: string, linked?: Trip) {
   const key = 'nemt-shopping:' + id + ':' + handle
   const [trip, set] = useState<Trip | undefined>(() => {
+    if (linked) return linked
     try {
       const cached = JSON.parse(sessionStorage.getItem(key) || 'null')
       if (cached?.day !== today()) return
