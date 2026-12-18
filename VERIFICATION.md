@@ -24,6 +24,12 @@ The production build and 72 automated tests passed locally. Chromium and WebKit 
 
 Physical iPhone camera, keyboard dictation and live OpenAI recognition still need verification. Use synthetic labels and test Safari and standalone mode with a dense shelf, a rotated image and an unreadable file. Verify that a skipped or closed scan leaves stock unchanged. AI is disabled on PR previews.
 
+## Read-only dinner lookup
+
+The production build, 77 automated tests and two migration passes ran locally. The official MCP client used three synthetic logins across two disposable households. Checks covered caller-specific tasks, skipped and unplanned dates, privacy, household isolation, invalid arguments, revocation, key replacement and an unchanged family snapshot. Separate checks on disposable PGlite confirmed digest-only storage, a failed read for an invalid household document, recovery, expiry and renewal.
+
+Chromium and WebKit phone layouts passed setup, lookup status, revocation, clipboard success and fallback, enlarged text at 320 px and returning to the linked dinner through sign-in. The existing Chromium profile and authentication checks also passed. The clipboard was simulated. A physical iPhone and the intended Dot app remain unverified. In a supported client, use a synthetic household and the private Bearer field, check a known dinner and the latest read time in Nemt, then revoke and verify the next lookup is denied.
+
 ## Repeat locally
 
 Use an isolated database. The flow scripts create synthetic test households and only accept a loopback URL. Do not point them at production data.
@@ -40,6 +46,9 @@ In a separate terminal with Chromium at /usr/bin/chromium, Playwright WebKit and
 ```sh
 mkdir -p ../scratch
 export URL=http://127.0.0.1:3000
+node --import tsx tests/dot.mjs
+node tests/dot.cjs
+node tests/dot.cjs webkit
 node tests/auth.cjs
 node tests/auth.cjs webkit
 node tests/view.cjs

@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { linkedDinner } from '../lib/dinner-link'
 import { ArrowRight, Eye, EyeOff, RefreshCw } from 'lucide-react'
 
 export const authChange = 'nemt-auth-change'
@@ -104,7 +105,8 @@ export function SignIn({
                       return
                     }
                     notifyTabs()
-                    location.replace('/')
+                    const linked = linkedDinner(location.search)
+                    location.replace(linked ? '/?middag=' + linked : '/')
                   } catch {
                     say('Tjek din forbindelse, og prøv igen.')
                     wait(false)

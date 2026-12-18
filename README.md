@@ -48,6 +48,20 @@ Open **Indkøb → Det har jeg**. If your list spans weeks, choose one destinati
 * **Foto** accepts a whole fridge, spice rack or pantry shelf. Take or choose one photo and check the preview. Only **Scan foto** sends a resized JPEG without the original metadata to OpenAI. Nemt does not store the image. **Ser ud til** and the optional **Måske** suggestions start unchecked. A second photo can be added with **Nyt foto**. Skip or close at any point to discard the current scan. A request already sent may still incur a charge. If decoding or analysis fails, use the list or keyboard.
 * Review names and quantities. A new item saved without an amount is a weekly reminder of what you have. It creates no shopping demand and covers none. **I alt** sets the stock total, **Læg til** explicitly adds to it, and **Fjern fra lager** clears it. Purchased quantities stay separate. **Færdig** saves only selected items. **Fortryd lager** restores the previous values if nobody has changed those items.
 
+## Dinner lookup for Dot
+
+Open the avatar → **Husstand og gæster** → **Aftensmad i Dot**. To share once, choose a date and tap **Kopiér middagsplan**. Saved meals also have this option under **Ret middag** → **Flere valg**. The copied text includes a date link that opens the reader's own Nemt household after sign-in. Copying needs no key and reflects the plan on this device.
+
+For ongoing access, use a trusted MCP client that supports Streamable HTTP and a private Bearer credential. Compatibility with the intended Dot app still needs a live check.
+
+1. Select your profile under **Min profil** to include your own tasks. Copy the server address with **Kopiér serveradresse** and configure it as the client's remote MCP endpoint (`/api/mcp`).
+2. Tap **Opret nøgle**, then **Kopiér nøgle**. Paste it only in the client's private Bearer token field. Never send it in chat or put it in a URL. Closing the panel or checking status hides the key.
+3. Ask the client “Hvad skal vi spise i aften?” and tap **Tjek status** to check the latest successful lookup. Use **Afbryd adgang** to revoke immediately. Each login has its own key. It expires after 90 days and stays active across sign-outs until revoked or expired.
+
+The only tool is `get_dinner`, with one argument, `date` (YYYY-MM-DD in Europe/Copenhagen). The key grants access to any date in that household, one date per call. The tool reads the synced plan and distinguishes planned, skipped and unplanned dinners. A failed read leaves the plan unknown. It shares the dish title (including custom titles), serving time, leftovers, your assigned roles, applicable preparation, a review flag and a date link. Keep personal notes out of dish titles. Custom preparation text stays private. No calendar entries, household roster, dietary records, shopping data or provider keys are included.
+
+Migration `003_dinner_access.sql` stores a SHA-256 digest, account, household, expiry and latest successful read time. No additional deployment secret or OpenAI request is needed.
+
 ## Family calendar
 
 * **Familie** shares a Monday–Sunday week with Madplan. Switch between **Hele familien** and **Mine planer** to see everyone's activities or focus on yours. Use **Dit svar** in your own week to answer for any upcoming date, including the weekend. Tap a date to add an activity. Your profile is preselected unless you've filtered the calendar to someone else. You can change the participants and make the activity repeat. A weekly series can have an end date, single-date changes and exclusions. **I aften** shows today's activities. The household can edit shared entries.
@@ -77,7 +91,7 @@ See [DEPLOYMENT.md](DEPLOYMENT.md) for the live project configuration, Actions s
 | --- | --- |
 | DATABASE_URL | Pooled TLS PostgreSQL URL for family sharing and auth. No browser exposure. |
 | MIGRATION_URL | Direct migration connection required for Vercel releases. Local migrations can fall back to DATABASE_URL. |
-| APP_ORIGIN | Canonical HTTPS site origin for Goma OAuth. Omit to keep the connector disabled. |
+| APP_ORIGIN | Canonical HTTPS site origin for Goma OAuth and dinner links. If omitted, Goma stays disabled and dinner links use the Vercel deployment or local development origin. |
 | OPENAI_API_KEY | Optional direct OpenAI API key with separately confirmed API billing. Leave empty until billing and consent are confirmed. |
 | OPENAI_MODEL | Defaults to gpt-4.1-mini. Use a Responses model with structured output, image input and web search support. |
 | OPENAI_DISABLED | Set to 1 to disable AI even with a key. No daily request cap. Open registration lets any signed-in household generate billable requests. |

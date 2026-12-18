@@ -1,3 +1,4 @@
+import { same } from './sync'
 import { type Activity, dinnerLabels, cookLabels } from './activity'
 import { type Data, type Meal, setAttendance } from './model'
 
@@ -108,4 +109,11 @@ export function dinnerNeeds(s: Data, d: string, m: Meal) {
     busyName: busy.length === 1 ? s.people[busy[0]].name : '',
     lateName: late.length === 1 ? s.people[late[0]].name : '',
   }
+}
+
+export function changedMeal(s: Data, d: string) {
+  const meal = s.meals[d]
+  if (!meal) return
+  const hint = suggestDinner(s, d, meal)
+  if (hint && (hint.allOut || !same(hint.meal, meal))) return hint
 }

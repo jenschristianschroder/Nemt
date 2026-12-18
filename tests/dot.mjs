@@ -1,0 +1,168 @@
+// Local integration test. Start a production build on a disposable migrated database.
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { dinner, seed, plus } from '../lib/model.ts'
+import { recipes } from '../lib/recipes.ts'
+import { emptyEvent } from '../lib/activity.ts'
+const origin = process.env.URL
+if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(origin)) throw Error('Use an isolated local database')
+const date = '2026-03-22'
+const endpoint = origin + '/api/mcp'
+const headers = { origin, 'content-type': 'application/json' }
+const body = (data, extra) => ({
+  method: 'POST',
+  headers: { ...headers, ...extra },
+  body: JSON.stringify(data),
+  redirect: 'error',
+})
+const post = (path, value, cookie = '') => fetch(origin + '/api/' + path, body(value, { cookie }))
+const clients = []
+async function account(recipe, person, invite) {
+  const handle = 'test' + randomUUID()
+  const data = seed(date)
+  data.meals = { [date]: { ...dinner(data, recipe), serveAt: '18:15' } }
+  data.skipped = { [plus(date, 1)]: true }
+  data.people.a.name = 'Private name'
+  data.people.a.allergy = 'Private restriction'
+  data.calendar = {
+    event: {
+      ...emptyEvent(date, ['a']),
+      title: 'Private event',
+      location: 'Private address',
+      dinner: 'out',
+    },
+  }
+  const response = await post('family', {
+    action: 'register',
+    handle,
+    password: randomUUID(),
+    data,
+    invite,
+  })
+  assert.equal(response.status, 200)
+  const { id } = await response.json()
+  const cookie = response.headers
+    .getSetCookie()
+    .find((s) => s.startsWith('nemt='))
+    .split(';')[0]
+  assert.equal(
+    (await post('family', { action: 'profile', personId: person, handle }, cookie)).status,
+    200,
+  )
+  const manage = (action, owner = handle) => post('dot', { action, handle: owner }, cookie)
+  const before = await (await manage('status')).json()
+  assert.equal(before.active, false)
+  const created = await manage('create')
+  assert.equal(created.status, 200)
+  const { key } = await created.json()
+  assert(key.startsWith('nemt_dinner_'))
+  assert.equal((await manage('create')).status, 409)
+  const snapshot = async () => (await fetch(origin + '/api/family', { headers: { cookie } })).json()
+  return { id, handle, manage, snapshot, cookie, key }
+}
+async function connect(key) {
+  const client = new Client({ name: 'nemt-test', version: '1.0' })
+  clients.push(client)
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL(endpoint), {
+      requestInit: { headers: { Authorization: 'Bearer ' + key } },
+    }),
+  )
+  const { tools } = await client.listTools()
+  assert.deepEqual(
+    tools.map((t) => t.name),
+    ['get_dinner'],
+  )
+  assert.deepEqual(Object.keys(tools[0].inputSchema.properties), ['date'])
+  assert.equal(tools[0].annotations.readOnlyHint, true)
+  return (args) => client.callTool({ name: 'get_dinner', arguments: args })
+}
+const rpc = (key, extra = {}, path = endpoint) =>
+  fetch(
+    path,
+    body(
+      {
+        id: 1,
+        jsonrpc: '2.0',
+        method: 'tools/call',
+        params: { name: 'get_dinner', arguments: { date } },
+      },
+      {
+        accept: 'application/json, text/event-stream',
+        ...(key ? { authorization: 'Bearer ' + key } : {}),
+        ...extra,
+      },
+    ),
+  )
+try {
+  const owner = await account(0, 'a')
+  const other = await account(4, 'b')
+  const { code } = await (await post('family', { action: 'invite' }, owner.cookie)).json()
+  const member = await account(0, 'c', code)
+  assert.equal(owner.id, member.id)
+  assert.notEqual(owner.id, other.id)
+  const before = await owner.snapshot()
+  assert.equal((await rpc('', { cookie: owner.cookie })).status, 401)
+  assert.equal((await rpc('nemt_dinner_' + 'x'.repeat(43))).status, 401)
+  assert.equal((await rpc(owner.key, { origin: 'https://other.invalid' })).status, 403)
+  assert.equal((await rpc(owner.key, {}, endpoint + '?household=' + other.id)).status, 403)
+  assert.equal((await post('dot', { action: 'create', handle: owner.handle })).status, 401)
+  assert.equal((await other.manage('revoke', owner.handle)).status, 403)
+  assert.equal(
+    (await fetch(origin + '/api/family', { headers: { authorization: 'Bearer ' + owner.key } })).status,
+    401,
+  )
+  const [mine, theirs, shared] = await Promise.all([owner, other, member].map((v) => connect(v.key)))
+  const status = await (await owner.manage('status')).json()
+  assert.equal(status.lastRead, null)
+  assert(!('key' in status))
+  const [one, two, three] = await Promise.all([mine({ date }), theirs({ date }), shared({ date })])
+  assert.equal(one.structuredContent.dish, recipes[0].title)
+  assert.equal(two.structuredContent.dish, recipes[4].title)
+  assert.equal(three.structuredContent.dish, recipes[0].title)
+  assert.deepEqual(one.structuredContent.myRoles, ['Madlavning'])
+  assert.deepEqual(two.structuredContent.myRoles, ['Hjælp'])
+  assert.deepEqual(three.structuredContent.myRoles, ['Opvask'])
+  assert.equal(one.structuredContent.url, origin + '/?middag=' + date)
+  assert(one.structuredContent.needsReview)
+  assert.match(one.content[0].text, /18\.15/)
+  assert.doesNotMatch(
+    JSON.stringify(one),
+    /Private|nemt_dinner_|people|calendar|allergy|diet|attendance|cookie|household|pantry|handle/i,
+  )
+  assert((await (await owner.manage('status')).json()).lastRead)
+  assert.equal((await mine({ date: plus(date, 1) })).structuredContent.status, 'skipped')
+  assert.equal((await mine({ date: plus(date, 2) })).structuredContent.status, 'unplanned')
+  for (const args of [
+    { date, household: other.id },
+    { date, person: 'c' },
+    { date: '2026-02-31' },
+    {},
+  ]) {
+    const rejected = await mine(args).then(
+      (v) => v.isError,
+      (e) => e.code === -32602,
+    )
+    assert.equal(rejected, true)
+  }
+  const mixed = await rpc(owner.key, { cookie: other.cookie })
+  assert.match(mixed.headers.get('cache-control'), /no-store/)
+  assert.equal((await mixed.json()).result.structuredContent.dish, recipes[0].title)
+  assert.deepEqual(await owner.snapshot(), before)
+  assert.equal((await owner.manage('revoke')).status, 200)
+  assert.equal((await rpc(owner.key)).status, 401)
+  assert.equal((await rpc(member.key)).status, 200)
+  assert.equal((await rpc(other.key)).status, 200)
+  const second = await (await owner.manage('create')).json()
+  assert.notEqual(second.key, owner.key)
+  assert.equal((await rpc(owner.key)).status, 401)
+  assert.equal((await rpc(second.key)).status, 200)
+  await Promise.all([owner, other, member].map((v) => v.manage('revoke')))
+  console.log(
+    'Official MCP client verified personal roles, privacy, household isolation, dates, status, unchanged plans, revocation and key replacement.',
+  )
+} finally {
+  await Promise.all(clients.map((c) => c.close()))
+}
