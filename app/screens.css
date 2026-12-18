@@ -852,3 +852,147 @@
     display: none;
   }
 }
+
+/* Personal dinner replies and calendar */
+.quickReply {
+  padding: 10px 0 14px;
+  border-bottom: 1px solid var(--line);
+}
+.quickReply .spread {
+  margin-bottom: 9px;
+  font-size: 0.94rem;
+}
+.quickReply small {
+  text-align: right;
+  width: min(74%, 260px);
+  font-size: 0.83rem;
+}
+.replyChoices,
+.calendarScope {
+  display: grid;
+  gap: 5px;
+}
+.replyChoices {
+  grid-template-columns: 1.1fr 0.8fr 0.98fr 1.54fr;
+}
+.replyChoices button,
+.calendarScope button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  border-radius: 12px;
+  padding: 8px 3px;
+  gap: 4px;
+  font-size: 0.86rem;
+  line-height: 1.2;
+  min-height: 44px;
+}
+.replyChoices button {
+  flex-direction: column;
+}
+.replyChoices svg {
+  width: 19px;
+  height: 19px;
+}
+.replyChoices [aria-pressed='true'],
+.calendarScope [aria-pressed='true'] {
+  background: var(--dark);
+  border-color: var(--dark);
+  color: white;
+}
+.nightRows .reviewLink,
+.nightRows .profilePrompt {
+  min-height: 46px;
+  justify-content: space-between;
+  font-size: 0.92rem;
+}
+.nightRows .dinnerDiff {
+  padding: 10px 0;
+}
+.nightRows .dayAgenda {
+  overflow-wrap: anywhere;
+}
+.replyShopping {
+  padding: 13px 15px;
+  border-radius: 14px;
+  background: var(--pale);
+  margin-bottom: 14px;
+}
+.replyShopping summary {
+  font-size: 0.92rem;
+}
+.replyShopping .row {
+  font-size: 0.88rem;
+  min-height: 36px;
+  padding: 7px 0;
+}
+.calendarScope {
+  grid-template-columns: 1fr 1fr;
+  width: min(70%, 340px);
+}
+.otherPeople {
+  width: 28%;
+  font-size: 0.88rem;
+}
+.dayActivities:has(.calendarReply):has(.dayEmpty) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 6px;
+}
+.dayActivities:has(.calendarReply) .dayEmpty {
+  width: auto;
+  flex: 1 1 max-content;
+}
+.dayActivities:has(.calendarReply) .reviewLink {
+  width: 100%;
+}
+.calendarReply.unanswered {
+  width: 5.2rem;
+}
+.calendarReply {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  margin: 0;
+}
+.calendarReply select {
+  width: 100%;
+  appearance: none;
+  padding: 6px 25px 6px 0;
+  min-height: 40px;
+  border: 0;
+  background: transparent;
+  margin: 0;
+  font-weight: 600;
+  color: var(--ink);
+  font-size: 0.9rem;
+  cursor: pointer;
+  text-overflow: ellipsis;
+}
+.calendarReply svg {
+  width: 16px;
+  position: absolute;
+  right: 4px;
+  pointer-events: none;
+}
+.dayReplies {
+  margin: 3px 0 6px;
+  font-weight: 550;
+}
+@media (max-width: 375px) {
+  .dayActivities:has(.calendarReply) .dayEmpty {
+    font-size: 0.88rem;
+  }
+  .replyChoices button,
+  .calendarScope button {
+    font-size: 0.8rem;
+  }
+  .replyChoices,
+  .calendarScope {
+    gap: 3px;
+  }
+}

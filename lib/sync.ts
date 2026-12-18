@@ -26,6 +26,17 @@ export function reconcile(base: Data, local: Data, remote: Data) {
   // Merge by date or recipe even when upgrading older household snapshots.
   const normalize = (s: Data) => ({
     ...s,
+    // Two people can send the first replies for the same date concurrently.
+    ...(base.attendance || local.attendance || remote.attendance
+      ? {
+          attendance: Object.fromEntries(
+            Object.keys({ ...base.attendance, ...local.attendance, ...remote.attendance }).map((d) => [
+              d,
+              s.attendance?.[d] || {},
+            ]),
+          ),
+        }
+      : {}),
     ...Object.fromEntries(
       (['skipped', 'custom', 'feedback', 'calendar'] as const)
         .filter((k) => base[k] || local[k] || remote[k])

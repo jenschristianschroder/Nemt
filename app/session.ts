@@ -12,6 +12,7 @@ type Snapshot = {
 }
 type Saved = { s: Data; base: Snapshot }
 const expiredEvent = 'nemt-session-expired'
+const waiting = 'Venter på synkronisering'
 
 // Application API requests use 401 exclusively for loss of the Nemt session.
 // The public sign-in form handles incorrect credentials separately.
@@ -53,6 +54,7 @@ export function useFamily(expiresAt: number) {
     ref = useRef<Saved | undefined>(undefined),
     busy = useRef(false),
     [status, message] = useState(''),
+    [slow, showWaiting] = useState(false),
     [conflict, ask] = useState<Snapshot>(),
     [locked, setLocked] = useState(false)
   const blocked = useRef(false),
@@ -81,7 +83,7 @@ export function useFamily(expiresAt: number) {
     // A quick undo can restore the saved plan before the debounced write starts.
     const pending = busy.current || !same(s, ref.current.base.data)
     save({ ...ref.current, s })
-    message(pending ? 'Venter på synkronisering' : '')
+    message(pending ? waiting : '')
   }
 
   async function sync() {
@@ -98,6 +100,7 @@ export function useFamily(expiresAt: number) {
             action: 'save',
             id: base.id,
             version: base.version,
+            personId: base.personId ?? null,
             data: s,
           })
           if (ref.current?.base.version === base.version)
@@ -120,19 +123,31 @@ export function useFamily(expiresAt: number) {
       if (!row.id || !row.handle || !row.data || Date.now() >= expiresAt) return lock()
       if (current && (row.id !== current.base.id || row.handle !== current.base.handle)) return lock()
       if (blocked.current || ref.current?.base !== current?.base) return
-      const previous = ref.current ?? pending(row)
+      let previous = ref.current ?? pending(row)
+      // A different device may have switched profiles while this one was offline.
+      // Keep shared edits, but never replay another person's pending answers.
+      const changedProfile =
+        previous &&
+        previous.base.personId !== row.personId &&
+        !same(previous.s.attendance, previous.base.data.attendance)
+      if (previous && changedProfile) {
+        previous = {
+          base: previous.base,
+          s: { ...previous.s, attendance: previous.base.data.attendance },
+        }
+      }
       if (previous) {
         const { data, conflict } = reconcile(previous.base.data, previous.s, row.data)
         if (conflict) {
           blocked.current = true
-          if (!ref.current) save(previous)
+          if (!ref.current || changedProfile) save(previous)
           ask(row)
           message('Samtidige ændringer')
           return
         }
         save({ s: data, base: row })
       } else save({ s: row.data, base: row })
-      message('')
+      message(changedProfile ? 'Profilen er ændret. Dit svar blev ikke delt. Tjek Min profil.' : '')
     } catch (e) {
       if (stopped.current) return
       message((e as { status?: number }).status ? (e as Error).message : 'Offline · Gemt på enheden')
@@ -167,15 +182,28 @@ export function useFamily(expiresAt: number) {
     const t = setTimeout(sync, 450)
     return () => clearTimeout(t)
   }, [local])
+  // Avoid shifting the entire calendar under the user's finger on every tap.
+  useEffect(() => {
+    if (status !== waiting) {
+      showWaiting(false)
+      return
+    }
+    const timer = setTimeout(() => showWaiting(true), 1200)
+    return () => clearTimeout(timer)
+  }, [status])
   return {
     local,
     locked,
-    status,
+    status: status === waiting && !slow ? '' : status,
     update,
     conflict,
     async chooseProfile(personId: string | null) {
       const current = ref.current
       if (!current) return
+      if (!same(current.s.attendance, current.base.data.attendance))
+        throw Object.assign(Error('Vent, til dit svar er synkroniseret, før du skifter profil.'), {
+          status: 409,
+        })
       await post({ action: 'profile', handle: current.base.handle, personId })
       const latest = ref.current
       if (latest && latest.base.handle === current.base.handle)

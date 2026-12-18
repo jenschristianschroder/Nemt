@@ -27,25 +27,30 @@ export function eventInfo(a: Activity) {
 }
 export function suggestDinner(s: Data, d: string, m: Meal) {
   const entries = eventsOn(s, d).map(([, a]) => a)
-  if (!entries.length) return
+  const replies = s.attendance?.[d] || {}
+  if (!entries.length && !Object.keys(replies).length) return
   const people = new Set(m.people)
   const unavailable = new Set<string>(),
     cooks = new Set<string>()
   const notes: string[] = []
   let busy = false,
     late = false
-  for (const k of new Set(entries.flatMap((a) => a.people))) {
+  for (const k of new Set([...entries.flatMap((a) => a.people), ...Object.keys(replies)])) {
     const person = s.people[k]
     const events = entries.filter((a) => a.people.includes(k))
-    const states = new Set(events.map((a) => a.dinner).filter((v) => v !== 'normal'))
+    // A personal answer applies to this date only, even on a recurring calendar event.
+    const answer = replies[k]
+    const states = answer
+      ? new Set([answer === 'cook' ? 'home' : answer])
+      : new Set(events.map((a) => a.dinner).filter((v) => v !== 'normal'))
     const evening = events.some((a) => {
       if (!a.start) return false
       const startsBefore = a.start < '19:00' || (!a.weekly && a.date < d)
       const endsAfter = (!a.weekly && a.end > d) || (a.finish ? a.finish > '17:00' : a.start >= '16:00')
       return startsBefore && endsAfter
     })
-    const cant = events.some((a) => a.cook === 'no')
-    const can = events.some((a) => a.cook === 'yes')
+    const cant = answer !== 'cook' && events.some((a) => a.cook === 'no')
+    const can = answer === 'cook' || events.some((a) => a.cook === 'yes')
     if (cant || (!can && evening) || states.has('late') || states.has('out')) unavailable.add(k)
     else if (can) cooks.add(k)
     if (can && cant) notes.push('Tjek madlavning for ' + person.name)
@@ -69,9 +74,11 @@ export function suggestDinner(s: Data, d: string, m: Meal) {
   if (!allOut) {
     if (meal.people.every((k) => meal.skip.includes(k))) meal.skip = []
     const available = meal.people.filter((k) => !unavailable.has(k) && !meal.skip.includes(k))
+    const volunteers = available.filter((k) => replies[k] === 'cook')
     const chooseCook = m.roles[0] || busy || cooks.size
     const cook = chooseCook
-      ? available.find((k) => cooks.has(k)) ||
+      ? (volunteers.includes(m.roles[0]) ? m.roles[0] : volunteers[0]) ||
+        available.find((k) => cooks.has(k)) ||
         (available.includes(m.roles[0])
           ? m.roles[0]
           : available.find((k) => s.people[k].type === 'home')) ||

@@ -73,6 +73,7 @@ import { AccountAvatar, Settings, ProfileForm } from './settings'
 import { Proposal } from './planning'
 import {
   newRecipe,
+  planDay,
   protectedMeal,
   exchangeMeals,
   removeDinner,
@@ -82,11 +83,14 @@ import {
 } from '../lib/planning'
 import { ExchangePicker, MealDays } from './meal-exchange'
 import { Family, Agenda } from './family'
+import { MyReply, ReviewDinner, ReviewLink } from './attendance'
+import { dinnerTime } from '../lib/attendance'
 import { Shop } from './shop'
 import { same } from '../lib/sync'
 import { chef } from '../lib/clientChef'
 type Panel =
   | 'weekMore'
+  | 'adjust'
   | 'settings'
   | 'guest'
   | 'add'
@@ -118,6 +122,12 @@ export default function App({ expiresAt }: { expiresAt: number }) {
 }
 function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
   const { s, base } = family.local!
+  const me =
+    base.personId && s.people[base.personId] && s.people[base.personId].type !== 'once'
+      ? base.personId
+      : ''
+  const [calendarFilter, filterCalendar] = useState('')
+  useEffect(() => filterCalendar(''), [me])
   const [now, setNow] = useState(today),
     [d, select] = useState(now),
     [w, setWeek] = useState(monday(now)),
@@ -144,7 +154,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
     }
   }, [])
   const panel = panels.at(-1),
-    m = s.meals[d] || dinner(s, 0),
+    m = s.meals[d] || planDay(s, d).meal,
     r = recipeFor(s, m.recipe),
     info = details(s, d, m),
     fav = s.likes[m.recipe],
@@ -258,6 +268,10 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
     }
   }, [panels.length, cooking])
   const cookName = s.people[m.roles[0]]?.name
+  const serving = dinnerTime(s, m)
+  const jobs = me
+    ? [m.roles[1] === me && 'Du hjælper til', m.roles[2] === me && 'Du tager opvasken'].filter(Boolean)
+    : []
   const who = (p: string, state = s) => <Avatar id={p} name={state.people[p]?.name || 'Husstand'} />
   function prepList(dt: string, weekly: boolean) {
     const meal = s.meals[dt]
@@ -360,12 +374,29 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
         <span>Fjern fra madplan</span>
       </button>
     )
+  function review(dt: string) {
+    select(dt)
+    open('adjust')
+  }
+  const reply =
+    d >= now &&
+    (me ? (
+      <MyReply s={s} d={d} me={me} save={save} />
+    ) : (
+      <button className="line wide profilePrompt" onClick={() => open('settings')}>
+        <Users />
+        <span className="grow">Vælg din profil for at svare</span>
+        <ChevronRight />
+      </button>
+    ))
   const agenda = (
     <Agenda
       s={s}
       d={d}
-      open={() => {
+      me={me}
+      open={(mine) => {
         setWeek(monday(d))
+        filterCalendar(mine ? me : '')
         navigate(3, d)
       }}
     />
@@ -387,7 +418,10 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
               Tilføj en ret
             </button>
           </section>
-          {agenda}
+          <div className="nightRows">
+            {reply}
+            {agenda}
+          </div>
         </>
       ) : (
         <>
@@ -432,12 +466,22 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
           <div className="nightRows">
             <button className="line wide" onClick={() => open('meal')} aria-label="Ret middag">
               <ChefHat />
-              <span className="grow">{cookName ? cookName + ' laver mad' : 'Vælg kok'}</span>
+              <span className="grow">
+                {me && m.roles[0] === me
+                  ? 'Du laver mad'
+                  : cookName
+                    ? cookName + ' laver mad'
+                    : 'Vælg kok'}
+                {serving && !m.party && ' · kl.\u00a0' + serving.replace(':', '.')}
+                {!!jobs.length && <small>{jobs.join(' · ')}</small>}
+              </span>
               <small>Ret middag</small>
               <ChevronRight />
             </button>
-            {prepList(d, false)}
+            {reply}
+            {d >= now && <ReviewLink s={s} d={d} review={review} />}
             {agenda}
+            {prepList(d, false)}
             {!conflicts.length && <Notices s={s} m={m} />}
           </div>
         </>
@@ -683,6 +727,23 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
           ))}
         </select>
       </label>
+      {!attendee.party && (
+        <label>
+          Spisetid denne dag
+          <input
+            type="time"
+            value={attendee.serveAt || ''}
+            onChange={(e) => setDraft({ ...attendee, serveAt: e.target.value })}
+          />
+          <small>
+            {s.settings.dinnerTime
+              ? 'Tomt felt bruger familiens spisetid kl. ' +
+                s.settings.dinnerTime.replace(':', '.') +
+                '.'
+              : 'Vælg familiens faste spisetid under Husstand og gæster.'}
+          </small>
+        </label>
+      )}
       <Notices s={guestState} m={attendee} full />
       {concurrent && <p className="warn">Dagen er ændret. Luk og åbn igen for at se den nye plan.</p>}
       <button
@@ -782,6 +843,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
     create: 'Ny opskrift med AI',
     roles: 'Fordel opgaver',
     weekMore: 'Flere valg',
+    adjust: day(d) + ' ' + date(d),
     meal: 'Ret middag',
     recipe: r.title,
     party: 'Middagsselskab',
@@ -861,6 +923,10 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
           ) : tab === 3 ? (
             <Family
               s={s}
+              me={me}
+              filter={calendarFilter}
+              select={filterCalendar}
+              review={review}
               w={w}
               now={now}
               setWeek={setWeek}
@@ -878,6 +944,20 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
         <Sheet key={panel} title={title[panel]} back={back} prev={panels.length > 1}>
           {panel === 'settings' && <Settings family={family} save={save} tell={tell} />}
           {panel === 'weekMore' && weekMore}
+          {panel === 'adjust' && (
+            <ReviewDinner
+              s={s}
+              d={d}
+              close={close}
+              remove={() => open('remove')}
+              save={(data) => {
+                if (save(data)) {
+                  close()
+                  tell('Madplanen er opdateret')
+                }
+              }}
+            />
+          )}
           {panel === 'meal' && mealMenu}
           {panel === 'remove' && (
             <RemoveDinner

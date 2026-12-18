@@ -2,6 +2,7 @@ import { scrypt, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
 import { cookies } from 'next/headers'
 import { schema, seed, today } from '../../../lib/model'
+import { onlyMyReplies } from '../../../lib/attendance'
 import { identity, hash, random, db, json, fail, allow, trusted, aiReady } from '../../../lib/server'
 const derive = promisify(scrypt)
 async function snapshot(household: string, handle: string) {
@@ -147,21 +148,33 @@ export async function POST(r: Request) {
         await c.query('begin')
         const row = (
           await c.query(
-            "select version,data->'calendar' as calendar,data->'matches' as matches from households where id=$1 for update",
-            [u.household],
+            `select h.version, h.data->'calendar' as calendar, h.data->'matches' as matches,
+              h.data->'attendance' as attendance, a.person_id,
+              h.data->'settings'->>'dinnerTime' as dinner_time, h.data->'meals' as meals
+             from households h join accounts a on a.household=h.id
+             where h.id=$1 and a.id=$2 for update of h`,
+            [u.household, u.id],
           )
         ).rows[0]
-        if (b.version !== row.version) {
+        if (b.version !== row.version || (b.personId !== undefined && b.personId !== row.person_id)) {
           await c.query('rollback')
           return fail('Planen er ændret.', 409)
         }
-        // Older clients omit calendar when saving another part of the household.
-        if (row.calendar && !v.data.calendar) {
-          v.data.calendar = row.calendar
-          if (!schema.safeParse(v.data).success || JSON.stringify(v.data).length > 480000) {
-            await c.query('rollback')
-            return fail('Genindlæs Nemt for at hente kalenderen.', 422)
-          }
+        // Keep fields that older clients omit when saving another part of the household.
+        if (row.calendar && !v.data.calendar) v.data.calendar = row.calendar
+        if (row.attendance && !v.data.attendance) v.data.attendance = row.attendance
+        if (row.dinner_time && v.data.settings.dinnerTime === undefined)
+          v.data.settings.dinnerTime = row.dinner_time
+        for (const [d, meal] of Object.entries(v.data.meals)) {
+          if (meal.serveAt === undefined && row.meals[d]?.serveAt) meal.serveAt = row.meals[d].serveAt
+        }
+        if (!onlyMyReplies(row.attendance || {}, v.data.attendance, row.person_id)) {
+          await c.query('rollback')
+          return fail('Du kan kun svare for din egen profil.', 403)
+        }
+        if (!schema.safeParse(v.data).success || JSON.stringify(v.data).length > 480000) {
+          await c.query('rollback')
+          return fail('Genindlæs Nemt for at hente familiens planer.', 422)
         }
         for (const [k, p] of Object.entries(v.data.matches))
           if (row.matches[k]?.at !== p.at)
