@@ -6,6 +6,8 @@ import {
   Check,
   ChevronDown,
   ChevronLeft,
+  ChevronRight,
+  PenLine,
   Clock3,
   Heart,
   LockKeyhole,
@@ -193,6 +195,9 @@ export function Proposal({
   const [end, setEnd] = useState(plus(w, 6))
   const [edits, setEdits] = useState<Plan>({})
   const [guests, setGuests] = useState<Data['people']>({})
+  const [dateFields, setDateFields] = useState(false)
+  const [showDays, setShowDays] = useState(false)
+  const [wishes, setWishes] = useState(false)
   const [editing, edit] = useState('')
   const [review, setReview] = useState(false)
   const [goal, choose] = useState('Lidt af hvert')
@@ -248,21 +253,46 @@ export function Proposal({
     setEnd(b)
     edit('')
   }
+  const regular = residents(s)
+  const first = plan[included[0]]?.meal.people
+  const matches = (people: string[], others: string[]) =>
+    people.length === others.length && people.every((k) => others.includes(k))
+  const common = first && included.every((d) => matches(plan[d].meal.people, first))
+  const usual = common ? first : regular
+  const namesOf = (people: string[]) => people.map((k) => s.people[k].name).join(', ')
+  const hintsFor = (d: string) =>
+    suggestDinner(s, d, s.meals[d] || dinner(s, 0))?.notes.filter(
+      (note) => !note.endsWith(' spiser med'),
+    )
+  const exceptions = dates.flatMap((d) => {
+    const { mode, meal } = plan[d]
+    const notes = hintsFor(d) || []
+    const summary =
+      mode === 'skip'
+        ? 'Ingen middag'
+        : mode === 'keep'
+          ? protectedMeal(meal) || 'Behold retten'
+          : meal.locked
+            ? recipeFor(s, meal.recipe).title
+            : !matches(usual, meal.people)
+              ? namesOf(meal.people)
+              : ''
+    if (!summary && !notes.length) return []
+    return [
+      day(d) +
+        (dates.length > 7 ? ' ' + shortDate(d) : '') +
+        ' · ' +
+        [summary, ...notes].filter(Boolean).join(' · '),
+    ]
+  })
   function picker(target: string) {
     const bulk = target === 'all'
-    const first = plan[included[0]]?.meal.people
-    const common =
-      first &&
-      included.every((d) => {
-        const people = plan[d].meal.people
-        return people.length === first.length && people.every((k) => first.includes(k))
-      })
     return (
       <DinerPicker
         key={target}
         s={s}
         bulk={bulk}
-        selected={bulk ? (common ? first : residents(s)) : plan[target].meal.people}
+        selected={bulk ? usual : plan[target].meal.people}
         add={(k, p) => setGuests({ ...guests, [k]: p })}
         cancel={() => edit('')}
         done={(people) => {
@@ -421,206 +451,285 @@ export function Proposal({
       </div>
       {!review ? (
         <>
-          <div className="datePair">
-            <DateField
-              label="Fra"
-              value={start}
-              change={(d) => {
-                range(d, d && d.length === 10 && (!end || d > end) ? plus(d, 6) : end)
-              }}
-            />
-            <DateField label="Til og med" value={end} change={(d) => range(start, d)} />
-          </div>
           <div className="periodChoices">
-            {presets.map(([title, a, b]) => (
-              <button key={title} aria-pressed={a === start && b === end} onClick={() => range(a, b)}>
+            {presets.slice(0, 2).map(([title, a, b]) => (
+              <button
+                key={title}
+                aria-pressed={!dateFields && a === start && b === end}
+                onClick={() => {
+                  range(a, b)
+                  setDateFields(false)
+                }}
+              >
                 {title}
               </button>
             ))}
+            <button
+              aria-pressed={dateFields}
+              aria-expanded={dateFields}
+              onClick={() => setDateFields(true)}
+            >
+              Vælg datoer
+            </button>
           </div>
+          {dateFields ? (
+            <>
+              <div className="datePair">
+                <DateField
+                  label="Fra"
+                  value={start}
+                  change={(d) => {
+                    range(d, d && d.length === 10 && (!end || d > end) ? plus(d, 6) : end)
+                  }}
+                />
+                <DateField label="Til og med" value={end} change={(d) => range(start, d)} />
+              </div>
+              <button className="planLink" onClick={() => range(presets[2][1], presets[2][2])}>
+                {presets[2][0]}
+              </button>
+            </>
+          ) : (
+            <p className="selectedRange">
+              {day(start)} {shortDate(start)}
+              {end !== start ? ' – ' + day(end).toLowerCase() + ' ' + shortDate(end) : ''}
+            </p>
+          )}
           {problem ? (
             <p role="alert" className="warn">
               {problem}
             </p>
           ) : (
             <>
-              {ai && askOnReview && (
-                <div className="plannerAI">
-                  <button className="spread wide" aria-pressed={useAI} onClick={() => setAI(!useAI)}>
-                    <span className="line">
-                      <Sparkles />
-                      Planlæg med AI
-                    </span>
-                    {tick(useAI, true)}
-                  </button>
-                  {useAI && (
-                    <>
-                      <input
-                        aria-label="Ønsker til madplanen"
-                        value={note}
-                        onChange={(e) => setNote(e.target.value)}
-                        maxLength={160}
-                        placeholder="Fx mere asiatisk og mild mad"
-                      />
-                      <small>
-                        AI planlægger {rangeLabel(groups[0])}. Ønsker og kosthensyn sendes til OpenAI.{' '}
-                        {groups.length > 1 ? 'Resten planlægges lokalt.' : ''}
-                      </small>
-                    </>
-                  )}
-                </div>
-              )}
-              <div className="spread planHeading">
-                <h3>Hvem spiser med?</h3>
+              {!!included.length && (
                 <button
-                  className="planLink"
-                  disabled={!included.length}
+                  className="plannerChoice wide"
                   onClick={() => showPicker('all')}
                   aria-expanded={editing === 'all'}
                 >
                   <Users />
-                  Vælg for alle
+                  <span className="grow">
+                    Hvem spiser med?<small>{common ? namesOf(usual) : 'Vælg for alle dage'}</small>
+                  </span>
+                  <small>
+                    {common
+                      ? usual.length + (usual.length === 1 ? ' person' : ' personer')
+                      : 'Varierer'}
+                  </small>
+                  <ChevronRight />
                 </button>
-              </div>
-              <small>
-                Fjern fluebenet for at springe over. Tryk på hjertet for at vælge en favorit eller ny
-                ret.
-              </small>
+              )}
               {editing === 'all' && picker('all')}
-              <div className="planDates">
-                {dates.map((d) => {
-                  const { mode, meal } = plan[d]
-                  const selected = mode === 'plan'
-                  const hints = suggestDinner(s, d, s.meals[d] || dinner(s, 0))?.notes
-                  const reason = s.meals[d] && protectedMeal(s.meals[d])
-                  const label = day(d) + ' ' + shortDate(d)
-                  const names = meal.people.map((id) => s.people[id].name).join(', ')
-                  return (
-                    <div className={'planEntry ' + (editing === d ? 'expanded' : '')} key={d}>
-                      <div className="dateRow">
-                        <button
-                          className="includeDay"
-                          disabled={!!reason}
-                          aria-pressed={selected}
-                          aria-label={
-                            reason
-                              ? label + ' · ' + reason
-                              : (selected ? 'Spring over ' : 'Planlæg ') + label
-                          }
-                          onClick={() => {
-                            edit('')
-                            update({ [d]: { ...plan[d], mode: selected ? 'skip' : 'plan' } })
-                          }}
-                        >
-                          {reason ? <LockKeyhole /> : tick(selected, true)}
-                          <span>
-                            {day(d)}
-                            <small>
-                              {shortDate(d)}
-                              {d === now ? ' · I dag' : ''}
+              <button
+                className="plannerChoice wide"
+                aria-expanded={showDays}
+                onClick={() => {
+                  edit('')
+                  setShowDays(!showDays)
+                }}
+              >
+                <CalendarDays />
+                <span className="grow">
+                  Tilpas enkelte dage<small>Spring over, skift deltagere eller vælg en favorit.</small>
+                </span>
+                <ChevronDown />
+              </button>
+              {!showDays && !!exceptions.length && (
+                <div className="exceptions">
+                  {exceptions.slice(0, 3).map((text, i) => (
+                    <small key={i}>{text}</small>
+                  ))}
+                  {exceptions.length > 3 && (
+                    <button className="planLink" onClick={() => setShowDays(true)}>
+                      Vis alle {exceptions.length} ændringer
+                    </button>
+                  )}
+                </div>
+              )}
+              {showDays && (
+                <>
+                  <small>
+                    Fjern fluebenet for at springe over. Tryk på hjertet for at vælge en favorit eller
+                    ny ret.
+                  </small>
+                  <div className="planDates">
+                    {dates.map((d) => {
+                      const { mode, meal } = plan[d]
+                      const selected = mode === 'plan'
+                      const hints = hintsFor(d)
+                      const reason = s.meals[d] && protectedMeal(s.meals[d])
+                      const label = day(d) + ' ' + shortDate(d)
+                      const names = meal.people.map((id) => s.people[id].name).join(', ')
+                      return (
+                        <div className={'planEntry ' + (editing === d ? 'expanded' : '')} key={d}>
+                          <div className="dateRow">
+                            <button
+                              className="includeDay"
+                              disabled={!!reason}
+                              aria-pressed={selected}
+                              aria-label={
+                                reason
+                                  ? label + ' · ' + reason
+                                  : (selected ? 'Spring over ' : 'Planlæg ') + label
+                              }
+                              onClick={() => {
+                                edit('')
+                                update({ [d]: { ...plan[d], mode: selected ? 'skip' : 'plan' } })
+                              }}
+                            >
+                              {reason ? <LockKeyhole /> : tick(selected, true)}
+                              <span>
+                                {day(d)}
+                                <small>
+                                  {shortDate(d)}
+                                  {d === now ? ' · I dag' : ''}
+                                </small>
+                              </span>
+                            </button>
+                            {selected ? (
+                              <button
+                                className="editDiners"
+                                aria-label={'Deltagere ' + label + ': ' + names}
+                                title={names}
+                                aria-expanded={editing === d}
+                                onClick={() => showPicker(d)}
+                              >
+                                <Faces people={s.people} selected={meal.people} />
+                                <span>{meal.people.length}</span>
+                                <ChevronDown />
+                              </button>
+                            ) : reason ? (
+                              <small>{reason} · Beholdes</small>
+                            ) : s.meals[d] ? (
+                              <select
+                                aria-label={'Valg for ' + label}
+                                className="skipOption"
+                                value={mode}
+                                onChange={(e) =>
+                                  update({
+                                    [d]: { ...planDay(s, d), mode: e.target.value as PlanDay['mode'] },
+                                  })
+                                }
+                              >
+                                <option value="skip">Ingen middag</option>
+                                <option value="keep">Behold retten</option>
+                              </select>
+                            ) : (
+                              <button
+                                className="skipLabel"
+                                onClick={() => update({ [d]: { ...plan[d], mode: 'plan' } })}
+                              >
+                                Ingen middag
+                              </button>
+                            )}
+                            {selected && (
+                              <button
+                                className="icon planHeart"
+                                aria-label={'Vælg favorit eller ny ret ' + label}
+                                onClick={() => openPicker(d)}
+                              >
+                                <Heart fill={meal.locked ? 'currentColor' : 'none'} />
+                              </button>
+                            )}
+                          </div>
+                          {!!hints?.length && (
+                            <small className="familyHint">
+                              Fra Familie · {hints.join(' · ')}
+                              {reason ? ' · Retten er beskyttet' : ''}
                             </small>
-                          </span>
-                        </button>
-                        {selected ? (
-                          <button
-                            className="editDiners"
-                            aria-label={'Deltagere ' + label + ': ' + names}
-                            title={names}
-                            aria-expanded={editing === d}
-                            onClick={() => showPicker(d)}
-                          >
-                            <Faces people={s.people} selected={meal.people} />
-                            <span>{meal.people.length}</span>
-                            <ChevronDown />
-                          </button>
-                        ) : reason ? (
-                          <small>{reason} · Beholdes</small>
-                        ) : s.meals[d] ? (
-                          <select
-                            aria-label={'Valg for ' + label}
-                            className="skipOption"
-                            value={mode}
-                            onChange={(e) =>
-                              update({
-                                [d]: { ...planDay(s, d), mode: e.target.value as PlanDay['mode'] },
-                              })
-                            }
-                          >
-                            <option value="skip">Ingen middag</option>
-                            <option value="keep">Behold retten</option>
-                          </select>
-                        ) : (
-                          <button
-                            className="skipLabel"
-                            onClick={() => update({ [d]: { ...plan[d], mode: 'plan' } })}
-                          >
-                            Ingen middag
-                          </button>
-                        )}
-                        {selected && (
-                          <button
-                            className="icon planHeart"
-                            aria-label={'Vælg favorit eller ny ret ' + label}
-                            onClick={() => openPicker(d)}
-                          >
-                            <Heart fill={meal.locked ? 'currentColor' : 'none'} />
-                          </button>
-                        )}
-                      </div>
-                      {!!hints?.length && (
-                        <small className="familyHint">
-                          Fra Familie · {hints.join(' · ')}
-                          {reason ? ' · Retten er beskyttet' : ''}
-                        </small>
-                      )}
-                      {selected && !!hints?.length && editing === d && (
-                        <label className="cookChoice">
-                          Madlavning
-                          <select
-                            value={meal.roles[0]}
-                            onChange={(e) => {
-                              const k = e.target.value
-                              update({
-                                [d]: {
-                                  ...plan[d],
-                                  meal: {
-                                    ...meal,
-                                    roles: meal.roles.map((id, i) =>
-                                      i === 0 ? k : id === k ? '' : id,
-                                    ),
+                          )}
+                          {selected && !!hints?.length && editing === d && (
+                            <label className="cookChoice">
+                              Madlavning
+                              <select
+                                value={meal.roles[0]}
+                                onChange={(e) => {
+                                  const k = e.target.value
+                                  update({
+                                    [d]: {
+                                      ...plan[d],
+                                      meal: {
+                                        ...meal,
+                                        roles: meal.roles.map((id, i) =>
+                                          i === 0 ? k : id === k ? '' : id,
+                                        ),
+                                      },
+                                    },
+                                  })
+                                }}
+                              >
+                                <option value="">Aftales senere</option>
+                                {meal.people.map((k) => (
+                                  <option key={k} value={k}>
+                                    {s.people[k].name}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                          )}
+                          {selected && meal.locked && (
+                            <button
+                              className="planLink pinned"
+                              data-date={d}
+                              onClick={() =>
+                                update({
+                                  [d]: {
+                                    ...plan[d],
+                                    meal: { ...meal, locked: false },
+                                    suggested: false,
                                   },
-                                },
-                              })
-                            }}
-                          >
-                            <option value="">Aftales senere</option>
-                            {meal.people.map((k) => (
-                              <option key={k} value={k}>
-                                {s.people[k].name}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
+                                })
+                              }
+                            >
+                              <LockKeyhole />
+                              {recipeFor(s, meal.recipe).title} · Lås op
+                            </button>
+                          )}
+                          {editing === d && picker(d)}
+                        </div>
+                      )
+                    })}
+                  </div>
+                </>
+              )}
+              {ai && askOnReview && (
+                <>
+                  {useAI && (
+                    <>
+                      <button
+                        className="plannerChoice wide"
+                        aria-expanded={wishes}
+                        onClick={() => setWishes(!wishes)}
+                      >
+                        <PenLine />
+                        <span className="grow">Ønsker til maden</span>
+                        <small>{note ? 'Tilføjet' : 'Valgfrit'}</small>
+                        <ChevronDown />
+                      </button>
+                      {wishes && (
+                        <input
+                          aria-label="Ønsker til madplanen"
+                          value={note}
+                          onChange={(e) => setNote(e.target.value)}
+                          maxLength={160}
+                          placeholder="Fx mere asiatisk og mild mad"
+                        />
                       )}
-                      {selected && meal.locked && (
-                        <button
-                          className="planLink pinned"
-                          data-date={d}
-                          onClick={() =>
-                            update({
-                              [d]: { ...plan[d], meal: { ...meal, locked: false }, suggested: false },
-                            })
-                          }
-                        >
-                          <LockKeyhole />
-                          {recipeFor(s, meal.recipe).title} · Lås op
-                        </button>
-                      )}
-                      {editing === d && picker(d)}
-                    </div>
-                  )
-                })}
-              </div>
+                    </>
+                  )}
+                  <div className="plannerAI">
+                    <button className="spread wide" aria-pressed={useAI} onClick={() => setAI(!useAI)}>
+                      Planlæg med AI <span className="switch" />
+                    </button>
+                    {useAI && (
+                      <small>
+                        Ønsker og kosthensyn sendes til OpenAI, når du beder om forslag.{' '}
+                        {groups.length > 1 &&
+                          'AI planlægger ' + rangeLabel(groups[0]) + '. Resten planlægges lokalt.'}
+                      </small>
+                    )}
+                  </div>
+                </>
+              )}
             </>
           )}
         </>
@@ -838,10 +947,7 @@ export function Proposal({
               </>
             ) : (
               <>
-                {included.length
-                  ? (ai && useAI && askOnReview ? 'Se AI-forslag · ' : 'Se forslag · ') +
-                    countLabel(included.length)
-                  : 'Se ændringer'}
+                {included.length ? 'Se forslag til ' + countLabel(included.length) : 'Se ændringer'}
                 <ArrowRight />
               </>
             )}

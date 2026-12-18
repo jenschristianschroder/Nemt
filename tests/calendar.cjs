@@ -51,26 +51,21 @@ const kit = process.argv[2] === 'webkit'
     await shot('editor')
     await press('Gem plan')
     await p.locator('.activity').first().waitFor()
-    await click('Tilføj planer')
+    await click('Tilføj aftale')
     await shot('methods')
     await sheet.getByText('Importér fil').click()
-    await sheet
-      .locator('input[type=file]')
-      .setInputFiles({
-        name: 'kalender.csv',
-        mimeType: 'text/csv',
-        buffer: Buffer.from(
-          'Dato;Person;Aktivitet;Start;Slut;Aftensmad\nOnsdag;Mor;Yoga;18:00;19:00;sent\nFredag;Datter;Biograf;16:00;21:00;ude',
-        ),
-      })
+    await sheet.locator('input[type=file]').setInputFiles({
+      name: 'kalender.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(
+        'Dato;Person;Aktivitet;Start;Slut;Aftensmad\nOnsdag;Mor;Yoga;18:00;19:00;sent\nFredag;Datter;Biograf;16:00;21:00;ude',
+      ),
+    })
     await press('Vis forslag')
     await press('Gem 2 planer')
-    await click('Tilføj planer')
-    await sheet.getByText('Foto eller skærmbillede').click()
     const image = await p.screenshot()
-    await sheet
-      .locator('input[type=file]')
-      .first()
+    await p
+      .locator('.photoShortcut input')
       .setInputFiles({ name: 'foto.png', mimeType: 'image/png', buffer: image })
     await press('Læs med OpenAI')
     await sheet.getByText('Tjek navnet').waitFor()
@@ -91,6 +86,7 @@ const kit = process.argv[2] === 'webkit'
     await p.locator('.activity').waitFor({ state: 'hidden' })
     await click('Forrige uge')
     await click('Planlæg aftensmad')
+    await p.locator('.plannerChoice').filter({ hasText: 'Tilpas enkelte dage' }).click()
     await sheet.locator('.familyHint').first().waitFor()
     await shot('hints')
     assert.equal(await sheet.locator('.planEntry').count(), 7)
@@ -130,40 +126,38 @@ const kit = process.argv[2] === 'webkit'
     assert.equal(busy.title, 'Optaget')
     assert.deepEqual(synced.meals[busy.date].people, ['a', 'c'])
     if (process.env.TEST_EXCEL) {
-      await click('Tilføj planer')
+      await click('Tilføj aftale')
       await sheet.getByText('Importér fil').click()
       await sheet.locator('input[type=file]').setInputFiles(process.env.TEST_EXCEL)
       await press('Vis forslag')
       await sheet.getByText(/09:30–10:45/).waitFor()
       await press('Gem 1 plan')
     }
-    await click('Tilføj planer')
+    await click('Tilføj aftale')
     await sheet.getByText('Importér fil').click()
     await sheet.getByRole('button', { name: 'Mor', exact: true }).click()
     const dt = sat.replaceAll('-', '')
-    await sheet
-      .locator('input[type=file]')
-      .setInputFiles({
-        name: 'plan.ics',
-        mimeType: 'text/calendar',
-        buffer: Buffer.from(
-          [
-            'BEGIN:VCALENDAR',
-            'VERSION:2.0',
-            'BEGIN:VEVENT',
-            'UID:test',
-            'DTSTART:' + dt + 'T110000',
-            'DTEND:' + dt + 'T120000',
-            'SUMMARY:Holdtræning',
-            'END:VEVENT',
-            'END:VCALENDAR',
-          ].join('\r\n'),
-        ),
-      })
+    await sheet.locator('input[type=file]').setInputFiles({
+      name: 'plan.ics',
+      mimeType: 'text/calendar',
+      buffer: Buffer.from(
+        [
+          'BEGIN:VCALENDAR',
+          'VERSION:2.0',
+          'BEGIN:VEVENT',
+          'UID:test',
+          'DTSTART:' + dt + 'T110000',
+          'DTEND:' + dt + 'T120000',
+          'SUMMARY:Holdtræning',
+          'END:VEVENT',
+          'END:VCALENDAR',
+        ].join('\r\n'),
+      ),
+    })
     await press('Vis forslag')
     await sheet.getByText('Holdtræning').waitFor()
     await press('Gem 1 plan')
-    await click('Tilføj planer')
+    await click('Tilføj aftale')
     await sheet.getByText('Indtal planer').click()
     await p.evaluate(() => {
       Object.defineProperty(navigator, 'mediaDevices', {

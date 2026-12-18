@@ -1,0 +1,827 @@
+/* Shared screen header and shortcuts */
+.mobileTitle {
+  display: none;
+}
+.profile .monogram,
+.myProfile .monogram {
+  display: grid;
+  font-size: 0.91rem;
+  letter-spacing: 0.03em;
+}
+.myProfile label,
+.photoShortcut,
+.whoFilter {
+  margin: 0;
+}
+.myProfile .avatar {
+  width: 50px;
+  height: 50px;
+}
+.barActions,
+.weekTools button,
+.whoFilter,
+.exchangeTip,
+.periodChoices,
+.plannerChoice,
+.itemLine,
+.checkItem,
+.activity > span {
+  display: flex;
+  align-items: center;
+}
+.barActions {
+  gap: 10px;
+}
+.barActions .primary {
+  flex: 1;
+}
+.barActions .outline {
+  order: -1;
+}
+.barActions svg {
+  width: 19px;
+  height: 19px;
+}
+.weekTools {
+  margin: 0 2px 12px;
+  color: var(--soft);
+  font-size: 0.94rem;
+}
+.weekTools button,
+.whoFilter {
+  min-height: 44px;
+  color: var(--ink);
+  gap: 6px;
+}
+.whoFilter {
+  max-width: 65%;
+  position: relative;
+}
+.whoFilter select {
+  border: 0;
+  appearance: none;
+  padding: 6px 26px 6px 0;
+  text-align: right;
+  font-size: inherit;
+  font-weight: 600;
+  color: inherit;
+  background: none;
+  cursor: pointer;
+  text-overflow: ellipsis;
+  margin: 0;
+}
+.whoFilter svg {
+  position: absolute;
+  right: 0;
+  pointer-events: none;
+}
+.whoFilter option {
+  background: var(--paper);
+}
+.backToWeek {
+  text-align: center;
+  min-height: 44px;
+}
+.backToWeek small {
+  margin: 0;
+  font-size: 0.78rem;
+  text-decoration: underline;
+}
+.photoShortcut {
+  cursor: pointer;
+  position: relative;
+  overflow: hidden;
+}
+.photoShortcut input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  height: 100%;
+  cursor: pointer;
+}
+.photoShortcut:focus-within {
+  outline: 3px solid var(--accent);
+}
+
+/* Tonight and the shared dinner menu */
+.dishTitle {
+  margin-top: 0;
+}
+.dishFacts {
+  margin: 16px 0 22px;
+  font-size: 1rem;
+  color: var(--soft);
+}
+.heroInfo > .line {
+  margin-bottom: 12px;
+}
+.actions {
+  flex-wrap: wrap;
+}
+.actions .primary {
+  flex-basis: 160px;
+}
+.nightRows {
+  max-width: 700px;
+  margin: 12px auto 0;
+}
+.nightRows > button,
+.nightRows summary,
+.mealMenu > .row,
+.mealMenu summary {
+  min-height: 58px;
+}
+.nightRows > button,
+.nightRows summary {
+  padding: 8px 0;
+}
+.nightRows > button,
+.nightRows details,
+.mealMenu details {
+  border-bottom: 1px solid var(--line);
+}
+.nightRows > .hint {
+  padding: 0 0 8px;
+  background: transparent;
+  color: var(--soft);
+  font-size: 0.88rem;
+}
+.nightRows small,
+.mealMenu small {
+  margin-top: 0;
+}
+.nightRows svg:last-child,
+.mealMenu svg:last-child {
+  width: 18px;
+  color: var(--soft);
+}
+.nightRows summary:after,
+.mealMenu summary:after {
+  display: none;
+}
+.nightRows details[open] summary svg:last-child,
+.mealMenu details[open] summary svg:last-child,
+.plannerChoice[aria-expanded='true'] > svg:last-child {
+  transform: rotate(180deg);
+}
+.mealMenu summary {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.mealMenu .dinnerSummary {
+  margin-bottom: 8px;
+  padding: 12px;
+}
+.mealMenu .dinnerSummary + .row {
+  border: 0;
+}
+.mealMenu .hint {
+  color: var(--soft);
+  background: none;
+  padding: 0;
+  font-size: 0.86rem;
+}
+.mealMenu .removeDinner {
+  padding-bottom: 0;
+}
+
+/* Meal plan */
+.exchangeTip {
+  color: var(--soft);
+  font-size: 0.87rem;
+  margin: -6px 0 4px;
+  padding-left: 2px;
+}
+.exchangeTip > svg {
+  margin-right: 6px;
+}
+.exchangeTip svg {
+  width: 17px;
+}
+.day {
+  overflow: hidden;
+  position: relative;
+  display: flex;
+  border-radius: 16px;
+}
+.day.today,
+.familyDay.today {
+  background: var(--pale);
+  border-color: var(--dark);
+}
+.dayBody {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  flex: 1;
+  min-width: 0;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.dayBody:focus-visible {
+  outline-offset: -3px;
+}
+.dayDate,
+.dayMeta,
+.dayName,
+.dayBody small,
+.empty {
+  padding: 12px;
+  overflow-wrap: anywhere;
+}
+.dayDate {
+  font-size: 0.93rem;
+}
+.dayBody img {
+  width: 100%;
+  aspect-ratio: 1.07;
+  object-fit: cover;
+  -webkit-user-drag: none;
+}
+.dayName {
+  font: 550 1.21rem/1.16 var(--serif);
+  letter-spacing: -0.025em;
+}
+.dayMeta {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  font-size: 0.9rem;
+  font-weight: 450;
+  margin-top: auto;
+  color: var(--soft);
+}
+.empty,
+.dayBody small,
+.dayMeta span {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+.dayBody small {
+  padding-top: 2px;
+  margin: 0;
+}
+.empty {
+  color: var(--soft);
+  justify-content: center;
+  flex-direction: column;
+  flex: 1;
+}
+.dayMeta svg,
+.dayBody small svg {
+  width: 16px;
+  height: 16px;
+}
+.day .exchangeGrip {
+  color: var(--soft);
+}
+.day.unavailable {
+  background: var(--cream);
+}
+@media (min-width: 761px) {
+  .day .exchangeGrip {
+    position: absolute;
+    right: 0;
+    top: 0;
+    background: var(--paper);
+    width: 32px;
+  }
+  .day:has(.exchangeGrip) .dayDate {
+    padding-right: 32px;
+  }
+  .dayDate {
+    font-size: 0.88rem;
+    padding-inline: 9px;
+  }
+  .dayName {
+    font-size: clamp(1rem, 1.55vw, 1.22rem);
+  }
+  .day.today .exchangeGrip {
+    background: var(--pale);
+  }
+}
+@media (min-width: 761px) and (hover: hover) and (pointer: fine) {
+  .exchangeGrip,
+  .exchangeTip {
+    display: none;
+  }
+  .day:has(.exchangeGrip) .dayDate {
+    padding-right: 9px;
+  }
+  .day:has(.exchangeGrip) .dayBody {
+    cursor: grab;
+  }
+  .dayBody:hover {
+    background: var(--pale);
+  }
+}
+@media (max-width: 1120px) and (min-width: 961px) {
+  .dayName,
+  .dayMeta {
+    padding: 9px;
+  }
+  .dayDate {
+    font-size: 0.81rem;
+  }
+}
+@media (max-width: 960px) and (min-width: 761px) {
+  .pageTitle {
+    flex-wrap: wrap;
+  }
+  .barActions button,
+  .barActions .outline {
+    padding-inline: 12px;
+  }
+}
+
+/* Planning */
+.periodChoices {
+  gap: 3px;
+  border-radius: 15px;
+  padding: 4px;
+  background: var(--bg);
+  margin: 10px 0 14px;
+}
+.periodChoices button {
+  flex: 1;
+  min-height: 42px;
+  border-radius: 12px;
+  color: var(--soft);
+  font-size: 0.87rem;
+  padding: 5px 3px;
+}
+.periodChoices button[aria-pressed='true'] {
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 1px 5px #14271821;
+}
+.selectedRange {
+  font-size: 0.94rem;
+  margin-bottom: 18px;
+}
+.plannerChoice {
+  padding: 15px 0;
+  gap: 10px;
+  align-items: start;
+  border-top: 1px solid var(--line);
+}
+.plannerChoice > svg {
+  margin-top: 2px;
+}
+.plannerChoice > svg:last-child {
+  width: 18px;
+  color: var(--soft);
+}
+.plannerChoice > small {
+  margin-left: auto;
+}
+.plannerChoice + small {
+  margin-bottom: 10px;
+}
+.exceptions {
+  padding: 0 8px 14px 30px;
+}
+.exceptions small {
+  margin: 0 0 5px;
+  color: var(--ink);
+}
+.switch {
+  width: 42px;
+  border-radius: 16px;
+  background: var(--soft);
+  padding: 3px;
+}
+.switch:after {
+  content: '';
+  border-radius: 50%;
+  height: 19px;
+  width: 19px;
+  background: white;
+  display: block;
+}
+[aria-pressed='true'] .switch {
+  background: var(--dark);
+}
+[aria-pressed='true'] .switch:after {
+  margin-left: auto;
+}
+.plannerAI button {
+  font-size: 1rem;
+}
+.plannerAI small {
+  margin-top: 5px;
+  color: var(--body);
+}
+.plannerAI {
+  margin: 8px 0;
+  padding: 10px 15px 14px;
+}
+
+/* Shopping and calendar */
+.list,
+.calendarWeek,
+.familyPlan {
+  max-width: 760px;
+  margin: auto;
+}
+.coverage {
+  padding: 14px 16px;
+  border-radius: 16px;
+  min-height: 56px;
+}
+.coverage:hover {
+  background: var(--pale);
+}
+.coverage small {
+  margin: 0;
+}
+.controls {
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+  z-index: 1;
+  padding-top: 6px;
+}
+.controls .spread {
+  font-size: 0.91rem;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.controls button {
+  min-height: 44px;
+  gap: 5px;
+}
+.controls .bar {
+  margin: 0;
+  height: 5px;
+}
+.controls .pair:has(select) {
+  display: block;
+  padding: 8px 0;
+}
+.list h2 {
+  margin: 22px 0 6px;
+  font-size: 1.4rem;
+}
+.list .itemLine + .itemLine,
+.familyDay + .familyDay {
+  border-top: 1px solid var(--line);
+}
+.itemLine {
+  min-height: 56px;
+}
+.checkItem {
+  width: 46px;
+  min-height: 50px;
+}
+.checkItem .tick {
+  height: 26px;
+  width: 26px;
+  border-radius: 9px;
+}
+.itemLine .line {
+  min-height: 52px;
+  font-weight: 560;
+}
+.amount {
+  max-width: 42%;
+  text-align: right;
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
+}
+.priceSummary {
+  margin-top: 24px;
+}
+.calendarWeek {
+  border-radius: 20px;
+  overflow: hidden;
+  background: var(--paper);
+  border: 1px solid var(--line);
+}
+.familyDay {
+  display: grid;
+  grid-template-columns: 68px minmax(0, 1fr);
+  align-items: center;
+  min-height: 72px;
+  padding: 8px 0;
+}
+.familyDate {
+  min-height: 50px;
+  text-align: center;
+  line-height: 1.2;
+}
+.familyDate span {
+  font-size: 0.83rem;
+  color: var(--soft);
+}
+.familyDate b {
+  display: block;
+  font-size: 1.3rem;
+}
+.dayActivities {
+  border-left: 1px solid var(--line);
+  min-width: 0;
+  padding: 0 12px 0 16px;
+}
+.activity,
+.dayEmpty {
+  width: 100%;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+  font-size: 0.96rem;
+}
+.activity > span {
+  align-items: baseline;
+  gap: 10px;
+}
+.activity time {
+  font-weight: 500;
+  min-width: 44px;
+  flex-shrink: 0;
+  color: var(--soft);
+  font-size: 0.89rem;
+  font-variant-numeric: tabular-nums;
+}
+.activity small {
+  color: var(--alert);
+  font-weight: 550;
+}
+.activity svg {
+  width: 1em;
+  vertical-align: middle;
+}
+.dayEmpty {
+  font-weight: 450;
+  color: var(--soft);
+}
+.dayActivities .planLink {
+  min-height: 36px;
+  font-size: 0.89rem;
+}
+.familyPlan {
+  margin-top: 8px;
+}
+.familyDate:hover,
+.dayEmpty:hover,
+.activity:hover {
+  color: var(--alert);
+}
+@media (max-width: 760px) {
+  header {
+    background: var(--bg);
+    border: 0;
+  }
+  .headerInner {
+    gap: 8px;
+    padding-top: 6px;
+  }
+  .headerInner .brand {
+    min-height: 44px;
+  }
+  .headerInner .brand img {
+    width: 34px;
+  }
+  .brand span,
+  .pageTitle h1 {
+    display: none;
+  }
+  .mobileTitle {
+    display: block;
+    flex: 1;
+    font-size: 1.85rem;
+  }
+  .container {
+    padding-top: 0;
+  }
+  .pageTitle {
+    margin: 0 0 9px;
+  }
+  .pageTitle .dateNav,
+  .pageTitle .weekNav {
+    width: 100%;
+    margin: 0;
+    font-size: 0.94rem;
+  }
+  .pageTitle .icon {
+    width: 44px;
+    height: 44px;
+  }
+  .pageTitle .dateNav button:nth-child(2) {
+    min-height: 44px;
+  }
+  .barActions {
+    position: fixed;
+    bottom: calc(var(--nav) + env(safe-area-inset-bottom));
+    width: min(530px, calc(100vw - 32px));
+    padding: 10px 0 14px;
+    z-index: 3;
+    background: var(--bg);
+    box-shadow: 0 -4px 10px var(--bg);
+  }
+  .barActions .primary,
+  .barActions .outline {
+    font-size: 0.94rem;
+    padding: 10px 14px;
+    gap: 6px;
+  }
+  .barActions .outline {
+    order: 0;
+  }
+  .container:has(.barActions) {
+    padding-bottom: 92px;
+  }
+  body:has(.barActions) .toast {
+    bottom: calc(var(--nav) + env(safe-area-inset-bottom) + 80px);
+  }
+  .weekTools {
+    margin: -5px 2px 6px;
+    font-size: 0.9rem;
+  }
+  .hero .actions button {
+    padding: 11px 13px;
+    gap: 7px;
+    font-size: 0.91rem;
+  }
+  .hero .actions .primary {
+    flex-basis: 145px;
+  }
+  .dishFacts {
+    margin: 10px 0 18px;
+    font-size: 0.93rem;
+  }
+  .hero .dishTitle {
+    margin: 0;
+  }
+  .nightRows {
+    margin: 6px 4px;
+  }
+  .nightRows > button,
+  .nightRows summary {
+    min-height: 54px;
+  }
+  .days {
+    gap: 0;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 19px;
+    background: var(--paper);
+  }
+  .day.card {
+    border: 0;
+    box-shadow: none;
+    background: transparent;
+    border-radius: 0;
+    min-height: 70px;
+    align-items: center;
+  }
+  .day + .day.card {
+    border-top: 1px solid var(--line);
+  }
+  .day.card.today,
+  .day.card.dropHere {
+    background: var(--pale);
+  }
+  .day.card.unavailable {
+    background: var(--cream);
+  }
+  .day.dropHere,
+  .day.unavailable {
+    outline-offset: -2px;
+  }
+  .dayBody {
+    align-self: stretch;
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+    align-content: center;
+    align-items: center;
+    column-gap: 11px;
+    row-gap: 2px;
+    padding: 9px 5px 9px 12px;
+  }
+  .dayBody > img,
+  .dayBody .empty > svg {
+    grid-area: 1/1/5/2;
+    width: 48px;
+    aspect-ratio: 1;
+    border-radius: 12px;
+  }
+  .dayName,
+  .dayDate,
+  .dayMeta,
+  .dayBody small,
+  .empty {
+    padding: 0;
+  }
+  .dayName,
+  .empty {
+    grid-area: 2/2/3/4;
+    font:
+      640 1rem/1.2 'DM Sans Variable',
+      sans-serif;
+    letter-spacing: -0.02em;
+  }
+  .dayDate {
+    grid-area: 1/2;
+    font-size: 0.85rem;
+    color: var(--soft);
+    font-weight: 500;
+  }
+  .day.today .dayDate {
+    color: var(--ink);
+    font-weight: 700;
+  }
+  .day.today .dayDate:after {
+    content: ' · I dag';
+  }
+  .dayMeta {
+    grid-area: 1/3;
+    font-size: 0.84rem;
+    margin: 0;
+  }
+  .dayMeta .duration {
+    display: none;
+  }
+  .dayBody small {
+    grid-column: 2/4;
+    font-size: 0.81rem;
+  }
+  .dayBody:has(.empty) {
+    grid-template-columns: 1fr;
+    padding-left: 17px;
+  }
+  .dayBody:has(.empty) .dayDate {
+    grid-column: 1;
+  }
+  .dayBody .empty {
+    grid-area: 2/1/3/3;
+    flex-direction: row;
+    justify-content: start;
+  }
+  .dayBody .empty > svg {
+    width: 18px;
+    height: 18px;
+  }
+  .day .exchangeGrip {
+    width: 44px;
+    align-self: stretch;
+    height: auto;
+  }
+  .day .exchangeGrip svg {
+    width: 20px;
+    height: 20px;
+  }
+  .periodChoices button {
+    font-size: 0.82rem;
+  }
+  .familyDay {
+    min-height: 70px;
+  }
+}
+@media (max-width: 375px) {
+  .barActions {
+    gap: 7px;
+  }
+  .barActions .primary,
+  .barActions .outline {
+    font-size: 0.86rem;
+    padding-inline: 9px;
+  }
+  .hero .actions button {
+    flex: auto;
+    font-size: 0.86rem;
+    padding: 10px 8px;
+  }
+  .hero .actions button svg {
+    display: none;
+  }
+  .hero .actions .primary {
+    flex-basis: 115px;
+  }
+  .dayBody {
+    grid-template-columns: 42px minmax(0, 1fr) auto;
+    column-gap: 8px;
+  }
+  .dayBody > img {
+    width: 42px;
+  }
+  .dayName {
+    font-size: 0.92rem;
+  }
+  .familyDay {
+    grid-template-columns: 55px minmax(0, 1fr);
+  }
+  .dayActivities {
+    padding: 0 10px;
+  }
+  .plannerChoice {
+    gap: 7px;
+  }
+  .plannerChoice > svg:first-child {
+    display: none;
+  }
+}

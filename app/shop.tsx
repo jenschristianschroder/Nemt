@@ -4,7 +4,8 @@ import {
   ShoppingBasket,
   SlidersHorizontal,
   Store,
-  Ellipsis,
+  ChevronRight,
+  Utensils,
   Check,
   Undo2,
   ArrowRight,
@@ -20,6 +21,7 @@ import {
   money,
   stores,
   week,
+  monday,
   day,
   shopping,
   estimate,
@@ -59,8 +61,10 @@ export function Shop({
         .then((v) => connect(!!v.connected))
         .catch(() => {})
   }, [online])
-  const parties = week(w).filter((d) => s.meals[d]?.party)
+  const dates = week(w)
+  const parties = dates.filter((d) => s.meals[d]?.party)
   const actual = parties.includes(filter) ? filter : ''
+  const dinners = dates.filter((d) => s.meals[d] && (!actual || actual === d))
   const items = shopping(s, w, actual),
     done = items.filter((v) => !v.packs).length,
     cost = estimate(items, actual),
@@ -86,7 +90,7 @@ export function Shop({
     ' Foretag ingen køb.\n' +
     listText
   const prices = (
-    <aside className="card prices">
+    <aside className="priceSummary">
       <h2 className="line">
         <Store />
         {store}
@@ -120,14 +124,6 @@ export function Shop({
           </button>
         ))}
       </details>
-      <button className="outline wide" onClick={() => open('store')}>
-        Butik og priser
-        <ArrowRight />
-      </button>
-      <button className="row wide" onClick={() => open('review')}>
-        <ShoppingBasket />
-        Gennemgå indkøb
-      </button>
     </aside>
   )
   return (
@@ -136,130 +132,156 @@ export function Shop({
         <h1>Indkøb</h1>
         <WeekNav
           w={w}
+          current={monday(today())}
           change={(d) => {
             show('')
+            remember(undefined)
             setWeek(d)
           }}
         />
-        <button className="primary desktop" onClick={() => open('add')}>
-          <Plus />
-          Tilføj vare
+        <div className="barActions">
+          <button className="primary" onClick={() => open('add')}>
+            <Plus /> Tilføj vare
+          </button>
+        </div>
+      </div>
+      <section className="list">
+        <button className="row coverage card wide" onClick={() => open('dinners')}>
+          <Utensils />
+          <span className="grow">
+            {dinners.length} {dinners.length === 1 ? 'middag' : 'middage'}
+          </span>
+          <small>Se retter</small>
+          <ChevronRight />
         </button>
-      </div>
-      <div className="shop">
-        <section className="card list">
-          <div className="controls">
-            <div className="spread">
-              <b>
-                {done} af {items.length} varer
-              </b>
-              {undo && s.bought[undo.key] === undo.after && (
-                <button
-                  className="line"
-                  onClick={() => {
-                    save({ ...s, bought: { ...s.bought, [undo.key]: undo.was } })
-                    remember(undefined)
-                  }}
-                >
-                  <Undo2 />
-                  Fortryd
-                </button>
-              )}
-              <button className="line" onClick={() => open('store')}>
-                <SlidersHorizontal />
-                {store}
+        <div className="controls">
+          <div className="spread">
+            <b>
+              {done} af {items.length} varer
+            </b>
+            {undo && s.bought[undo.key] === undo.after && (
+              <button
+                className="line"
+                onClick={() => {
+                  save({ ...s, bought: { ...s.bought, [undo.key]: undo.was } })
+                  remember(undefined)
+                }}
+              >
+                <Undo2 />
+                Fortryd
               </button>
-            </div>
-            <div className="bar">
-              <span style={{ width: (items.length ? (100 * done) / items.length : 0) + '%' }} />
-            </div>
-            <div className="pair">
-              <button className="outline mobile" onClick={() => open('add')}>
-                <Plus />
-                Tilføj vare
-              </button>
-              {!!parties.length && (
-                <select
-                  aria-label="Filtrér selskab"
-                  value={actual}
-                  onChange={(e) => show(e.target.value)}
-                >
-                  <option value="">Hele ugen</option>
-                  {parties.map((dt) => (
-                    <option key={dt} value={dt}>
-                      Selskab · {day(dt)}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </div>
-            {actual && <small>Viser selskabets varer med ugens samlede restkøb.</small>}
+            )}
+            <button className="line" onClick={() => open('store')}>
+              <SlidersHorizontal />
+              {store}
+            </button>
           </div>
-          {!items.length && <p>Ingen varer endnu. Tilføj en vare eller planlæg ugen.</p>}
-          {aisles.map(
-            (name, i) =>
-              items.some((v) => v.aisle === i) && (
-                <div key={i}>
-                  <h2>{name}</h2>
-                  {items
-                    .filter((v) => v.aisle === i)
-                    .map((v) => (
-                      <div key={v.key} className="row">
-                        <button
-                          disabled={!v.bought && !v.packs}
-                          className="line grow"
-                          aria-pressed={!v.packs}
-                          onClick={() => buy(v)}
-                        >
-                          {tick(!v.packs)}
-                          <span className="grow">
-                            <b className={!v.packs ? 'strike' : ''}>{v.name}</b>
-                            <small>
-                              {actual && 'Selskab: ' + quantity(v.source[actual], v.unit) + ' · '}
-                              {v.product?.name ||
-                                (v.packs > 0 && 'Behov: ' + quantity(v.total, v.unit))}
-                              {v.bought > 0 ? ' · Købt ' + quantity(v.bought, v.unit) : ''}
-                            </small>
-                          </span>
-                          <b className="amount">
-                            {!v.packs
-                              ? v.bought
-                                ? 'Købt'
-                                : 'På lager'
-                              : (v.bought ? 'Mangler ' : '') + quantity(v.pack * v.packs, v.unit)}
-                            <small>
-                              {!!v.packs && v.packs > 1 && v.packs + ' × ' + quantity(v.pack, v.unit)}
-                            </small>
-                          </b>
-                        </button>
-                        <button
-                          className="icon"
-                          aria-label={'Redigér ' + v.name}
-                          onClick={() => open(v.key)}
-                        >
-                          <Ellipsis />
-                        </button>
-                      </div>
-                    ))}
-                </div>
-              ),
-          )}
-        </section>
-        {prices}
-      </div>
+          <div className="bar">
+            <span style={{ width: (items.length ? (100 * done) / items.length : 0) + '%' }} />
+          </div>
+          <div className="pair">
+            {!!parties.length && (
+              <select
+                aria-label="Filtrér selskab"
+                value={actual}
+                onChange={(e) => show(e.target.value)}
+              >
+                <option value="">Hele ugen</option>
+                {parties.map((dt) => (
+                  <option key={dt} value={dt}>
+                    Selskab · {day(dt)}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+          {actual && <small>Viser selskabets varer med ugens samlede restkøb.</small>}
+        </div>
+        {!items.length && <p>Ingen varer endnu. Tilføj en vare eller planlæg ugen.</p>}
+        {aisles.map(
+          (name, i) =>
+            items.some((v) => v.aisle === i) && (
+              <div key={i}>
+                <h2>{name}</h2>
+                {items
+                  .filter((v) => v.aisle === i)
+                  .map((v) => (
+                    <div key={v.key} className="itemLine">
+                      <button
+                        className="checkItem"
+                        aria-label={'Købt · ' + v.name}
+                        disabled={!v.bought && !v.packs}
+                        aria-pressed={!v.packs}
+                        onClick={() => buy(v)}
+                      >
+                        {tick(!v.packs)}
+                      </button>
+                      <button className="line grow" onClick={() => open(v.key)}>
+                        <span className={'grow' + (!v.packs ? ' strike' : '')}>{v.name}</span>
+                        <b className="amount">
+                          {!v.packs
+                            ? v.bought
+                              ? 'Købt'
+                              : 'På lager'
+                            : (v.bought ? 'Mangler ' : '') +
+                              (v.packs > 1 && v.pack !== 1
+                                ? v.packs + ' × ' + quantity(v.pack, v.unit)
+                                : quantity(v.pack * v.packs, v.unit))}
+                        </b>
+                      </button>
+                    </div>
+                  ))}
+              </div>
+            ),
+        )}
+        <button className="row wide" onClick={() => open('review')}>
+          <ShoppingBasket />
+          Gennemgå indkøb
+          <ChevronRight />
+        </button>
+      </section>
       {modal && (
         <Sheet
           title={
-            modal === 'add'
-              ? 'Tilføj vare'
-              : modal === 'store'
-                ? 'Butik og priser'
-                : modal === 'review'
-                  ? 'Gennemgå indkøb'
-                  : item?.name || 'Vare'
+            modal === 'dinners'
+              ? 'Middage på listen'
+              : modal === 'add'
+                ? 'Tilføj vare'
+                : modal === 'store'
+                  ? 'Butik og priser'
+                  : modal === 'review'
+                    ? 'Gennemgå indkøb'
+                    : item?.name || 'Vare'
           }
           back={() => open('')}
         >
+          {modal === 'dinners' && (
+            <>
+              <p>
+                {date(w)} – {date(dates[6])}
+                {actual ? ' · Filtreret på selskab' : ''}
+              </p>
+              {dates
+                .filter((d) => !actual || actual === d)
+                .map((d) => {
+                  const m = s.meals[d]
+                  return (
+                    <div key={d} className="row">
+                      <span className="grow">
+                        <small>
+                          {day(d)} {date(d)}
+                        </small>
+                        {m ? recipeFor(s, m.recipe).title : 'Ingen middag'}
+                        {m?.from && <small>Rester fra dagen før</small>}
+                        {m?.party && <small>Inklusive selskabsmenu</small>}
+                      </span>
+                      {m && <small>{m.people.length} pers.</small>}
+                    </div>
+                  )
+                })}
+              <p>Tryk på en vares navn for at se, hvilke retter den indgår i.</p>
+            </>
+          )}
           {modal === 'add' && (
             <form
               onSubmit={(e) => {
@@ -388,6 +410,7 @@ export function Shop({
                 </select>
               </label>
               <p>Indkøbsformen er et ønske. Tjek muligheder, lager og gebyrer hos butikken.</p>
+              {prices}
               <h2>Goma</h2>
               <p>
                 {goma
@@ -577,6 +600,7 @@ function ItemEdit({
         })
       }}
     >
+      <p>Behov i alt · {quantity(v.total, v.unit)}</p>
       {Object.entries(v.source)
         .filter(([k]) => k !== 'manual')
         .map(([d, n]) => (

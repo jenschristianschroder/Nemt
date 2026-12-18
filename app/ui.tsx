@@ -1,17 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import {
-  X,
-  ChevronLeft,
-  Check,
-  Minus,
-  Plus,
-  Clock3,
-  Users,
-  ChartNoAxesColumn,
-  ChevronRight,
-  Leaf,
-  TriangleAlert,
-} from 'lucide-react'
+import { X, ChevronLeft, Check, Minus, Plus, ChevronRight, Leaf, TriangleAlert } from 'lucide-react'
 import { type Data, type Meal, restrictions, day, date, plus } from '../lib/model'
 export function Avatar({ id, name }: { id: string; name: string }) {
   const col = ['#f5d6be', '#d5e6d9', '#f9e3ac', '#e0def4', '#f8c7b9', '#d9e7ea'][id.charCodeAt(0) % 6]
@@ -114,24 +102,6 @@ export const tick = (v: boolean, round = false) => (
     {v && <Check size={16} strokeWidth={3} />}
   </span>
 )
-export function Meta({ time, count, easy = true }: { time: number; count: number; easy?: boolean }) {
-  return (
-    <div className="meta">
-      <span>
-        <Clock3 />
-        {time} min.
-      </span>
-      <span>
-        <Users />
-        {count} {count === 1 ? 'person' : 'personer'}
-      </span>
-      <span>
-        <ChartNoAxesColumn />
-        {easy ? 'Nem' : 'Mellem'}
-      </span>
-    </div>
-  )
-}
 export function Notices({ s, m, full = false }: { s: Data; m: Meal; full?: boolean }) {
   const { blocks, unknown } = restrictions(s, m)
   return (
@@ -173,8 +143,9 @@ export function WeekNav({
         <ChevronLeft />
       </button>
       {current && current !== w ? (
-        <button title="Gå til denne uge" onClick={() => change(current)}>
+        <button className="backToWeek" title="Gå til denne uge" onClick={() => change(current)}>
           {label}
+          <small>Til denne uge</small>
         </button>
       ) : (
         label

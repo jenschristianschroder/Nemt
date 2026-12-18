@@ -1,15 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
-import {
-  ArrowLeftRight,
-  Clock3,
-  GripVertical,
-  LockKeyhole,
-  LockKeyholeOpen,
-  PartyPopper,
-  Plus,
-  Shuffle,
-  Users,
-} from 'lucide-react'
+import { ArrowLeftRight, GripVertical, X, LockKeyhole, PartyPopper, Plus } from 'lucide-react'
 import {
   date,
   day,
@@ -153,7 +143,7 @@ function useMealDrag(s: Data, exchange: ExchangeProps['exchange']) {
     if (!g) return
     const { scroller, x, y, from } = g
     const rect = scroller.getBoundingClientRect()
-    const plan = scroller.querySelector<HTMLElement>('.planBtn')
+    const plan = scroller.querySelector<HTMLElement>('.barActions')
     const bottom =
       plan && getComputedStyle(plan).position === 'fixed'
         ? plan.getBoundingClientRect().top
@@ -243,24 +233,42 @@ export function MealDays({
   dates,
   now,
   show,
-  save,
+  sameCount,
 }: ExchangeProps & {
   dates: string[]
   now: string
   show: (date: string, panel: 'meal' | 'swap' | 'exchange') => void
-  save: (data: Data) => boolean
+  sameCount: boolean
 }) {
   const { start, preview, drag, reason, events } = useMealDrag(s, exchange)
   const movable = dates.some((d) => s.meals[d] && !protectedMeal(s.meals[d]))
+  const guests = dates.map(
+    (dt) => s.meals[dt]?.people.filter((id) => s.people[id].type !== 'home') || [],
+  )
+  const [tip, setTip] = useState(false)
+  useEffect(() => {
+    if (!movable) return
+    try {
+      if (!localStorage.getItem('nemt-swap-tip')) {
+        setTip(true)
+        localStorage.setItem('nemt-swap-tip', '1')
+      }
+    } catch {}
+  }, [movable])
   return (
     <>
-      {movable && (
+      {movable && tip && (
         <div className="exchangeTip">
-          Træk i <GripVertical aria-label="håndtaget" /> for at bytte dage, eller tryk for at vælge.
+          <GripVertical aria-hidden="true" />
+          <span className="grow">Træk eller tryk for at bytte dage.</span>
+          <button className="icon" aria-label="Skjul tip" onClick={() => setTip(false)}>
+            <X />
+          </button>
         </div>
       )}
       <div className={'days' + (drag ? ' dragging' : '')} {...events}>
-        {dates.map((dt) => {
+        {dates.map((dt, i) => {
+          const visiting = guests[i].filter((id) => !guests.every((group) => group.includes(id)))
           const a = s.meals[dt],
             canMove = a && !protectedMeal(a),
             state =
@@ -291,15 +299,17 @@ export function MealDays({
                     <img src={photo(a.recipe)} alt="" draggable={false} />
                     <span className="dayName">{recipeFor(s, a.recipe).title}</span>
                     <span className="dayMeta">
-                      <span>
-                        <Clock3 />
-                        {t} min.
-                      </span>
-                      <span>
-                        <Users />
-                        {a.people.length} pers.
-                      </span>
+                      <span className="duration">{t} min.</span>
+                      {!sameCount && <span>{a.people.length} pers.</span>}
+                      {a.locked && (
+                        <span>
+                          <LockKeyhole aria-label="Låst" />
+                        </span>
+                      )}
                     </span>
+                    {visiting.length > 0 && (
+                      <small>Med {visiting.map((id) => s.people[id].name).join(', ')}</small>
+                    )}
                     {a.party && (
                       <small>
                         <PartyPopper />
@@ -316,37 +326,16 @@ export function MealDays({
                   </span>
                 )}
               </button>
-              {a && (
-                <div className="dayFoot">
-                  <button
-                    className="icon"
-                    aria-label="Byt ret"
-                    disabled={a.from || a.left}
-                    onClick={() => show(dt, 'swap')}
-                  >
-                    <Shuffle />
-                  </button>
-                  {canMove && (
-                    <button
-                      className="icon exchangeGrip"
-                      aria-label={'Byt ' + day(dt).toLowerCase() + ' med en anden dag'}
-                      title="Træk eller tryk for at bytte dage"
-                      onPointerDown={(e) => start(e, dt, true)}
-                      onClick={() => show(dt, 'exchange')}
-                    >
-                      <GripVertical />
-                    </button>
-                  )}
-                  <button
-                    className="icon"
-                    title={a.locked ? 'Lås op' : 'Lås ret'}
-                    onClick={() =>
-                      save({ ...s, meals: { ...s.meals, [dt]: { ...a, locked: !a.locked } } })
-                    }
-                  >
-                    {a.locked ? <LockKeyhole /> : <LockKeyholeOpen />}
-                  </button>
-                </div>
+              {canMove && (
+                <button
+                  className="icon exchangeGrip"
+                  aria-label={'Byt ' + day(dt).toLowerCase() + ' med en anden dag'}
+                  title="Træk eller tryk for at bytte dage"
+                  onPointerDown={(e) => start(e, dt, true)}
+                  onClick={() => show(dt, 'exchange')}
+                >
+                  <GripVertical />
+                </button>
               )}
             </article>
           )

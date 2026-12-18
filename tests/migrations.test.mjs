@@ -13,6 +13,9 @@ test('upgrade, no-op, checksum, rollback, and rerun', async () => {
     // Pre-pipeline installations already have this table and data, but no ledger.
     await pg.exec(m[0].sql)
     await pg.query('INSERT INTO households (data) VALUES ($1)', [JSON.stringify({ name: 'familie' })])
+    await pg.exec(
+      "insert into accounts(handle,hash,household) select 'existing','hash',id from households",
+    )
     assert.deepEqual(
       await migrate(client, m),
       m.map((x) => x.name),
@@ -21,6 +24,7 @@ test('upgrade, no-op, checksum, rollback, and rerun', async () => {
     const rows = async (table) => (await pg.query('select * from ' + table)).rows
     assert.equal((await rows('recipe_catalog')).length, recipes.length)
     assert.equal((await rows('households'))[0].data.name, 'familie')
+    assert.equal((await rows('accounts'))[0].person_id, null)
     await assert.rejects(migrate(client, [{ ...m[0], checksum: 'changed' }]), /edited/)
     await assert.rejects(migrate(client, []), /missing/)
     const add = { name: 'next', checksum: '1', sql: 'CREATE TABLE example (n int)' }

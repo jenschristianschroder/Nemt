@@ -145,8 +145,6 @@ strong {
 .line,
 .spread,
 .actions,
-.meta,
-.meta > span,
 .pill,
 .brand,
 .profile,
@@ -156,9 +154,6 @@ nav button,
 .row,
 .dateNav,
 .weekNav,
-.person,
-.attendees,
-.below,
 summary {
   display: flex;
   align-items: center;
@@ -166,7 +161,6 @@ summary {
 }
 .spread,
 .headerInner,
-.below,
 .weekNav,
 .dateNav {
   justify-content: space-between;
@@ -186,9 +180,7 @@ h2.line svg {
   overflow-wrap: anywhere;
 }
 .icon,
-.edit,
 .heart,
-.addPerson,
 .loading,
 .tick,
 .avatar {
@@ -196,25 +188,17 @@ h2.line svg {
   place-items: center;
   flex-shrink: 0;
 }
-.icon,
-.edit,
-.addPerson {
+.icon {
   width: 44px;
   height: 44px;
   border-radius: 50%;
 }
 .subtle,
-.icon:hover,
-.edit:hover,
-.dayFoot .icon:hover,
-.addPerson:hover {
+.icon:hover {
   background: var(--pale);
 }
 .wide {
   width: 100%;
-}
-.mobile {
-  display: none !important;
 }
 .loading {
   height: 100dvh;
@@ -284,7 +268,7 @@ nav button[aria-current]:after {
   font-size: 0.94rem;
   gap: 10px;
 }
-.profile span {
+.profile .accountName {
   max-width: 120px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -314,13 +298,6 @@ main {
 .pageTitle {
   margin-bottom: 24px;
   min-height: 48px;
-}
-.rays {
-  width: 0.68em;
-  height: 0.68em;
-  color: var(--accent);
-  vertical-align: top;
-  margin: -0.09em 0 0 0.11em;
 }
 .dateNav,
 .weekNav {
@@ -393,14 +370,6 @@ main {
   gap: 6px;
   white-space: nowrap;
 }
-.veg {
-  color: var(--ink);
-  font-size: 0.86rem;
-}
-.veg svg {
-  width: 16px;
-  height: 16px;
-}
 .dishTitle {
   font-size: clamp(2rem, 3.25vw, 2.88rem);
   font-weight: 550;
@@ -414,27 +383,6 @@ main {
   margin: 14px 0 0;
   text-wrap: pretty;
   max-width: 440px;
-}
-.meta {
-  gap: 0;
-  flex-wrap: wrap;
-  font-size: 0.975rem;
-  font-weight: 550;
-  color: var(--body);
-  margin: 24px 0 30px;
-}
-.meta > span {
-  gap: 8px;
-  white-space: nowrap;
-}
-.meta > span + span:before {
-  content: '';
-  height: 16px;
-  border-left: 1px solid var(--line);
-  margin: 0 10px 0 18px;
-}
-.meta svg {
-  color: var(--ink);
 }
 .primary,
 .outline {
@@ -478,81 +426,21 @@ main {
   height: 17px;
   width: 17px;
 }
-.columns {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 22px;
-  margin-top: 22px;
-}
-.columns > .card,
-.list,
-.prices,
 .guide aside {
   padding: 25px 28px;
   min-width: 0;
-}
-.columns button.card {
-  font-size: 1.1rem;
-}
-.edit {
-  width: 34px;
-  height: 34px;
-  background: var(--bg);
-}
-.edit svg {
-  width: 17px;
-  height: 17px;
-}
-.attendees {
-  gap: 18px;
-  flex-wrap: wrap;
-  margin: 27px 0;
-  justify-content: flex-start;
-}
-.person {
-  gap: 9px;
-  min-width: 0;
-  overflow-wrap: anywhere;
-  flex: 1;
-}
-.person small {
-  font-size: 0.81rem;
-}
-.person .avatar {
-  width: 45px;
-  height: 45px;
-}
-.addPerson {
-  border: 1.4px dashed #b6c4b8;
-  width: 40px;
-  height: 40px;
 }
 .row {
   padding: 13px 0;
   min-height: 48px;
   line-height: 1.4;
 }
-.row + .row,
-.attendance > .row {
+.row + .row {
   border-top: 1px solid var(--line);
-}
-.attendance > .row {
-  padding: 17px 0 0;
-  font-weight: 550;
-}
-.attendance > .row svg:last-child,
-.below svg:last-child {
-  width: 17px;
 }
 .task {
   font-weight: 450;
   color: var(--body);
-}
-.preparation .spread {
-  margin-bottom: 10px;
-}
-.preparation .row:last-child {
-  padding-bottom: 0;
 }
 .tick {
   width: 24px;
@@ -571,14 +459,6 @@ main {
 .strike {
   text-decoration: line-through;
   color: var(--soft);
-}
-.below {
-  margin: 22px 4px;
-  justify-content: flex-start;
-  gap: 35px;
-}
-.below button {
-  min-height: 44px;
 }
 .hint,
 .warn {
@@ -627,13 +507,11 @@ dialog::backdrop {
   font-size: 1.7rem;
 }
 .sheet h2:not(.sheetHead h2),
-.list h2,
 .guide aside h2 {
   margin: 22px 0 8px;
 }
 .sheet .primary,
-.sheet .outline,
-.prices .outline {
+.sheet .outline {
   margin-top: 14px;
   width: 100%;
 }
@@ -723,107 +601,11 @@ details[open] summary:after {
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 10px;
 }
-.day {
-  overflow: hidden;
-  border-radius: 18px;
-  display: flex;
-  flex-direction: column;
-}
-.day.today {
-  border-color: var(--ink);
-  box-shadow: inset 0 0 0 1px var(--ink);
-}
-.day.event {
-  background: var(--cream);
-}
-.dayBody {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  flex: 1;
-}
-.dayDate,
-.dayMeta,
-.dayName,
-.dayBody small,
-.empty {
-  padding: 14px 12px;
-}
-.dayDate,
-.dayFoot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.dayDate {
-  font-size: 0.925rem;
-}
-.dayDate span {
-  font-weight: 450;
-}
-.dayBody img {
-  width: 100%;
-  aspect-ratio: 1;
-  object-fit: cover;
-}
-.dayName {
-  font: 550 1.21rem/1.15 var(--serif);
-  letter-spacing: -0.025em;
-  min-height: 118px;
-  overflow-wrap: anywhere;
-}
-.dayMeta {
-  padding-top: 0;
-  font-size: 0.9rem;
-  font-weight: 450;
-}
-.dayMeta span,
-.empty,
-.dayBody small {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding-bottom: 5px;
-}
-.dayMeta svg,
-.dayBody small svg {
-  width: 17px;
-  height: 17px;
-}
-.dayFoot {
-  padding: 2px 5px 6px;
-  color: var(--soft);
-}
-.shop,
 .guideGrid {
   display: grid;
   grid-template-columns: 1.75fr 1fr;
   gap: 24px;
   align-items: start;
-}
-.list {
-  padding-top: 0;
-}
-.controls,
-.prices {
-  position: sticky;
-  top: 0;
-  background: var(--paper);
-  padding-top: 21px;
-  border-radius: 20px;
-  z-index: 1;
-}
-.controls button {
-  min-height: 44px;
-  font-size: 0.9rem;
-}
-.amount {
-  text-align: right;
-  font-size: 0.94rem;
-}
-.list .tick {
-  width: 28px;
-  height: 28px;
 }
 .result {
   white-space: pre-wrap;
@@ -893,29 +675,13 @@ details[open] summary:after {
   .outline {
     padding-inline: 16px;
   }
-  .dayName {
-    font-size: 1.04rem;
-  }
-  .dayDate {
-    font-size: 0.84rem;
-    flex-wrap: wrap;
-  }
-  .attendees {
-    gap: 12px;
-  }
-  .person {
-    flex: 1 0 42%;
-  }
   nav {
     gap: 19px;
   }
 }
 @media (max-width: 960px) {
-  .profile span {
+  .profile .accountName {
     display: none;
-  }
-  .columns > .card {
-    padding: 20px;
   }
   .hero {
     grid-template-columns: 46% 1fr;
@@ -923,23 +689,8 @@ details[open] summary:after {
   .actions button {
     font-size: 0.94rem;
   }
-  .meta > span + span:before {
-    margin: 0 6px 0 12px;
-  }
   .days {
     grid-template-columns: repeat(4, 1fr);
-  }
-  .dayName {
-    min-height: 62px;
-  }
-  .dayDate {
-    font-size: 1rem;
-  }
-  .shop {
-    grid-template-columns: 1fr;
-  }
-  .controls {
-    top: -1px;
   }
 }
 @media (max-width: 760px) {
@@ -1017,9 +768,6 @@ details[open] summary:after {
   h1 {
     font-size: 1.95rem;
   }
-  .rays {
-    width: 0.57em;
-  }
   h2 {
     font-size: 1.32rem;
   }
@@ -1044,7 +792,6 @@ details[open] summary:after {
     border-radius: 20px;
   }
   .hero,
-  .columns,
   .guideGrid {
     display: block;
   }
@@ -1075,20 +822,6 @@ details[open] summary:after {
     font-size: clamp(1.7rem, 7.3vw, 2.1rem);
     margin-top: 10px;
   }
-  .meta {
-    font-size: 0.88rem;
-    margin: 14px 0 16px;
-  }
-  .meta > span {
-    gap: 6px;
-  }
-  .meta svg {
-    width: 18px;
-    height: 18px;
-  }
-  .meta > span + span:before {
-    margin: 0 6px 0 12px;
-  }
   .actions {
     gap: 10px;
   }
@@ -1096,235 +829,10 @@ details[open] summary:after {
   .hero .outline {
     min-height: 50px;
   }
-  .swap span {
-    display: none;
-  }
-  .hero .swap {
-    padding: 0;
-    min-width: 50px;
-  }
-  .columns {
-    margin: 0;
-  }
-  .columns > .card {
-    padding: 15px 17px;
-    margin-top: 14px;
-    width: 100%;
-  }
-  .attendance {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    align-items: center;
-  }
-  .attendance > .spread {
-    width: auto;
-  }
-  .attendance h2 {
-    font:
-      650 1.04rem 'DM Sans Variable',
-      sans-serif;
-    letter-spacing: -0.02em;
-  }
-  .attendance h2 svg,
-  .attendance .edit,
-  .attendees .addPerson {
-    display: none;
-  }
-  .attendees {
-    margin: 0;
-    gap: 0;
-    justify-content: end;
-    max-width: 138px;
-  }
-  .person {
-    flex: none;
-  }
-  .person .avatar {
-    width: 37px;
-    height: 37px;
-    border: 2px solid var(--paper);
-    margin-left: -7px;
-  }
-  .person span:not(.avatar) {
-    display: none;
-  }
-  .person:first-child span:not(.avatar) {
-    display: block;
-    position: absolute;
-    left: 18px;
-    top: 60px;
-    font-size: 0.9rem;
-    max-width: 48%;
-  }
-  .person:first-child span b {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    display: block;
-  }
-  .person:first-child span small {
-    margin: 0;
-  }
-  .attendance {
-    position: relative;
-  }
-  .attendance > .row {
-    grid-column: 1/3;
-    min-height: 50px;
-    justify-content: end;
-    margin-top: 8px;
-    padding: 12px 0 0 50%;
-    font-size: 0.88rem;
-    gap: 5px;
-  }
-  .attendance > .row .grow,
-  .attendance > .row svg:first-child,
-  .attendance > .row small {
-    display: none;
-  }
-  .below {
-    flex-wrap: wrap;
-    gap: 0 18px;
-    margin: 12px 0;
-  }
-  .preparation h2.line {
-    font-size: 1.2rem;
-  }
-  .preparation .row {
-    font-size: 0.94rem;
-  }
   .days {
     display: grid;
     grid-template-columns: 1fr;
     gap: 7px;
-  }
-  .day {
-    flex-direction: row;
-    border-radius: 15px;
-  }
-  .dayBody {
-    display: grid;
-    align-items: center;
-    grid-template-columns: 54px auto 1fr;
-    column-gap: 10px;
-    padding: 8px;
-    text-align: left;
-    min-width: 0;
-  }
-  .dayBody > img {
-    grid-area: 1/1/4/2;
-    border-radius: 10px;
-  }
-  .dayName {
-    grid-area: 1/2/2/4;
-    padding: 0;
-    font:
-      650 0.96rem/1.2 'DM Sans Variable',
-      sans-serif;
-    min-height: 0;
-  }
-  .dayDate {
-    grid-area: 2/2/3/3;
-    font-size: 0.81rem;
-    padding: 0;
-    color: var(--soft);
-    font-weight: 500;
-    gap: 4px;
-  }
-  .dayMeta {
-    grid-area: 2/3/3/4;
-    display: flex;
-    flex-wrap: wrap;
-    font-size: 0.78rem;
-    gap: 7px;
-    padding: 0;
-    color: var(--soft);
-  }
-  .dayMeta span {
-    gap: 4px;
-    padding: 0;
-  }
-  .dayMeta svg {
-    width: 14px;
-  }
-  .dayBody small {
-    grid-column: 2/4;
-    padding: 0;
-    font-size: 0.8rem;
-  }
-  .dayFoot {
-    padding: 0;
-  }
-  .dayFoot button:first-child {
-    display: none;
-  }
-  .dayFoot svg {
-    width: 18px;
-  }
-  .empty {
-    grid-column: 2/4;
-    grid-row: 1;
-    padding: 0;
-  }
-  .planBtn {
-    position: fixed;
-    bottom: calc(var(--nav) + env(safe-area-inset-bottom) + 10px);
-    width: min(530px, calc(100vw - 32px));
-    z-index: 3;
-    box-shadow: 0 0 0 9px var(--bg);
-  }
-  .container:has(.planBtn) {
-    padding-bottom: 90px;
-  }
-  .desktop {
-    display: none !important;
-  }
-  .mobile {
-    display: inline-flex !important;
-  }
-  .list,
-  .prices {
-    padding: 0 15px 16px;
-  }
-  .prices {
-    padding-top: 16px;
-  }
-  .list .row {
-    gap: 4px;
-  }
-  .list .row .line {
-    gap: 10px;
-  }
-  .list .row b {
-    font-size: 0.93rem;
-  }
-  .list .row small {
-    font-size: 0.8rem;
-  }
-  .controls {
-    padding: 6px 0 10px;
-  }
-  .controls .spread {
-    flex-wrap: wrap;
-    font-size: 0.88rem;
-    gap: 5px;
-  }
-  .controls .outline {
-    min-height: 46px;
-    font-size: 0.92rem;
-    padding: 9px;
-  }
-  .controls select {
-    font-size: 0.9rem;
-  }
-  .controls .bar {
-    margin: 5px 0 10px;
-  }
-  .amount {
-    max-width: 32%;
-  }
-  .list .icon {
-    width: 37px;
   }
   dialog {
     margin: auto 0 0;
@@ -1371,38 +879,12 @@ details[open] summary:after {
     font-size: 0.76rem;
     gap: 0;
   }
-  .meta > span + span:before {
-    margin: 0 2px 0 6px;
-  }
   .heroInfo {
     padding: 14px;
   }
   .actions .primary {
     padding: 10px 8px;
     gap: 6px;
-  }
-  .meta {
-    font-size: 0.8rem;
-  }
-  .dayBody {
-    grid-template-columns: 46px auto 1fr;
-    column-gap: 6px;
-  }
-  .dayName {
-    font-size: 0.88rem;
-  }
-  .dayMeta {
-    font-size: 0.7rem;
-  }
-  .dayMeta svg {
-    display: none;
-  }
-  .attendance h2 {
-    font-size: 0.94rem;
-  }
-  .person .avatar {
-    width: 32px;
-    height: 32px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1413,54 +895,6 @@ details[open] summary:after {
   }
 }
 @media (max-width: 760px) {
-  .attendance > .spread {
-    min-height: 44px;
-  }
-  .attendance {
-    grid-template-columns: 1fr auto;
-    grid-template-areas: 'head people' 'cook extras';
-  }
-  .attendance > .spread {
-    grid-area: head;
-  }
-  .attendees {
-    grid-area: people;
-  }
-  .attendance > .row,
-  .attendance > .cookRole {
-    grid-area: extras;
-    padding: 10px 0 0;
-    margin-top: 8px;
-    align-self: stretch;
-  }
-  .attendance > .cookRole {
-    grid-area: cook;
-    justify-content: start;
-    padding-right: 6px;
-    min-width: 0;
-    gap: 7px;
-  }
-  .attendance > .cookRole svg:first-child {
-    display: block;
-  }
-  .cookRole span {
-    overflow-wrap: anywhere;
-  }
-  .attendance > .cookRole small {
-    display: none;
-  }
-  .person:first-child span:not(.avatar) {
-    display: none;
-  }
-  .attendance > .row:not(.cookRole) {
-    justify-content: end;
-  }
-  .attendance .avatar {
-    margin-left: -9px;
-  }
-  .person {
-    min-height: 44px;
-  }
   .dateNav,
   .weekNav {
     margin-left: auto;
@@ -1474,22 +908,6 @@ details[open] summary:after {
     .pageTitle {
       gap: 0;
     }
-    .dayBody {
-      padding-left: 6px;
-    }
-  }
-}
-@media (min-width: 761px) {
-  .cookRole {
-    display: none;
-  }
-}
-@media (min-width: 761px) and (max-width: 1120px) {
-  .attendees {
-    margin: 18px 0;
-  }
-  .person {
-    flex: 1 0 32%;
   }
 }
 @media (prefers-color-scheme: dark) {
@@ -1547,8 +965,7 @@ dialog:has(.mealPlanner) {
 .dinerChoices,
 .dinerChoices button,
 .recipeStats,
-.previewSkip,
-.periodChoices {
+.previewSkip {
   display: flex;
   align-items: center;
 }
@@ -1647,32 +1064,10 @@ dialog:has(.mealPlanner) {
   height: 100%;
   cursor: pointer;
 }
-.periodChoices {
-  gap: 8px;
-  margin: 10px 0 16px;
-  flex-wrap: wrap;
-}
-.periodChoices button {
-  min-height: 38px;
-  padding: 6px 13px;
-  border-radius: 20px;
-  font-size: 0.87rem;
-  color: var(--soft);
-  border: 1px solid var(--line);
-}
-.periodChoices button[aria-pressed='true'],
 .dinerChoices button[aria-pressed='true'] {
   background: var(--pale);
   color: var(--ink);
   border-color: color-mix(in srgb, var(--dark) 45%, var(--line));
-}
-.planHeading h3 {
-  font: 550 1.4rem/1.1 var(--serif);
-  letter-spacing: -0.03em;
-  margin: 0;
-}
-.planHeading + small {
-  margin-top: 0;
 }
 .planLink,
 .planDone {
@@ -1881,7 +1276,6 @@ dialog:has(.mealPlanner) {
 }
 @media (hover: hover) {
   .editDiners:hover,
-  .periodChoices button:hover,
   .dinerChoices button:hover {
     background: var(--pale);
   }
@@ -1903,21 +1297,6 @@ dialog:has(.mealPlanner) {
   .planDate > svg {
     width: 18px;
     height: 18px;
-  }
-  .periodChoices {
-    gap: 5px;
-    margin: 9px 0 8px;
-  }
-  .periodChoices button {
-    font-size: 0.78rem;
-    padding: 6px 9px;
-    min-height: 37px;
-  }
-  .planHeading {
-    gap: 4px;
-  }
-  .planHeading h3 {
-    font-size: 1.23rem;
   }
   .planLink {
     font-size: 0.84rem;
@@ -1959,18 +1338,8 @@ dialog:has(.mealPlanner) {
     float: right;
     width: 16px;
   }
-  .periodChoices {
-    gap: 4px;
-  }
-  .periodChoices button {
-    font-size: 0.74rem;
-    padding: 5px 6px;
-  }
   .planLink svg {
     display: none;
-  }
-  .planHeading h3 {
-    font-size: 1.13rem;
   }
   .planFaces .avatar {
     width: 27px;
@@ -2195,21 +1564,6 @@ dialog:has(.mealPlanner) {
     font-size: 0.76rem;
   }
 }
-.createShortcut {
-  min-height: 44px;
-  margin: -5px 0 13px;
-  font-size: 0.92rem;
-}
-.createShortcut svg:first-child {
-  background: var(--pale);
-  border-radius: 50%;
-  padding: 3px;
-  width: 26px;
-  height: 26px;
-}
-.createShortcut svg:last-child {
-  width: 17px;
-}
 
 /* Account access */
 .accountPage {
@@ -2342,123 +1696,6 @@ dialog:has(.mealPlanner) {
 }
 
 /* Family calendar */
-.familyLayout {
-  display: grid;
-  grid-template-columns: minmax(0, 1.85fr) minmax(295px, 1fr);
-  gap: 24px;
-  align-items: start;
-}
-.familyWeek {
-  padding: 0 22px;
-  min-width: 0;
-}
-.familyDay {
-  display: grid;
-  grid-template-columns: 108px minmax(0, 1fr) 42px;
-  align-items: start;
-  gap: 14px;
-  padding: 18px 0;
-  min-height: 86px;
-}
-.familyDay + .familyDay,
-.dinnerCount + .dinnerCount {
-  border-top: 1px solid var(--line);
-}
-.familyDate {
-  padding-top: 5px;
-}
-.familyDate b {
-  font-size: 1.05rem;
-  letter-spacing: -0.02em;
-}
-.familyDay.today .familyDate b {
-  background: var(--cream);
-  color: var(--alert);
-  border-radius: 8px;
-  padding: 3px 7px;
-  margin-left: -7px;
-}
-.familyDay.today .familyDate small {
-  font-weight: 650;
-  color: var(--alert);
-}
-.dayActivities {
-  display: grid;
-  gap: 6px;
-  min-width: 0;
-}
-.activity,
-.dayEmpty {
-  min-height: 46px;
-  padding: 9px 12px;
-  width: 100%;
-  overflow-wrap: anywhere;
-  line-height: 1.38;
-  min-width: 0;
-}
-.activity {
-  border-left: 4px solid #91b5a0;
-  border-radius: 5px 14px 14px 5px;
-  background: var(--pale);
-  color: var(--ink);
-}
-.activity strong {
-  font-size: 0.87em;
-  margin-right: 5px;
-  font-variant-numeric: tabular-nums;
-}
-.activity svg {
-  vertical-align: middle;
-  width: 1em;
-  margin-left: 6px;
-}
-.activity small {
-  color: var(--body);
-}
-.activity.color2 {
-  background: var(--cream);
-  border-color: #e49e75;
-}
-.activity.color4 {
-  background: color-mix(in srgb, #eaba55 16%, var(--paper));
-  border-color: #eaba55;
-}
-.activity.color0 {
-  background: color-mix(in srgb, #a99ad5 19%, var(--paper));
-  border-color: #a99ad5;
-}
-.activity.color1 {
-  background: color-mix(in srgb, #79acd0 16%, var(--paper));
-  border-color: #79acd0;
-}
-.dayEmpty {
-  font-weight: 450;
-  color: var(--soft);
-  font-size: 0.92rem;
-}
-.dayEmpty:hover {
-  background: var(--bg);
-  border-radius: 12px;
-}
-.familyDinner {
-  padding: 24px;
-  overflow-wrap: anywhere;
-}
-.familyDinner p {
-  font-size: 0.94rem;
-}
-.dinnerCount {
-  padding: 10px 0;
-  font-size: 0.96rem;
-}
-.dinnerCount small svg {
-  width: 1em;
-  vertical-align: middle;
-}
-.familyDinner .primary {
-  width: 100%;
-  margin-top: 14px;
-}
 .familyChoices {
   display: flex;
   gap: 7px;
@@ -2483,13 +1720,6 @@ dialog:has(.mealPlanner) {
   border-color: var(--dark);
   color: var(--ink);
 }
-.familyChoices.filters {
-  margin-bottom: 20px;
-}
-.familyChoices.filters button[aria-pressed='true'] {
-  background: #174f39;
-  color: #fff;
-}
 .familyChoices button:has(.avatar) {
   padding-left: 6px;
 }
@@ -2511,23 +1741,10 @@ dialog:has(.mealPlanner) {
 .reviewActivity .warn {
   padding: 6px 8px;
 }
-.familyDinner .planLink {
-  min-height: 36px;
-}
 .profile > span:not(.avatar) {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.dayAgenda {
-  width: 100%;
-  border-radius: 16px;
-  padding: 14px 18px;
-  background: var(--pale);
-  margin-bottom: 14px;
-}
-.dayAgenda small {
-  color: var(--body);
 }
 .familyHint {
   padding: 4px 0 8px;
@@ -2638,71 +1855,11 @@ dialog:has(.mealPlanner) {
     gap: 6px;
     padding: 0 3px;
   }
-  .profile span {
+  .profile .accountName {
     display: none;
   }
 }
-@media (max-width: 900px) {
-  .familyLayout {
-    grid-template-columns: 1fr;
-    gap: 16px;
-  }
-  .familyWeek {
-    padding: 0 14px;
-  }
-  .familyDay {
-    grid-template-columns: 86px minmax(0, 1fr) 36px;
-    gap: 8px;
-    min-height: 74px;
-    padding: 13px 0;
-  }
-  .familyDay .icon {
-    width: 36px;
-  }
-  .familyDinner {
-    padding: 18px;
-  }
-}
 @media (max-width: 760px) {
-  .addPlans {
-    width: 100%;
-    margin-top: 6px;
-  }
-  .familyChoices.filters {
-    margin: 0 0 14px;
-    gap: 6px;
-  }
-  .familyChoices.filters button {
-    font-size: 0.85rem;
-    padding: 5px 9px;
-  }
-  .familyChoices.filters button:has(.avatar) {
-    padding-left: 5px;
-  }
-  .familyChoices.filters .avatar {
-    width: 24px;
-    height: 24px;
-  }
-  .familyDay {
-    grid-template-columns: 76px minmax(0, 1fr) 34px;
-  }
-  .familyDate b {
-    font-size: 0.94rem;
-  }
-  .familyDate small {
-    font-size: 0.78rem;
-  }
-  .activity,
-  .dayEmpty {
-    font-size: 0.91rem;
-    padding: 8px;
-  }
-  .activity small {
-    font-size: 0.8rem;
-  }
-  .activity strong {
-    display: block;
-  }
   nav {
     padding-inline: 8px;
   }
@@ -2712,26 +1869,6 @@ dialog:has(.mealPlanner) {
   }
 }
 @media (max-width: 380px) {
-  .familyDay {
-    grid-template-columns: minmax(0, 1fr) 38px;
-    gap: 4px;
-  }
-  .familyDate {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .dayActivities:has(.activity) {
-    grid-row: 2;
-    grid-column: 1/-1;
-  }
-  .dayActivities:has(.dayEmpty) {
-    display: none;
-  }
-  .familyDay .icon {
-    grid-row: 1;
-    grid-column: 2;
-  }
   .familyPair {
     grid-template-columns: 1fr;
   }
@@ -2749,40 +1886,15 @@ body:has(.days.dragging) .toast {
   border-color: transparent;
 }
 /* Swap dishes between planned dates. Only the handle takes over touch scrolling. */
-.exchangeTip {
-  margin: 0 0 12px;
-  color: var(--soft);
-  font-size: 0.88rem;
-  line-height: 1.45;
-}
-.exchangeTip svg {
-  vertical-align: middle;
-  color: var(--ink);
-}
 .exchangeGrip {
   touch-action: none;
   -webkit-touch-callout: none;
   cursor: grab;
   color: var(--ink);
 }
-.dayBody,
 .exchangeGrip {
   -webkit-user-select: none;
   user-select: none;
-}
-.dayBody img {
-  -webkit-user-drag: none;
-}
-@media (hover: hover) and (pointer: fine) {
-  .day:has(.exchangeGrip) .dayBody {
-    cursor: grab;
-  }
-}
-@media (min-width: 761px) {
-  .dayFoot .icon {
-    min-width: 0;
-    flex: 0 1 44px;
-  }
 }
 .days.dragging button {
   cursor: grabbing;
@@ -2836,15 +1948,11 @@ body:has(.days.dragging) .toast {
   vertical-align: middle;
   margin-inline: 2px;
 }
-.exchangeLink,
 .exchangeSummary {
   padding: 12px 14px;
   border-radius: 16px;
   background: var(--pale);
   color: var(--ink);
-}
-.exchangeLink {
-  margin-bottom: 16px;
 }
 .exchangeOptions {
   margin-top: 10px;
@@ -2873,31 +1981,6 @@ body:has(.days.dragging) .toast {
   min-height: 44px;
   text-decoration: underline;
   text-underline-offset: 3px;
-}
-@media (max-width: 760px) {
-  .exchangeTip {
-    font-size: 0.82rem;
-  }
-  .dayFoot .exchangeGrip {
-    order: 2;
-    width: 40px;
-  }
-  .dayFoot .exchangeGrip svg {
-    width: 22px;
-    height: 22px;
-  }
-  .dayFoot:has(.exchangeGrip) .icon:last-child {
-    width: 36px;
-  }
-  .days .dayBody {
-    padding-right: 0;
-  }
-  .dayMeta {
-    column-gap: 6px;
-  }
-  body:has(.planBtn) .toast {
-    bottom: calc(var(--nav) + env(safe-area-inset-bottom) + 78px);
-  }
 }
 
 .removeDinner {
