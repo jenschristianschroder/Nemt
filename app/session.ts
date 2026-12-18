@@ -11,6 +11,8 @@ type Snapshot = {
   ai: boolean
 }
 type Saved = { s: Data; base: Snapshot }
+const personalEdits = ({ s, base }: Saved) =>
+  !same(s.attendance, base.data.attendance) || !same(s.ratings, base.data.ratings)
 const expiredEvent = 'nemt-session-expired'
 const waiting = 'Venter på synkronisering'
 
@@ -127,13 +129,15 @@ export function useFamily(expiresAt: number) {
       // A different device may have switched profiles while this one was offline.
       // Keep shared edits, but never replay another person's pending answers.
       const changedProfile =
-        previous &&
-        previous.base.personId !== row.personId &&
-        !same(previous.s.attendance, previous.base.data.attendance)
+        previous && previous.base.personId !== row.personId && personalEdits(previous)
       if (previous && changedProfile) {
         previous = {
           base: previous.base,
-          s: { ...previous.s, attendance: previous.base.data.attendance },
+          s: {
+            ...previous.s,
+            attendance: previous.base.data.attendance,
+            ratings: previous.base.data.ratings,
+          },
         }
       }
       if (previous) {
@@ -147,7 +151,7 @@ export function useFamily(expiresAt: number) {
         }
         save({ s: data, base: row })
       } else save({ s: row.data, base: row })
-      message(changedProfile ? 'Profilen er ændret. Dit svar blev ikke delt. Tjek Min profil.' : '')
+      message(changedProfile ? 'Profilen er ændret. Dine svar blev ikke delt. Tjek Min profil.' : '')
     } catch (e) {
       if (stopped.current) return
       message((e as { status?: number }).status ? (e as Error).message : 'Offline · Gemt på enheden')
@@ -200,8 +204,8 @@ export function useFamily(expiresAt: number) {
     async chooseProfile(personId: string | null) {
       const current = ref.current
       if (!current) return
-      if (!same(current.s.attendance, current.base.data.attendance))
-        throw Object.assign(Error('Vent, til dit svar er synkroniseret, før du skifter profil.'), {
+      if (personalEdits(current))
+        throw Object.assign(Error('Vent, til dine svar er synkroniseret, før du skifter profil.'), {
           status: 409,
         })
       await post({ action: 'profile', handle: current.base.handle, personId })

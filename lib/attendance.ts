@@ -18,8 +18,8 @@ export function answerDinner(s: Data, d: string, person: string, answer: Reply |
 }
 
 export function onlyMyReplies(
-  before: Data['attendance'] = {},
-  after: Data['attendance'] = {},
+  before: Data['attendance'] | Data['ratings'] = {},
+  after: Data['attendance'] | Data['ratings'] = {},
   me: string | null,
 ) {
   return Object.keys({ ...before, ...after }).every((d) =>

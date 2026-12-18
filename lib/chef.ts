@@ -165,7 +165,7 @@ export function openAIRequest(data: RequestData) {
     text: format(selection),
     instructions:
       base +
-      ' Vælg ét nummer fra options pr. dag i rækkefølge. Forslag er rangeret efter familiens præferencer og de sidste fire uger. Prioritér variation, favoritter, fælles råvarer og højst 25 minutter på hverdage. Ved quick vælges en hurtig ret med kort aktiv tid, ved reheat en ret der kan genopvarmes i portioner. Undgå lessOften. Respektér kost og allergier. Forklar kort eller besvar spørgsmålet. Ved selskab koordinér serveringstid og forberedelser.',
+      ' Vælg ét nummer fra options pr. dag i rækkefølge. Forslag er rangeret efter familiens præferencer og de sidste fire uger. Bland et par favoritter med nye retter. Vælg gerne retter der bruger de samme friske råvarer, og variér tilbehøret. Sigt efter højst 25 minutter på hverdage. Ved quick vælges en hurtig ret med kort aktiv tid, ved reheat en ret der kan genopvarmes i portioner. Undgå lessOften. Respektér kost og allergier. Forklar kort eller besvar spørgsmålet. Ved selskab koordinér serveringstid og forberedelser.',
     input: JSON.stringify({
       ...rest,
       days,

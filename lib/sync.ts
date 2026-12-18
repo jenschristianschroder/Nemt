@@ -26,17 +26,20 @@ export function reconcile(base: Data, local: Data, remote: Data) {
   // Merge by date or recipe even when upgrading older household snapshots.
   const normalize = (s: Data) => ({
     ...s,
-    // Two people can send the first replies for the same date concurrently.
-    ...(base.attendance || local.attendance || remote.attendance
-      ? {
-          attendance: Object.fromEntries(
-            Object.keys({ ...base.attendance, ...local.attendance, ...remote.attendance }).map((d) => [
-              d,
-              s.attendance?.[d] || {},
+    // Merge the first answers for a day or recipe per person, even on older snapshots.
+    ...Object.fromEntries(
+      (['attendance', 'ratings'] as const)
+        .filter((key) => base[key] || local[key] || remote[key])
+        .map((key) => [
+          key,
+          Object.fromEntries(
+            Object.keys({ ...base[key], ...local[key], ...remote[key] }).map((id) => [
+              id,
+              s[key]?.[id] || {},
             ]),
           ),
-        }
-      : {}),
+        ]),
+    ),
     ...Object.fromEntries(
       (['skipped', 'custom', 'feedback', 'calendar'] as const)
         .filter((k) => base[k] || local[k] || remote[k])
@@ -60,7 +63,9 @@ export function reconcile(base: Data, local: Data, remote: Data) {
     }
   }
   const result = schema.safeParse(
-    merge(normalize(base), normalize(local), normalize({ ...remote, meals: incoming })),
+    same(base, local)
+      ? remote
+      : merge(normalize(base), normalize(local), normalize({ ...remote, meals: incoming })),
   )
   return { data: result.success ? result.data : local, conflict: conflict || !result.success }
 }

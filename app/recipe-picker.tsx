@@ -11,6 +11,7 @@ import {
   Sparkles,
   X,
 } from 'lucide-react'
+import { reasonFor, recommendations } from '../lib/suggestions'
 import { attendees } from '../lib/clientChef'
 import {
   generatedRecipe,
@@ -27,7 +28,6 @@ import {
   elapsed,
   format,
   quantity,
-  rank,
   recipeFor,
   restrictions,
   type Data,
@@ -397,7 +397,7 @@ export function RecipePicker({
   const [tab, show] = useState(favourites ? 1 : 0)
   const [offset, more] = useState(0),
     [term, search] = useState('')
-  const available = rank(s, meal, d, '', used).filter(
+  const available = recommendations(s, d, meal, '', used).filter(
     (id) =>
       (!exclude || id !== meal.recipe) &&
       (!meal.party || elapsed(s, { ...meal, recipe: id }) <= meal.party.allow),
@@ -454,6 +454,8 @@ export function RecipePicker({
           />
           {list.map((id) => {
             const r = recipeFor(s, id)
+            const reason =
+              tab === 0 && !term && !meal.party ? reasonFor(s, d, { ...meal, recipe: id }, s.meals) : ''
             return (
               <div className="pickRow" key={id}>
                 <button className="row grow" onClick={() => choose(id)}>
@@ -464,6 +466,7 @@ export function RecipePicker({
                       {elapsed(s, { ...meal, recipe: id })} min. · {r.vegan ? 'Vegansk' : 'Vegetarisk'}
                       {s.custom?.[id] ? ' · AI' : ''}
                     </small>
+                    {reason && <small>{reason}</small>}
                   </span>
                 </button>
                 <button

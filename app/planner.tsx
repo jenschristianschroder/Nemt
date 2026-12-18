@@ -1,6 +1,8 @@
 'use client'
 import { useState, useEffect, useRef } from 'react'
 import {
+  ThumbsUp,
+  ThumbsDown,
   Sunset,
   Sparkles,
   CalendarDays,
@@ -30,8 +32,10 @@ import {
   ListChecks,
 } from 'lucide-react'
 import { NewRecipe, RecipePicker, Sources } from './recipe-picker'
+import { batchDishes } from '../lib/suggestions'
 import { photo, foods } from '../lib/recipes'
 import {
+  rateRecipe,
   type Meal,
   type Data,
   type Person,
@@ -352,6 +356,39 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
       {m.step ? 'Fortsæt madlavning' : 'Start madlavning'}
     </button>
   )
+  const vote = s.ratings?.[m.recipe]?.[me]
+  const rating = me ? (
+    <div className="rating" role="group" aria-label="Min vurdering">
+      <span className="grow">
+        <b>Min vurdering</b>
+        <small aria-live="polite">
+          {vote
+            ? vote === 'up'
+              ? 'Foreslå oftere'
+              : 'Foreslå sjældnere'
+            : 'Bruges, når du spiser med'}
+        </small>
+      </span>
+      {(['up', 'down'] as const).map((value) => {
+        const Icon = value === 'up' ? ThumbsUp : ThumbsDown
+        return (
+          <button
+            key={value}
+            className="icon"
+            aria-pressed={vote === value}
+            aria-label={value === 'up' ? 'Jeg kan lide retten' : 'Retten er ikke noget for mig'}
+            onClick={() => save(rateRecipe(s, m.recipe, me, value))}
+          >
+            <Icon />
+          </button>
+        )
+      })}
+    </div>
+  ) : (
+    <button className="planLink" onClick={() => open('settings')}>
+      Vælg din profil for at vurdere retten <ChevronRight />
+    </button>
+  )
   const ingredients = (
     <div>
       <h2>Ingredienser</h2>
@@ -619,7 +656,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
           (m.left ||
             (!s.skipped?.[plus(d, 1)] &&
               !protectedMeal(s.meals[plus(d, 1)] || dinner(s, m.recipe)) &&
-              [1, 5, 11].includes(m.recipe))) && (
+              batchDishes.has(m.recipe))) && (
             <button
               className="row wide"
               onClick={() => {
@@ -636,7 +673,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
               {tick(!!m.left)}
               <span>
                 Lav ekstra til i morgen
-                <small>Erstatter morgendagens ret. Vælg karry, dahl eller bønner i tomat.</small>
+                <small>Erstatter morgendagens ret. Lav en større portion i dag.</small>
               </span>
             </button>
           )}
@@ -1087,6 +1124,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
               <p>
                 {info.time} min. i alt · {info.active} min. aktiv tid
               </p>
+              {rating}
               <Notices s={s} m={m} full />
               {ingredients}
               <h2>Sådan gør du</h2>
@@ -1181,6 +1219,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
             ))}
           {panel === 'done' && (
             <>
+              {rating}
               <p>{storage}</p>
               <button
                 className="primary wide"

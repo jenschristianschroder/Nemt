@@ -110,6 +110,8 @@ const match = z.object({
   terms: word,
   until: word,
 })
+const rating = z.enum(['up', 'down'])
+export type Rating = z.infer<typeof rating>
 const reply = z.enum(['home', 'out', 'late', 'cook'])
 export type Reply = z.infer<typeof reply>
 const mapKey = z
@@ -137,12 +139,19 @@ export const schema = z
         generatedRecipe,
       )
       .optional(),
+    ratings: z.record(z.string().regex(/^(0|[1-9]\d{0,15})$/), z.record(id, rating)).optional(),
     feedback: z.record(id, z.number().int().min(0).max(8)).optional(),
     suggest: z.record(id, word),
     settings: z.object({ store: word, mode: word, dinnerTime: timeOfDay.optional() }),
   })
   .superRefine((s, c) => {
     if (s.people.a?.type !== 'home') c.addIssue({ code: 'custom', message: 'Husstand mangler' })
+    for (const [recipe, votes] of Object.entries(s.ratings || {})) {
+      if (!mainIds.includes(Number(recipe)) && !s.custom?.[recipe])
+        c.addIssue({ code: 'custom', message: 'Ukendt ret i vurderinger' })
+      if (Object.keys(votes).some((k) => !s.people[k] || s.people[k].type === 'once'))
+        c.addIssue({ code: 'custom', message: 'Ugyldig profil til vurdering' })
+    }
     for (const answers of Object.values(s.attendance || {})) {
       if (Object.keys(answers).some((k) => !s.people[k] || s.people[k].type === 'once'))
         c.addIssue({ code: 'custom', message: 'Ugyldig profil til aftensmad' })
@@ -321,8 +330,37 @@ export function restrictions(s: Data, m: Meal) {
   }
   return { blocks: [...blocks], unknown: [...unknown] }
 }
-export function rank(s: Data, m: Meal, d: string, goal = '', used: number[] = []) {
-  const ppl = m.people.map((k) => s.people[k])
+export function rateRecipe(s: Data, recipe: number, person: string, value: Rating): Data {
+  const ratings = { ...s.ratings }
+  const votes = { ...ratings[recipe] }
+  if (votes[person] === value) delete votes[person]
+  else votes[person] = value
+  if (Object.keys(votes).length) ratings[recipe] = votes
+  else delete ratings[recipe]
+  return { ...s, ratings }
+}
+
+export function votesFor(s: Data, m: Meal, recipe: number) {
+  let up = 0,
+    down = 0
+  for (const id of m.people) {
+    if (m.skip.includes(id)) continue
+    const vote = s.ratings?.[recipe]?.[id]
+    if (vote === 'up') up++
+    if (vote === 'down') down++
+  }
+  return { up, down }
+}
+
+export function rank(
+  s: Data,
+  m: Meal,
+  d: string,
+  goal = '',
+  used: number[] = [],
+  adjustment?: (recipe: number, time: number) => number,
+) {
+  const ppl = m.people.filter((k) => !m.skip.includes(k)).map((k) => s.people[k])
   const w = monday(d),
     history = recent(s, d)
   // Rotate equally suitable meals across calendar dates, including a family's very first week.
@@ -333,7 +371,11 @@ export function rank(s: Data, m: Meal, d: string, goal = '', used: number[] = []
       const r = recipeFor(s, id),
         keys = Object.keys(r.ingredients),
         text = r.title.toLowerCase() + ',' + tags(keys)
+      const { up, down } = votesFor(s, m, id)
+      // A shared heart is a bookmark. Give diners' individual votes more weight.
       let score =
+        Math.min(up, 2) * 9 -
+        Math.min(down, 2) * 32 +
         (Object.values(s.suggest).some((x) => x.trim() && text.includes(x.trim().toLowerCase()))
           ? 9
           : 0) +
@@ -341,8 +383,7 @@ export function rank(s: Data, m: Meal, d: string, goal = '', used: number[] = []
         (s.feedback?.[id] || 0) * 5 +
         Math.sin(dayNumber * 3.731 + id * 7.93) -
         (history.has(id) ? 60 : 0) -
-        (used.includes(id) ? 50 : 0) +
-        keys.filter((k) => used.some((v) => recipeFor(s, v).ingredients[k])).length * 0.5
+        (used.includes(id) ? 50 : 0)
       for (const p of ppl)
         score +=
           (p.confidence === 'Nybegynder' && r.quick ? 2 : 0) +
@@ -352,7 +393,9 @@ export function rank(s: Data, m: Meal, d: string, goal = '', used: number[] = []
       if (goal === 'Gør det billigere') score += [1, 5, 11].includes(id) ? 9 : -keys.length
       if (goal === 'Brug det, vi har') score += keys.filter((k) => s.pantry[w + ':' + k] > 0).length * 6
       if (goal === 'Lav energi' && r.quick) score += 25
-      if (elapsed(s, { ...m, recipe: id }) > (m.party?.allow || 25)) score -= 15
+      const time = elapsed(s, { ...m, recipe: id })
+      if (time > (m.party?.allow || 25)) score -= 15
+      if (adjustment) score += adjustment(id, time)
       return { id, score }
     })
     .sort((a, b) => b.score - a.score)
