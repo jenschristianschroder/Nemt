@@ -127,6 +127,10 @@ export const schema = z
     skipped: z.record(z.iso.date(), z.literal(true)).optional(),
     pantry: z.record(mapKey, qty),
     bought: z.record(mapKey, qty),
+    // Preferred destinations for part of a weekly purchase. The total stays in bought.
+    purchasedFor: z
+      .record(mapKey, z.array(z.tuple([z.union([z.iso.date(), z.literal('manual')]), qty])).max(8))
+      .optional(),
     manual: z.record(mapKey, item),
     matches: z.record(mapKey, match),
     likes: z.record(id, z.boolean()),

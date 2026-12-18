@@ -20,7 +20,6 @@ import {
   Users,
 } from 'lucide-react'
 import {
-  date,
   day,
   elapsed,
   monday,
@@ -52,32 +51,12 @@ import {
 import { chef } from '../lib/clientChef'
 import { RecipePicker } from './recipe-picker'
 import { photo } from '../lib/recipes'
-import { Avatar, tick } from './ui'
+import { Avatar, tick, shortDate, DateField } from './ui'
 import { ProfileForm } from './settings'
 
-const shortDate = (d: string) => date(d, { day: 'numeric', month: 'short' })
 const rangeLabel = (days: string[]) =>
   days.length === 1 ? shortDate(days[0]) : shortDate(days[0]) + ' – ' + shortDate(days.at(-1)!)
 const countLabel = (n: number) => (n === 1 ? '1 middag' : n + ' middage')
-
-function DateField({
-  label,
-  value,
-  change,
-}: {
-  label: string
-  value: string
-  change: (value: string) => void
-}) {
-  return (
-    <label className="planDate">
-      <CalendarDays />
-      <span>{label}</span>
-      <b>{value && value.length === 10 ? shortDate(value) + ' ' + value.slice(0, 4) : 'Vælg dato'}</b>
-      <input type="date" aria-label={label} value={value} onChange={(e) => change(e.target.value)} />
-    </label>
-  )
-}
 
 function Faces({ people, selected }: { people: Data['people']; selected: string[] }) {
   return (
@@ -190,7 +169,7 @@ export function Proposal({
   w: string
   now: string
   ai: boolean
-  commit: (v: Data, start: string) => void
+  commit: (v: Data, start: string, end: string) => void
 }) {
   const [initial] = useState(live)
   const [start, setStart] = useState(w === monday(now) ? now : w)
@@ -399,6 +378,7 @@ export function Proposal({
         feedback: rejected(live, dismissed),
       },
       start,
+      end,
     )
   }
   function openPicker(d: string) {
@@ -950,7 +930,7 @@ export function Proposal({
             </>
           )}
           {monday(start) !== monday(end) && (
-            <small>Madplan og indkøb vises én uge ad gangen. Skift uge med pilene.</small>
+            <small>Indkøb samler hele perioden. Skift uge med pilene i Madplan.</small>
           )}
         </>
       )}

@@ -89,6 +89,8 @@ import { ExchangePicker, MealDays } from './meal-exchange'
 import { Family, Agenda } from './family'
 import { MyReply, ReviewDinner, ReviewLink } from './attendance'
 import { dinnerTime } from '../lib/attendance'
+import { type Trip, wholeWeek } from '../lib/trip'
+import { useShoppingTrip } from './trip'
 import { Shop } from './shop'
 import { same } from '../lib/sync'
 import { chef } from '../lib/clientChef'
@@ -132,9 +134,10 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
       : ''
   const [calendarFilter, filterCalendar] = useState('')
   useEffect(() => filterCalendar(''), [me])
+  const [trip, rememberTrip] = useShoppingTrip(base.id, base.handle)
   const [now, setNow] = useState(today),
     [d, select] = useState(now),
-    [w, setWeek] = useState(monday(now)),
+    [w, setAnchor] = useState(monday(trip?.start || now)),
     [tab, setTab] = useState(0),
     [panels, stack] = useState<Panel[]>([]),
     [cooking, cook] = useState(false),
@@ -219,6 +222,20 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
   }
   const change = (patch: Partial<Meal>, state = s) =>
     !!state.meals[d] && saveDinner(d, { ...m, ...patch }, state)
+  function setWeek(next: string) {
+    if (next !== w) {
+      rememberTrip(undefined)
+      scroll.current[2] = 0
+    }
+    setAnchor(next)
+  }
+  function selectTrip(value: Trip) {
+    const next = monday(value.start)
+    rememberTrip(same(value, wholeWeek(next)) ? undefined : value)
+    setAnchor(next)
+    scroll.current[2] = 0
+    area.current?.scrollTo(0, 0)
+  }
   function navigate(i: number, when = now) {
     tell('')
     scroll.current[tab] = area.current?.scrollTop || 0
@@ -973,7 +990,16 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
               tell={tell}
             />
           ) : (
-            <Shop s={s} w={w} setWeek={setWeek} save={save} online tell={tell} />
+            <Shop
+              trip={trip}
+              selectTrip={selectTrip}
+              s={s}
+              w={w}
+              setWeek={setWeek}
+              save={save}
+              online
+              tell={tell}
+            />
           )}
         </div>
       </main>
@@ -1183,10 +1209,10 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
               w={w}
               now={now}
               ai={base.ai}
-              commit={(v, start) => {
+              commit={(v, start, end) => {
                 if (save(v)) {
                   setTab(1)
-                  setWeek(monday(start))
+                  selectTrip({ start, end, omit: [], manual: true })
                   select(start)
                   area.current?.scrollTo(0, 0)
                   close()

@@ -1,5 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { X, ChevronLeft, Check, Minus, Plus, ChevronRight, Leaf, TriangleAlert } from 'lucide-react'
+import {
+  CalendarDays,
+  X,
+  ChevronLeft,
+  Check,
+  Minus,
+  Plus,
+  ChevronRight,
+  Leaf,
+  TriangleAlert,
+} from 'lucide-react'
 import { type Data, type Meal, restrictions, day, date, plus } from '../lib/model'
 export function Avatar({ id, name }: { id: string; name: string }) {
   const col = ['#f5d6be', '#d5e6d9', '#f9e3ac', '#e0def4', '#f8c7b9', '#d9e7ea'][id.charCodeAt(0) % 6]
@@ -122,6 +132,26 @@ export function Notices({ s, m, full = false }: { s: Data; m: Meal; full?: boole
     </>
   )
 }
+export const shortDate = (d: string) => date(d, { day: 'numeric', month: 'short' })
+export function DateField({
+  label,
+  value,
+  change,
+}: {
+  label: string
+  value: string
+  change: (value: string) => void
+}) {
+  return (
+    <label className="planDate">
+      <CalendarDays />
+      <span>{label}</span>
+      <b>{value && value.length === 10 ? shortDate(value) + ' ' + value.slice(0, 4) : 'Vælg dato'}</b>
+      <input type="date" aria-label={label} value={value} onChange={(e) => change(e.target.value)} />
+    </label>
+  )
+}
+
 export function WeekNav({
   w,
   change,
