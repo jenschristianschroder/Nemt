@@ -116,7 +116,12 @@ export function ReviewLink({ s, d, review }: DayProps & { review: (date: string)
   )
 }
 
-function ShoppingChanges({ s, d, next }: DayProps & { next: Data }) {
+export function ShoppingChanges({
+  s,
+  d,
+  next,
+  label = 'Indkøb',
+}: DayProps & { next: Data; label?: string }) {
   const w = monday(d)
   const items = (data: Data) => new Map(shopping(data, w).map((item) => [item.key, item]))
   const before = items(s)
@@ -139,7 +144,7 @@ function ShoppingChanges({ s, d, next }: DayProps & { next: Data }) {
   const to = next.meals[d] ? details(next, d).portionsMain : 0
   return (
     <div className="replyShopping">
-      <strong>Indkøb</strong>
+      <strong>{label}</strong>
       {from !== to && (
         <small>
           {format(from)} → {format(to)} portioner

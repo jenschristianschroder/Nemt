@@ -1,6 +1,7 @@
 'use client'
 import { useState, useEffect, useRef } from 'react'
 import {
+  Zap,
   ThumbsUp,
   ThumbsDown,
   Sunset,
@@ -31,6 +32,8 @@ import {
   PartyPopper,
   ListChecks,
 } from 'lucide-react'
+import { EasyOptions, EasyReview } from './easy'
+import { type EasyChoice, type ReplacedDinner, easyMeal, undoEasy } from '../lib/easy'
 import { NewRecipe, RecipePicker, Sources } from './recipe-picker'
 import { batchDishes } from '../lib/suggestions'
 import { photo, foods } from '../lib/recipes'
@@ -95,6 +98,8 @@ import { Shop } from './shop'
 import { same } from '../lib/sync'
 import { chef } from '../lib/clientChef'
 type Panel =
+  | 'easy'
+  | 'easyReview'
   | 'weekMore'
   | 'adjust'
   | 'settings'
@@ -142,7 +147,8 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
     [panels, stack] = useState<Panel[]>([]),
     [cooking, cook] = useState(false),
     [draft, setDraft] = useState<Meal>(),
-    [toast, tell] = useState<string | MealExchange | RemovedDinner>(''),
+    [easyChoice, setEasyChoice] = useState<EasyChoice>(),
+    [toast, tell] = useState<string | MealExchange | RemovedDinner | ReplacedDinner>(''),
     [time, clock] = useState(Date.now),
     [person, edit] = useState(''),
     [guestDraft, staged] = useState<Record<string, Person>>({})
@@ -206,9 +212,9 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
       tell(undo ? 'Ombytningen er fortrudt' : { ...pair, expected: result.data.meals })
     }
   }
-  function undoChange(action: MealExchange | RemovedDinner) {
-    if (!('removed' in action)) return exchange(action, true)
-    const restored = restoreDinner(s, action)
+  function undoChange(action: MealExchange | RemovedDinner | ReplacedDinner) {
+    if ('from' in action) return exchange(action, true)
+    const restored = 'replacement' in action ? undoEasy(s, action) : restoreDinner(s, action)
     if (!restored) return tell('Madplanen er ændret. Middagen kunne ikke gendannes.')
     if (save(restored)) tell('Middagen er gendannet')
   }
@@ -455,6 +461,11 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
       }}
     />
   )
+  const easyButton = d === now && easyMeal(s, d) && (
+    <button className="easyTonight line" onClick={() => open('easy')}>
+      <Zap /> Gør det nemt i aften
+    </button>
+  )
   const tonight = (
     <>
       <div className="pageTitle spread">
@@ -471,6 +482,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
               <Plus />
               Tilføj en ret
             </button>
+            {easyButton}
           </section>
           <div className="nightRows">
             {reply}
@@ -482,6 +494,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
           <article className="hero card">
             <div className="heroPic">
               <img src={photo(m.recipe)} alt={r.title} />
+              {easyButton}
               <button
                 className={'heart icon ' + (fav ? 'fav' : '')}
                 aria-pressed={!!fav}
@@ -889,6 +902,8 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
     </section>
   )
   const title: Record<Panel, string> = {
+    easy: 'Gør det nemt i aften',
+    easyReview: easyChoice?.swap ? 'Byt med en anden dag' : 'I aften',
     guest: 'Deltagere og kok',
     add: person ? 'Redigér profil' : 'Tilføj gæst',
     exchange: 'Byt med en anden dag',
@@ -1007,6 +1022,29 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
         <Sheet key={panel} title={title[panel]} back={back} prev={panels.length > 1}>
           {panel === 'settings' && <Settings family={family} save={save} tell={tell} />}
           {panel === 'weekMore' && weekMore}
+          {panel === 'easy' && (
+            <EasyOptions
+              s={s}
+              d={d}
+              choose={(choice) => {
+                setEasyChoice(choice)
+                open('easyReview')
+              }}
+            />
+          )}
+          {panel === 'easyReview' && easyChoice && (
+            <EasyReview
+              s={s}
+              now={now}
+              choice={easyChoice}
+              commit={({ data, undo }) => {
+                if (save(data)) {
+                  close()
+                  tell(undo)
+                }
+              }}
+            />
+          )}
           {panel === 'adjust' && (
             <ReviewDinner
               s={s}
@@ -1303,11 +1341,13 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
         ) : (
           <div className="toast exchangeToast" role="status">
             <span>
-              {'removed' in toast
-                ? 'Middag fjernet · ' + day(toast.date)
-                : (monday(toast.from) === monday(toast.to)
-                    ? day(toast.from) + ' og ' + day(toast.to).toLowerCase()
-                    : date(toast.from) + ' og ' + date(toast.to)) + ' er byttet'}
+              {'replacement' in toast
+                ? 'Ny ret til i aften'
+                : 'removed' in toast
+                  ? 'Middag fjernet · ' + day(toast.date)
+                  : (monday(toast.from) === monday(toast.to)
+                      ? day(toast.from) + ' og ' + day(toast.to).toLowerCase()
+                      : date(toast.from) + ' og ' + date(toast.to)) + ' er byttet'}
             </span>
             <button onClick={() => undoChange(toast)}>Fortryd</button>
           </div>

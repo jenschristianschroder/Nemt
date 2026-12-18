@@ -1110,3 +1110,162 @@
     padding: 12px;
   }
 }
+
+/* A lighter dinner for tonight */
+.easyTonight {
+  min-height: 44px;
+  padding: 10px 15px;
+  gap: 7px;
+  font-size: 0.9rem;
+  font-weight: 650;
+  border-radius: 24px;
+  line-height: 1.2;
+}
+.heroPic .easyTonight {
+  position: absolute;
+  bottom: 14px;
+  left: 14px;
+  color: #193f31;
+  background: #fffdf7f7;
+  box-shadow: 0 2px 9px #10241e23;
+  max-width: calc(100% - 28px);
+}
+.easyTonight svg {
+  width: 18px;
+  height: 18px;
+  fill: #ffd69c;
+}
+.freeNight .easyTonight {
+  margin: 12px auto 0;
+  background: var(--pale);
+}
+.easyOptions > small {
+  margin: 0 0 10px;
+}
+.easyOption {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 18px 0;
+  border-bottom: 1px solid var(--line);
+  line-height: 1.4;
+}
+.easyOption:last-of-type {
+  margin-bottom: 14px;
+}
+.easyOption .thumb,
+.easyDish .thumb {
+  width: 78px;
+  height: 78px;
+  border-radius: 16px;
+}
+.easyKind {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.85rem;
+  font-weight: 650;
+  color: var(--soft);
+  margin-bottom: 4px;
+}
+.easyKind svg {
+  color: var(--ink);
+  height: 17px;
+  width: 17px;
+}
+.easyOption strong {
+  display: block;
+  line-height: 1.22;
+  font-size: 1.1rem;
+}
+.easyOption > svg {
+  width: 18px;
+  color: var(--soft);
+}
+.easyTime {
+  display: block;
+  font-size: 0.91rem;
+  margin-top: 5px;
+  font-weight: 550;
+}
+.easyOption small,
+.easySwap small,
+.easyDish small,
+.easyMissing small {
+  margin-top: 0;
+}
+.easyOptions p,
+.easyInstead,
+.easySteps p {
+  font-size: 0.92rem;
+}
+.easyDish {
+  gap: 14px;
+  padding: 4px 0;
+}
+.easyDish h3 {
+  font-family: var(--serif);
+  font-size: 1.32rem;
+  line-height: 1.18;
+  font-weight: 600;
+  margin: 0 0 5px;
+}
+.easySwap,
+.easyReady {
+  background: var(--pale);
+  border-radius: 15px;
+  padding: 14px;
+  margin: 14px 0;
+  color: var(--ink);
+}
+.easyMissing h3 {
+  font-size: 1rem;
+  margin: 18px 0 7px;
+}
+.easyMissing .spread,
+.easyHave .spread {
+  font-size: 0.92rem;
+  color: var(--body);
+  padding: 7px 0;
+}
+.easyMissing .spread + .spread,
+.easyHave .spread + .spread {
+  border-top: 1px solid var(--line);
+}
+.easyMissing,
+.easyHave,
+.easySteps {
+  margin-bottom: 12px;
+}
+.easyHave summary,
+.easySteps summary {
+  min-height: 46px;
+  font-size: 0.95rem;
+  border-top: 1px solid var(--line);
+}
+@media (max-width: 440px) {
+  .easyOption {
+    gap: 10px;
+    padding: 15px 0;
+  }
+  .easyOption .thumb,
+  .easyDish .thumb {
+    width: 64px;
+    height: 64px;
+    border-radius: 13px;
+  }
+  .heroPic .easyTonight {
+    left: 12px;
+    bottom: 12px;
+  }
+}
+@media (max-width: 350px) {
+  .easyOption .thumb,
+  .easyDish .thumb {
+    width: 49px;
+    height: 49px;
+  }
+  .easyOption {
+    gap: 7px;
+  }
+}
