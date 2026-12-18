@@ -32,6 +32,14 @@ The server checks ChatGPT's public client metadata over HTTPS. Browser tests int
 
 For a live check, follow the README with a synthetic Nemt household on an externally accessible deployment. Ask about a known meal, a skipped day and an empty date in ChatGPT and Dot. Check the last read in Nemt, then revoke and ask for a different date. Confirm a fresh lookup is denied. A client may still remember a previous answer.
 
+## Read-only shopping lookup
+
+The production build, 85 automated tests and two migration passes ran locally. An upgrade test seeded a pre-existing dinner grant before migration 005 and verified it retained dinner access without shopping permission. Summary tests covered a Sunday–Monday trip across New Year, reserved purchases, weekly pantry stock, pack rounding, parties, leftovers, manual items, skipped dates, fully covered meals and empty plans.
+
+The official MCP client used two disposable households and three logins. A dinner-only login in the same family could still read dinner but received an OAuth permission prompt for shopping. Token renewal could not add shopping access. Combined grants, reduced permissions, strict date ranges, cross-household separation and unchanged household data were checked. Phone-sized Chromium and WebKit tests compared the returned weekend list with **Indkøb** after following the link through sign-in.
+
+The live shopping tool still needs a check after deployment. Refresh the Nemt plugin in ChatGPT and reconnect using the combined consent screen. Ask for the same dates in ChatGPT and Dot, compare with the linked **Indkøb** list and check that no items were marked as bought.
+
 ## Repeat locally
 
 Use an isolated database. The flow scripts create synthetic test households and only accept a loopback URL. Do not point them at production data.

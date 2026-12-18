@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { linkedShopping, shoppingPath } from '../lib/shopping-link'
 import { linkedDinner } from '../lib/dinner-link'
 import { ArrowRight, Eye, EyeOff, RefreshCw } from 'lucide-react'
 
@@ -111,7 +112,8 @@ export function SignIn({
                     notifyTabs()
                     if (authorize) return location.reload()
                     const linked = linkedDinner(location.search)
-                    location.replace(linked ? '/?middag=' + linked : '/')
+                    const trip = linkedShopping(location.search)
+                    location.replace(linked ? '/?middag=' + linked : trip ? shoppingPath(trip) : '/')
                   } catch {
                     say('Tjek din forbindelse, og prøv igen.')
                     wait(false)

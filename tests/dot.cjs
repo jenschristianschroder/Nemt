@@ -36,7 +36,7 @@ const kit = process.argv[2] === 'webkit'
       })
     assert(
       await p
-        .locator('dialog,.dotAccess,.dotSettings')
+        .locator('dialog,.dotAccess,.dotSettings,.dotConsent,.coverage,.itemLine')
         .evaluateAll((nodes) => nodes.every((el) => el.clientWidth + 2 >= el.scrollWidth)),
       label + ' overflow',
     )
@@ -85,8 +85,20 @@ const kit = process.argv[2] === 'webkit'
     await click('Annuller')
     await p.getByText('Callback').waitFor()
     cancel.returned(intercepted.shift(), true)
-    const flow = await start()
+    const old = await start()
+    await p.goto(old.url)
+    assert.equal(await p.getByText(/pakkestørrelser/).count(), 0)
+    await click('Tillad læseadgang')
+    await p.getByText('Callback').waitFor()
+    await old.exchange(old.returned(intercepted.shift()))
+    await p.goto(origin)
+    await open()
+    await p.getByText(/Vil du også dele indkøb/).scrollIntoViewIfNeeded()
+    await shot('upgrade')
+    const flow = await start('dinner:read shopping:read offline_access')
     await p.goto(flow.url)
+    await p.getByText(/pakkestørrelser/).waitFor()
+    await shot('combined')
     await click('Tillad læseadgang')
     await p.getByText('Callback').waitFor()
     const code = flow.returned(intercepted.shift())
@@ -109,20 +121,27 @@ const kit = process.argv[2] === 'webkit'
       )),
     )
     await shot('active')
-    const lookup = () =>
+    const shopping = { name: 'get_shopping_list', arguments: { start: days[5], end: days[6] } }
+    const lookup = (params = { name: 'get_dinner', arguments: { date: d } }) =>
       p.request.post(origin + '/api/mcp', {
         headers: { authorization: 'Bearer ' + secret, accept: 'application/json, text/event-stream' },
         data: {
           jsonrpc: '2.0',
           id: 1,
           method: 'tools/call',
-          params: { name: 'get_dinner', arguments: { date: d } },
+          params,
         },
       })
     const answer = await lookup()
     assert.equal(answer.status(), 200)
     const dinner = (await answer.json()).result
     assert.equal(dinner.content[0].text, text)
+    const list = (await (await lookup(shopping)).json()).result.structuredContent
+    assert.deepEqual(
+      list.dinners.map((v) => v.date),
+      days.slice(-2),
+    )
+    assert.equal(list.manualItemsIncluded, false)
     await click('Tjek status')
     await p.getByText('Seneste opslag').waitFor()
     assert(!(await button('Kopiér serveradresse').count()))
@@ -137,6 +156,7 @@ const kit = process.argv[2] === 'webkit'
     await click('Afbryd nu')
     await button('Kopiér serveradresse').waitFor()
     assert.equal((await lookup()).status(), 401)
+    assert.equal((await lookup(shopping)).status(), 401)
     await click('Log ud')
     await p.getByRole('heading', { name: 'Log ind' }).waitFor()
     await p.goto(link)
@@ -149,10 +169,31 @@ const kit = process.argv[2] === 'webkit'
     await click('Kopiér middagsplan')
     assert.equal(await p.locator('.dotCopy').inputValue(), text)
     await click('Luk')
+    await open()
+    await click('Log ud')
+    await p.getByRole('heading', { name: 'Log ind' }).waitFor()
+    await p.goto(list.url)
+    await signIn(p, user)
+    await p.getByRole('heading', { name: 'Indkøb', exact: true }).waitFor()
+    await p.getByText('Uden ekstra varer').waitFor()
+    assert.match(await p.locator('.coverage').innerText(), /2 middage/)
+    assert.equal(await p.locator('.checkItem[aria-pressed=false]').count(), list.toBuy.length)
+    for (const v of list.toBuy) {
+      const row = p
+        .locator('.itemLine')
+        .filter({ has: p.getByRole('button', { name: 'Købt · ' + v.name, exact: true }) })
+      const amount =
+        v.packs > 1 && v.packSize !== 1 ? v.packs + ' × ' + v.packSize : v.packs * v.packSize
+      assert.equal(await row.locator('.amount').innerText(), amount + ' ' + v.unit)
+    }
+    await shot('shopping')
+    await p.locator('.coverage').click()
+    assert.equal(await p.getByLabel('Fra', { exact: true }).inputValue(), days[5])
+    assert.equal(await p.getByLabel('Til og med', { exact: true }).inputValue(), days[6])
     assert.deepEqual((await read()).data, before.data)
     assert.deepEqual(errors, [])
     console.log(
-      'Sign-in, denial, consent, copy fallback, successful lookup, status, revocation and linked date through sign-in passed.',
+      'Sign-in, denial, consent, copy fallback, successful lookup, status, revocation and linked dinner and shopping dates through sign-in passed.',
     )
   } catch (error) {
     console.error(error.message.slice(0, 480), errors)

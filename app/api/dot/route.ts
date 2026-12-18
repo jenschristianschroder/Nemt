@@ -1,5 +1,11 @@
 import { z } from 'zod'
-import { appOrigin, authorizeRequest, checkChatGPT, returnToChatGPT } from '../../../lib/dinner-oauth'
+import {
+  appOrigin,
+  authorizeRequest,
+  checkChatGPT,
+  requestsShopping,
+  returnToChatGPT,
+} from '../../../lib/dinner-oauth'
 import { allow, db, fail, hash, identity, json, random, trusted } from '../../../lib/server'
 
 const handle = z.string().max(80)
@@ -35,17 +41,24 @@ export async function POST(request: Request) {
       // One row per login. Reconnecting invalidates the previous grant and
       // revocation also cancels a code that has not yet been exchanged.
       await db.query(
-        `insert into dinner_access(account,household,digest,expires,resource,code_challenge,offline)
-         values($1,$2,$3,now()+interval '2 minutes',$4,$5,$6)
+        `insert into dinner_access(account,household,digest,expires,resource,code_challenge,offline,shopping)
+         values($1,$2,$3,now()+interval '2 minutes',$4,$5,$6,$7)
          on conflict(account) do update set digest=excluded.digest,household=excluded.household,
            expires=excluded.expires,resource=excluded.resource,code_challenge=excluded.code_challenge,
-           offline=excluded.offline,access_expires=null,refresh_digest=null,previous_refresh=null,last_read=null`,
-        [...ids, hash(code), auth.resource, auth.code_challenge, auth.scope.includes('offline_access')],
+           shopping=excluded.shopping,offline=excluded.offline,access_expires=null,refresh_digest=null,previous_refresh=null,last_read=null`,
+        [
+          ...ids,
+          hash(code),
+          auth.resource,
+          auth.code_challenge,
+          auth.scope.includes('offline_access'),
+          requestsShopping(auth.scope),
+        ],
       )
       return json({ redirect: returnToChatGPT(origin, auth.state, code) })
     }
     const result = await db.query(
-      `select expires,last_read as "lastRead",code_challenge is not null as pending
+      `select expires,shopping,last_read as "lastRead",code_challenge is not null as pending
        from dinner_access where account=$1 and household=$2 and resource=$3 and expires>now()`,
       [...ids, origin + '/api/mcp'],
     )

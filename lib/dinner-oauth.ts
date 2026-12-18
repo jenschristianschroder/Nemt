@@ -6,7 +6,14 @@ import { z } from 'zod'
 export const clientId = 'https://chatgpt.com/oauth/client.json'
 export const callback = 'https://chatgpt.com/connector_platform_oauth_redirect'
 export const scope = 'dinner:read'
-export const scopes = [scope, 'offline_access']
+export const shoppingScope = 'shopping:read'
+export const scopes = [scope, shoppingScope, 'offline_access']
+
+export function grantedScopes(shopping: boolean, offline: boolean) {
+  return [scope, ...(shopping ? [shoppingScope] : []), ...(offline ? ['offline_access'] : [])].join(' ')
+}
+
+export const requestsShopping = (value: string) => value.split(' ').includes(shoppingScope)
 
 export function appOrigin(host: string | null) {
   if (process.env.VERCEL_ENV === 'preview' && process.env.VERCEL_URL)
@@ -27,6 +34,13 @@ export function challenge(origin: string, invalid = false) {
     scopes.join(' ') +
     '"' +
     (invalid ? ', error="invalid_token", error_description="Reconnect Nemt to read dinner plans"' : '')
+  )
+}
+
+export function shoppingChallenge(origin: string) {
+  return (
+    challenge(origin) +
+    ', error="insufficient_scope", error_description="Reconnect Nemt to allow read-only shopping lists"'
   )
 }
 

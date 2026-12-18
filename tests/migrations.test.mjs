@@ -39,3 +39,27 @@ test('upgrade, no-op, checksum, rollback, and rerun', async () => {
     await pg.close()
   }
 })
+
+test('existing dinner access survives the shopping upgrade without new permissions', async () => {
+  const pg = new PGlite()
+  const client = {
+    query: (sql, params) => (params || !sql.includes(';') ? pg.query(sql, params) : pg.exec(sql)),
+  }
+  try {
+    const m = await files()
+    await migrate(client, m.slice(0, 4), [])
+    await pg.exec(`
+      insert into households(data) values ('{}');
+      insert into accounts(handle,hash,household) select 'existing','hash',id from households;
+      insert into dinner_access(account,household,digest,expires,access_expires,resource,offline,refresh_digest)
+      select id,household,'previous',now()+interval '1 day',now()+interval '1 hour','https://nemt.example/api/mcp',true,'previous-refresh' from accounts;
+    `)
+    assert.deepEqual(await migrate(client, m.slice(0, 5), []), ['005_shopping_read.sql'])
+    const { rows } = await pg.query('select digest,refresh_digest,offline,shopping from dinner_access')
+    assert.deepEqual(rows, [
+      { digest: 'previous', refresh_digest: 'previous-refresh', offline: true, shopping: false },
+    ])
+  } finally {
+    await pg.close()
+  }
+})
