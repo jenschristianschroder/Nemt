@@ -16,7 +16,7 @@ import {
   restrictions,
 } from '../lib/model'
 import { answerDinner, replies } from '../lib/attendance'
-import { suggestDinner } from '../lib/calendar'
+import { changedMeal } from '../lib/calendar'
 import { protectedMeal } from '../lib/planning'
 import { same } from '../lib/sync'
 import { Notices } from './ui'
@@ -98,12 +98,6 @@ export function replySummary(s: Data, d: string, filter = '', exclude = '') {
     .join(' · ')
 }
 
-function changedMeal(s: Data, d: string) {
-  const meal = s.meals[d]
-  if (!meal) return
-  const hint = suggestDinner(s, d, meal)
-  if (hint && (hint.allOut || !same(hint.meal, meal))) return hint
-}
 export function ReviewLink({ s, d, review }: DayProps & { review: (date: string) => void }) {
   const change = changedMeal(s, d)
   if (!change) return null

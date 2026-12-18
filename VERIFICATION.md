@@ -24,6 +24,14 @@ The production build and 72 automated tests passed locally. Chromium and WebKit 
 
 Physical iPhone camera, keyboard dictation and live OpenAI recognition still need verification. Use synthetic labels and test Safari and standalone mode with a dense shelf, a rotated image and an unreadable file. Verify that a skipped or closed scan leaves stock unchanged. AI is disabled on PR previews.
 
+## Read-only dinner lookup
+
+The production build, 80 automated tests and two migration passes ran locally. The official MCP client used three synthetic logins across two disposable households. Tests covered client discovery, issuer and resource checks, S256 PKCE, denied consent, code reuse, access renewal, refresh token replay, caller-specific tasks, skipped and unplanned dates, privacy, household isolation and revocation without changing family data.
+
+The server checks ChatGPT's public client metadata over HTTPS. Browser tests intercept the callback locally. Chromium and WebKit phone layouts cover sign-in, approval and denial, status, revocation, clipboard success and fallback, enlarged text at 320 px and returning to the linked dinner through sign-in. The clipboard is simulated. A physical iPhone and live signed-in ChatGPT and Dot sessions remain unverified.
+
+For a live check, follow the README with a synthetic Nemt household on an externally accessible deployment. Ask about a known meal, a skipped day and an empty date in ChatGPT and Dot. Check the last read in Nemt, then revoke and ask for a different date. Confirm a fresh lookup is denied. A client may still remember a previous answer.
+
 ## Repeat locally
 
 Use an isolated database. The flow scripts create synthetic test households and only accept a loopback URL. Do not point them at production data.
@@ -40,6 +48,9 @@ In a separate terminal with Chromium at /usr/bin/chromium, Playwright WebKit and
 ```sh
 mkdir -p ../scratch
 export URL=http://127.0.0.1:3000
+node --import tsx tests/dot.mjs
+node tests/dot.cjs
+node tests/dot.cjs webkit
 node tests/auth.cjs
 node tests/auth.cjs webkit
 node tests/view.cjs

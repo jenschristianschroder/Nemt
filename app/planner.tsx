@@ -92,6 +92,8 @@ import { ExchangePicker, MealDays } from './meal-exchange'
 import { Family, Agenda } from './family'
 import { MyReply, ReviewDinner, ReviewLink } from './attendance'
 import { dinnerTime } from '../lib/attendance'
+import { linkedDinner } from '../lib/dinner-link'
+import { DinnerCopy } from './dot'
 import { type Trip, wholeWeek } from '../lib/trip'
 import { useShoppingTrip } from './trip'
 import { Shop } from './shop'
@@ -140,9 +142,10 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
   const [calendarFilter, filterCalendar] = useState('')
   useEffect(() => filterCalendar(''), [me])
   const [trip, rememberTrip] = useShoppingTrip(base.id, base.handle)
+  const [linked] = useState(() => linkedDinner(location.search))
   const [now, setNow] = useState(today),
-    [d, select] = useState(now),
-    [w, setAnchor] = useState(monday(trip?.start || now)),
+    [d, select] = useState(linked || now),
+    [w, setAnchor] = useState(monday(linked || trip?.start || now)),
     [tab, setTab] = useState(0),
     [panels, stack] = useState<Panel[]>([]),
     [cooking, cook] = useState(false),
@@ -155,6 +158,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
   const area = useRef<HTMLElement>(null),
     scroll = useRef([0, 0, 0, 0])
   useEffect(() => {
+    if (linked) history.replaceState(history.state, '', '/')
     const status = new URLSearchParams(location.search).get('goma')
     if (status) {
       setTab(2)
@@ -672,6 +676,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
         </summary>
         {hasExtras && mealAction('extras', 'Tilvalg', <ChefHat />)}
         {mealAction('roles', 'Fordel opgaver', <Utensils />)}
+        {s.meals[d] && <DinnerCopy s={s} person={me} d={d} />}
         {!m.left && !m.from && !m.party && mealAction('party', 'Middagsselskab', <PartyPopper />)}
         <button
           className="row wide"

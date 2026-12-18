@@ -1,3 +1,4 @@
+import { DotSettings } from './dot'
 import { useEffect, useState } from 'react'
 import { ChevronRight, Plus, Users, Copy } from 'lucide-react'
 import { type Data, type Person, profile, uid, today, setAttendance } from '../lib/model'
@@ -272,6 +273,7 @@ export function Settings({
           ? 'AI er tilsluttet. Kun valgte forespørgsler sendes til OpenAI.'
           : 'AI er ikke aktiv. Du kan planlægge med de indbyggede opskrifter.'}
       </p>
+      <DotSettings s={s} person={base.personId} handle={base.handle} />
       <details>
         <summary>Føj til hjemmeskærmen</summary>
         <p>Åbn i Safari på iPhone, tryk på Del, og vælg Føj til hjemmeskærm.</p>
