@@ -4,12 +4,12 @@ import oauth from './oauth-client.cjs'
 import { randomUUID } from 'node:crypto'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { dinner, seed, plus } from '../lib/model.ts'
+import { dinner, seed, plus, today, week } from '../lib/model.ts'
 import { recipes } from '../lib/recipes.ts'
 import { emptyEvent } from '../lib/activity.ts'
 const origin = process.env.URL
 if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(origin)) throw Error('Use an isolated local database')
-const date = '2026-03-22'
+const date = week(plus(today(), 7))[6]
 const endpoint = origin + '/api/mcp'
 const headers = { origin, 'content-type': 'application/json' }
 const body = (data, extra) => ({
@@ -23,6 +23,7 @@ const clients = []
 const both = 'dinner:read shopping:read offline_access'
 const range = { start: date, end: plus(date, 2) }
 const shop = (read, args = range) => read(args, 'get_shopping_list')
+const changes = (read, args = {}) => read(args, 'get_dinner_changes')
 const token = (params, path = 'token') =>
   fetch(origin + '/oauth/' + path, {
     method: 'POST',
@@ -107,7 +108,7 @@ async function connect(key) {
   const { tools } = await client.listTools()
   assert.deepEqual(
     tools.map((t) => t.name),
-    ['get_dinner', 'get_shopping_list'],
+    ['get_dinner', 'get_shopping_list', 'get_dinner_changes'],
   )
   assert.deepEqual(Object.keys(tools[0].inputSchema.properties), ['date'])
   assert.equal(tools[0].annotations.readOnlyHint, true)
@@ -117,6 +118,9 @@ async function connect(key) {
   assert.deepEqual(tools[1]._meta.securitySchemes, [
     { type: 'oauth2', scopes: ['dinner:read', 'shopping:read'] },
   ])
+  assert.deepEqual(Object.keys(tools[2].inputSchema.properties), ['since'])
+  assert.equal(tools[2].annotations.readOnlyHint, true)
+  assert.deepEqual(tools[2]._meta.securitySchemes, [{ type: 'oauth2', scopes: ['dinner:read'] }])
   return (args, name = 'get_dinner') => client.callTool({ name, arguments: args })
 }
 const rpc = (key, extra = {}, path = endpoint) =>
@@ -173,7 +177,14 @@ try {
   assert.equal((await owner.manage('create')).status, 403)
   const status = await (await owner.manage('status')).json()
   assert.equal(status.lastRead, null)
-  assert.deepEqual(Object.keys(status).sort(), ['active', 'expires', 'lastRead', 'pending', 'shopping'])
+  assert.deepEqual(Object.keys(status).sort(), [
+    'active',
+    'expires',
+    'lastChangeCheck',
+    'lastRead',
+    'pending',
+    'shopping',
+  ])
   assert.equal(status.shopping, true)
   assert.equal(owner.credentials.scope, both)
   assert.equal(member.credentials.scope, 'dinner:read offline_access')
@@ -246,12 +257,85 @@ try {
   assert.match(mixed.headers.get('cache-control'), /no-store/)
   assert.equal((await mixed.json()).result.structuredContent.dish, recipes[0].title)
   assert.deepEqual(await owner.snapshot(), before)
+  assert.equal((await (await owner.manage('status')).json()).lastChangeCheck, null)
+  const first = await changes(mine)
+  assert.equal(first.isError, undefined, first.content[0].text)
+  const { checkedAt: since, changes: initial } = first.structuredContent
+  assert.equal(first.structuredContent.status, 'changes')
+  assert.deepEqual(
+    initial.map((v) => v.dish),
+    [recipes[0].title],
+  )
+  assert.equal(initial[0].url, origin + '/?middag=' + date)
+  assert.match(first.content[0].text, /færre portioner/)
+  assert.match(first.content[0].text, /laver mad/)
+  assert.doesNotMatch(
+    JSON.stringify(first),
+    /Private|nemt_dinner_|people|calendar|allergy|diet|attendance|cookie|household|pantry|handle/i,
+  )
+  assert.deepEqual((await changes(newShared)).structuredContent.changes, initial)
+  assert.equal((await changes(theirs)).structuredContent.changes[0].dish, recipes[4].title)
+  const checked = (await (await owner.manage('status')).json()).lastChangeCheck
+  assert(checked)
+  for (const args of [
+    { household: other.id },
+    { since: date },
+    { since: 'invalid' },
+    { since: '2999-01-01T12:00:00Z' },
+  ]) {
+    assert.equal(
+      await changes(mine, args).then(
+        (result) => result.isError,
+        (err) => err.code === -32602,
+      ),
+      true,
+    )
+  }
+  assert.equal((await (await owner.manage('status')).json()).lastChangeCheck, checked)
+  assert.equal((await changes(mine, { since })).structuredContent.status, 'no_changes')
+  assert.deepEqual(await owner.snapshot(), before)
+  const save = async (update) => {
+    const { id, version, data } = await owner.snapshot()
+    update(data)
+    const result = await post('family', { action: 'save', id, version, data }, owner.cookie)
+    assert.equal(result.status, 200)
+  }
+  await save((s) => {
+    s.people.a.name = 'Private renamed'
+  })
+  assert.deepEqual((await changes(mine, { since })).structuredContent.changes, [])
+  await save((s) => {
+    s.attendance = { [date]: { a: 'late' } }
+  })
+  const late = (await changes(newShared, { since })).structuredContent
+  assert.equal(late.status, 'changes')
+  assert.equal(late.changes[0].decisions.length, 1)
+  assert.match(late.changes[0].decisions[0], /laver mad/)
+  assert.equal((await changes(theirs, { since })).structuredContent.status, 'no_changes')
+  assert.equal((await changes(mine, { since: late.checkedAt })).structuredContent.status, 'no_changes')
+  assert.deepEqual((await changes(mine, { since })).structuredContent.changes, late.changes)
+  await save((s) => {
+    s.attendance[date].a = 'home'
+  })
+  const clear = (await changes(mine)).structuredContent
+  assert.equal(clear.status, 'no_changes')
+  // A reply saved while polling must appear in this result or the next, once.
+  const [during] = await Promise.all([
+    changes(mine, { since: clear.checkedAt }),
+    save((s) => {
+      s.attendance[date].a = 'out'
+    }),
+  ])
+  const after = await changes(mine, { since: during.structuredContent.checkedAt })
+  assert.deepEqual([...during.structuredContent.changes, ...after.structuredContent.changes], initial)
+  assert.deepEqual((await owner.snapshot()).data.meals, before.data.meals)
   assert.equal((await owner.manage('revoke')).status, 200)
   assert.equal((await rpc(owner.key)).status, 401)
   assert.equal((await rpc(refreshedMember.access_token)).status, 200)
   assert.equal((await rpc(other.key)).status, 200)
   assert.equal((await renew(owner.credentials.refresh_token)).status, 400)
   const second = await owner.authorize(both)
+  assert.equal((await (await owner.manage('status')).json()).lastChangeCheck, null)
   assert.notEqual(second.access_token, owner.key)
   assert.equal((await rpc(owner.key)).status, 401)
   assert.equal((await rpc(second.access_token)).status, 200)
@@ -278,7 +362,7 @@ try {
   assert.equal((await token(pending.fields(pendingCode))).status, 400)
   await Promise.all([owner, other, member].map((v) => v.manage('revoke')))
   console.log(
-    'Official MCP client verified OAuth discovery, PKCE, shopping consent, dinner-only refresh, personal roles, privacy, household isolation, dates, status, unchanged plans, rotation and revocation.',
+    'Official MCP client verified OAuth discovery, PKCE, shopping consent, dinner-only refresh, personal roles, repeated dinner checks, privacy, household isolation, dates, status, unchanged plans, rotation and revocation.',
   )
 } finally {
   await Promise.all(clients.map((c) => c.close()))

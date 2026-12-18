@@ -47,6 +47,7 @@ type Access = {
   active: boolean
   expires?: string
   lastRead?: string
+  lastChangeCheck?: string
   pending?: boolean
   shopping?: boolean
 }
@@ -54,7 +55,7 @@ const stamp = (time: string) =>
   new Date(time).toLocaleString('da-DK', {
     timeZone: 'Europe/Copenhagen',
     dateStyle: 'medium',
-    timeStyle: 'short',
+    timeStyle: 'medium',
   })
 
 export function DotSettings({ s, person, handle }: Omit<CopyProps, 'd'> & { handle: string }) {
@@ -165,8 +166,40 @@ function Connection({ handle }: { handle: string }) {
           <div className="dotState">
             <b>{access.lastRead ? 'Seneste opslag' : 'Ingen opslag endnu'}</b>
             {access.lastRead && <small>{stamp(access.lastRead)}</small>}
+            {!access.pending && (
+              <small>
+                {access.lastChangeCheck
+                  ? 'Seneste tjek af ændringer · ' + stamp(access.lastChangeCheck)
+                  : 'Ingen tjek af ændringer endnu'}
+              </small>
+            )}
             {access.expires && <small>Udløber {stamp(access.expires)}</small>}
           </div>
+          {!access.pending && (
+            <details>
+              <summary>Tjek ændringer med Dot</summary>
+              <p>
+                Opdatér Nemt under Plugins i ChatGPT. Spørg din Dot, om der er middage, I skal tage
+                stilling til.
+              </p>
+              <small>
+                Nemt sender ingen automatiske beskeder. Test først, om din Dot kan tjekke på et aftalt
+                tidspunkt. Tryk på Tjek status bagefter, og sammenlign tidspunktet ovenfor med svaret
+                fra Dot.
+              </small>
+              <button
+                className="row wide"
+                onClick={() =>
+                  copy(
+                    'Lav én test om fem minutter. Kald Nemt get_dinner_changes uden since på det tidspunkt. Fortæl mig, om opslaget lykkedes, og angiv checkedAt. Hvis du ikke kan slå op, så sig det. Opret ingen gentagelser.',
+                    'Testen er kopieret. Indsæt den i Dot.',
+                  )
+                }
+              >
+                <Copy /> Kopiér test til Dot
+              </button>
+            </details>
+          )}
         </>
       ) : (
         access && (
@@ -201,8 +234,14 @@ function Connection({ handle }: { handle: string }) {
       {copied && <small role="status">{copied}</small>}
       {manual && (
         <label>
-          Markér og kopiér serveradressen
-          <input readOnly value={manual} onFocus={(e) => e.target.select()} />
+          Markér og kopiér teksten
+          <textarea
+            className="dotCopy"
+            readOnly
+            rows={4}
+            value={manual}
+            onFocus={(e) => e.target.select()}
+          />
         </label>
       )}
       {error && (

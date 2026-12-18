@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { ChevronRight, ChefHat, Clock3, House, MapPin, ChevronDown } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { Bell, ChevronRight, ChefHat, Clock3, House, MapPin, ChevronDown } from 'lucide-react'
 import {
   type Data,
   type Reply,
@@ -9,6 +9,7 @@ import {
   date,
   details,
   monday,
+  plus,
   quantity,
   recipeFor,
   shopping,
@@ -16,6 +17,7 @@ import {
   restrictions,
 } from '../lib/model'
 import { answerDinner, replies } from '../lib/attendance'
+import { actions, pendingDinners } from '../lib/dinner-review'
 import { changedMeal } from '../lib/calendar'
 import { protectedMeal } from '../lib/planning'
 import { same } from '../lib/sync'
@@ -96,6 +98,60 @@ export function replySummary(s: Data, d: string, filter = '', exclude = '') {
         : s.people[id].name + ' ' + replies[answer].summary,
     )
     .join(' · ')
+}
+
+export function DinnerAlerts({
+  s,
+  d,
+  now,
+  show,
+}: DayProps & {
+  now: string
+  show: (date: string, panel: 'meal' | 'adjust' | 'roles') => void
+}) {
+  const pending = useMemo(
+    () => (d < now ? [] : pendingDinners(s, d, d === now ? plus(d, 6) : d)),
+    [s, d, now],
+  )
+  if (!pending.length) return null
+  const row = ({ date: dt, needs }: (typeof pending)[number]) => {
+    const meal = s.meals[dt]
+    const fixed = protectedMeal(meal)
+    const panel = fixed ? 'meal' : changedMeal(s, dt) ? 'adjust' : 'roles'
+    const when = dt === d ? 'Tjek ændringer' : day(dt)
+    return (
+      <button
+        key={dt}
+        className="line wide"
+        aria-label={dt === d ? 'Tjek ændringer' : 'Tjek ændringer ' + when}
+        aria-describedby={'change-' + dt}
+        onClick={() => show(dt, panel)}
+      >
+        <Bell />
+        <span className="grow" id={'change-' + dt}>
+          <b>
+            {when}
+            {dt !== d && ' · ' + recipeFor(s, meal.recipe).title}
+          </b>
+          <small>{[fixed, ...needs.map((k) => actions[k])].filter(Boolean).join(' · ')}</small>
+        </span>
+        <ChevronRight />
+      </button>
+    )
+  }
+  return (
+    <aside className="dinnerAlerts" aria-live="polite" aria-label="Tjek madplanen">
+      {row(pending[0])}
+      {pending.length > 1 && (
+        <details>
+          <summary>
+            {pending.length === 2 ? '1 middag mere' : pending.length - 1 + ' middage mere'}
+          </summary>
+          {pending.slice(1).map(row)}
+        </details>
+      )}
+    </aside>
+  )
 }
 
 export function ReviewLink({ s, d, review }: DayProps & { review: (date: string) => void }) {

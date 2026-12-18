@@ -24,6 +24,7 @@ test('upgrade, no-op, checksum, rollback, and rerun', async () => {
     const rows = async (table) => (await pg.query('select * from ' + table)).rows
     assert.equal((await rows('recipe_catalog')).length, recipes.length)
     assert.equal((await rows('households'))[0].data.name, 'familie')
+    assert.deepEqual((await rows('households'))[0].dinner_changes, {})
     assert.equal((await rows('accounts'))[0].person_id, null)
     await assert.rejects(migrate(client, [{ ...m[0], checksum: 'changed' }]), /edited/)
     await assert.rejects(migrate(client, []), /missing/)
@@ -55,9 +56,18 @@ test('existing dinner access survives the shopping upgrade without new permissio
       select id,household,'previous',now()+interval '1 day',now()+interval '1 hour','https://nemt.example/api/mcp',true,'previous-refresh' from accounts;
     `)
     assert.deepEqual(await migrate(client, m.slice(0, 5), []), ['005_shopping_read.sql'])
-    const { rows } = await pg.query('select digest,refresh_digest,offline,shopping from dinner_access')
+    assert.deepEqual(await migrate(client, m.slice(0, 6), []), ['006_dinner_changes.sql'])
+    const { rows } = await pg.query(
+      'select digest,refresh_digest,offline,shopping,last_change_check from dinner_access',
+    )
     assert.deepEqual(rows, [
-      { digest: 'previous', refresh_digest: 'previous-refresh', offline: true, shopping: false },
+      {
+        digest: 'previous',
+        refresh_digest: 'previous-refresh',
+        offline: true,
+        shopping: false,
+        last_change_check: null,
+      },
     ])
   } finally {
     await pg.close()

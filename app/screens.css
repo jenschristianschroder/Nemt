@@ -902,14 +902,38 @@
   border-color: var(--dark);
   color: white;
 }
-.nightRows .reviewLink,
+.dinnerAlerts {
+  margin-bottom: 16px;
+  padding: 0 14px;
+  background: var(--cream);
+  color: var(--alert);
+  border-radius: 16px;
+  font-size: 0.94rem;
+}
+.dinnerAlerts button {
+  padding: 10px 0;
+  gap: 10px;
+  text-align: left;
+}
+.dinnerAlerts b {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.dinnerAlerts small {
+  color: var(--body);
+}
+.dinnerAlerts summary {
+  border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent);
+  min-height: 44px;
+  font-weight: 650;
+  cursor: pointer;
+}
 .nightRows .profilePrompt {
   min-height: 46px;
   justify-content: space-between;
   font-size: 0.92rem;
-}
-.nightRows .dinnerDiff {
-  padding: 10px 0;
 }
 .nightRows .dayAgenda {
   overflow-wrap: anywhere;
