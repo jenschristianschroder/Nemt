@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import {
   Plus,
   ShoppingBasket,
+  PackageCheck,
   CalendarDays,
   SlidersHorizontal,
   Store,
@@ -29,6 +30,8 @@ import {
 } from '../lib/model'
 import { aisles, foods } from '../lib/recipes'
 import { same } from '../lib/sync'
+import { Pantry } from './pantry'
+import { canUndoStock, undoStock, type UndoStock } from '../lib/pantry'
 import {
   tripItems,
   tripWeeks,
@@ -53,6 +56,7 @@ export function Shop({
   selectTrip,
   save,
   online,
+  ai,
   tell,
 }: {
   s: Data
@@ -62,8 +66,10 @@ export function Shop({
   selectTrip: (value: Trip) => void
   save: (s: Data) => boolean
   online: boolean
+  ai: boolean
   tell: (s: string) => void
 }) {
+  const [stockUndo, rememberStock] = useState<UndoStock>()
   const [modal, open] = useState(''),
     [filter, show] = useState(''),
     [undo, remember] = useState<UndoPurchase>(),
@@ -91,6 +97,7 @@ export function Shop({
   function apply(value: Trip) {
     show('')
     remember(undefined)
+    rememberStock(undefined)
     selectTrip(value)
     open('')
   }
@@ -169,6 +176,7 @@ export function Shop({
             change={(d) => {
               show('')
               remember(undefined)
+              rememberStock(undefined)
               setWeek(d)
             }}
           />
@@ -176,6 +184,9 @@ export function Shop({
         <div className="barActions">
           <button className="primary" onClick={() => open('add')}>
             <Plus /> Tilføj vare
+          </button>
+          <button className="outline" onClick={() => open('pantry')}>
+            <PackageCheck /> Det har jeg
           </button>
         </div>
       </div>
@@ -198,6 +209,21 @@ export function Shop({
           <ChevronRight />
         </button>
         <div className="controls">
+          {stockUndo && canUndoStock(s, stockUndo) && (
+            <div className="spread stockUndo" role="status">
+              <span>Lager opdateret</span>
+              <button
+                className="line"
+                onClick={() => {
+                  const data = undoStock(s, stockUndo)
+                  if (data && save(data)) rememberStock(undefined)
+                }}
+              >
+                <Undo2 />
+                Fortryd lager
+              </button>
+            </div>
+          )}
           <div className="spread">
             <b>
               {done} af {items.length} varer
@@ -292,7 +318,23 @@ export function Shop({
           <ChevronRight />
         </button>
       </section>
-      {modal && (
+      {modal === 'pantry' && (
+        <Pantry
+          s={s}
+          weeks={weeks}
+          items={items}
+          ai={ai}
+          close={() => open('')}
+          finish={(data, undo) => {
+            if (undo.after.length && !save(data)) return false
+            if (undo.after.length) rememberStock(undo)
+            else tell('Lageret er uændret')
+            open('')
+            return true
+          }}
+        />
+      )}
+      {modal && modal !== 'pantry' && (
         <Sheet
           title={
             modal === 'dinners'
@@ -316,7 +358,7 @@ export function Shop({
                   name = String(f.get('name')).trim(),
                   [amount, unit] = toBase(Number(f.get('n')), String(f.get('unit')))
                 const target = String(f.get('week') || weeks[0])
-                const earlier = Object.entries(s.manual).find(
+                const earlier = Object.entries({ ...s.pantryLabels, ...s.manual }).find(
                   ([, v]) => v.name.toLowerCase() === name.toLowerCase() && v.unit === unit,
                 )
                 const key =
@@ -339,7 +381,11 @@ export function Shop({
                         amount: amount + (s.manual[key]?.amount || 0),
                         unit,
                         aisle: ref?.[1] ?? Number(f.get('aisle')),
-                        pack: ref?.[3] || s.manual[key]?.pack || earlier?.[1].pack || amount,
+                        pack:
+                          ref?.[3] ||
+                          s.manual[key]?.pack ||
+                          (earlier && s.manual[earlier[0]]?.pack) ||
+                          amount,
                       },
                     },
                   })
@@ -633,7 +679,8 @@ function ItemEdit({
           }
         else delete matches[v.matchKey]
         const manual = { ...s.manual },
-          pantry = { ...s.pantry }
+          pantry = { ...s.pantry },
+          pantryLabels = { ...s.pantryLabels }
         let data = s
         for (const part of v.parts) {
           const { item, selected } = part
@@ -642,10 +689,20 @@ function ItemEdit({
             if (row.manual || row.bought) manual[item.key] = { ...item.manual, amount: row.manual }
             else delete manual[item.key]
           }
-          if (row.pantry !== item.pantry) pantry[item.key] = row.pantry
+          if (row.pantry !== item.pantry) {
+            pantry[item.key] = row.pantry
+            if (!row.pantry || foods[item.k]) delete pantryLabels[item.key]
+            else pantryLabels[item.key] = { name: item.name, unit: item.unit }
+          }
           data = setWeeklyPurchase(data, part, row.bought)
         }
-        save({ ...data, manual, pantry, matches })
+        save({
+          ...data,
+          manual,
+          pantry,
+          matches,
+          ...(s.pantryLabels || Object.keys(pantryLabels).length ? { pantryLabels } : {}),
+        })
       }}
     >
       <p>Behov i alt · {quantity(v.total, v.unit)}</p>

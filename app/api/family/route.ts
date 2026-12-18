@@ -149,7 +149,7 @@ export async function POST(r: Request) {
         const row = (
           await c.query(
             `select h.version, h.data->'calendar' as calendar, h.data->'matches' as matches,
-              h.data->'purchasedFor' as purchases, h.data->'bought' as bought,
+              h.data->'pantryLabels' as labels, h.data->'purchasedFor' as purchases, h.data->'bought' as bought,
               h.data->'attendance' as attendance, h.data->'ratings' as ratings, a.person_id,
               h.data->'settings'->>'dinnerTime' as dinner_time, h.data->'meals' as meals
              from households h join accounts a on a.household=h.id
@@ -162,6 +162,7 @@ export async function POST(r: Request) {
           return fail('Planen er ændret.', 409)
         }
         // Keep fields that older clients omit when saving another part of the household.
+        if (row.labels && !v.data.pantryLabels) v.data.pantryLabels = row.labels
         if (row.calendar && !v.data.calendar) v.data.calendar = row.calendar
         if (row.purchases && !v.data.purchasedFor) {
           // A legacy client can still clear a purchase by changing the weekly total.

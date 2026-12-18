@@ -126,6 +126,17 @@ export const schema = z
     attendance: z.record(z.iso.date(), z.record(id, reply)).optional(),
     skipped: z.record(z.iso.date(), z.literal(true)).optional(),
     pantry: z.record(mapKey, qty),
+    // A label without a numeric amount records presence only. It never creates demand
+    // or counts towards a recipe. Custom items also need a label when quantified.
+    pantryLabels: z
+      .record(
+        mapKey,
+        z.object({
+          name: z.string().trim().min(1).max(70),
+          unit: z.string().min(1).max(16),
+        }),
+      )
+      .optional(),
     bought: z.record(mapKey, qty),
     // Preferred destinations for part of a weekly purchase. The total stays in bought.
     purchasedFor: z
