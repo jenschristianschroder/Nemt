@@ -1,48 +1,56 @@
 import { z } from 'zod'
+import { appOrigin, authorizeRequest, checkChatGPT, returnToChatGPT } from '../../../lib/dinner-oauth'
 import { allow, db, fail, hash, identity, json, random, trusted } from '../../../lib/server'
 
-const command = z.strictObject({
-  action: z.enum(['status', 'create', 'revoke']),
-  handle: z.string().max(80),
-})
+const handle = z.string().max(80)
+const command = z.union([
+  z.strictObject({ action: z.enum(['status', 'revoke']), handle }),
+  z.strictObject({ action: z.enum(['approve', 'deny']), handle, request: z.string().max(6000) }),
+])
 
-// Access management uses a signed-in Nemt session. A dinner token cannot
-// manage itself, select a profile, or request the family's sync document.
+// Only a signed-in Nemt user can consent or manage their own connection.
 export async function POST(request: Request) {
-  if (!trusted(request, 2048)) return fail('Ingen adgang.', 403)
   try {
+    const origin = appOrigin(request.headers.get('host'))
+    if (!trusted(request, 8192) || request.headers.get('origin') !== origin)
+      return fail('Ingen adgang.', 403)
     const user = await identity()
     if (!user) return fail('Log ind først.', 401)
     const parsed = command.safeParse(await request.json().catch(() => null))
     if (!parsed.success || parsed.data.handle !== user.handle) return fail('Tjek dit login.', 403)
     const ids = [user.id, user.household]
-    if (parsed.data.action === 'revoke') {
+    const cmd = parsed.data
+    if (cmd.action === 'revoke') {
       await db.query('delete from dinner_access where account=$1 and household=$2', ids)
       return json({ active: false })
     }
-    if (parsed.data.action === 'create') {
-      if (!(await allow('dot-create:' + user.id, 10, 3600)))
-        return fail('Vent lidt, før du laver en ny nøgle.', 429)
-      const key = 'nemt_dinner_' + random()
-      const result = await db.query(
-        `insert into dinner_access(account,household,digest,expires)
-         values($1,$2,$3,now()+interval '90 days')
+    if ('request' in cmd) {
+      const auth = authorizeRequest(origin, cmd.request)
+      if (!auth) return fail('Ugyldig anmodning. Start igen i ChatGPT.', 400)
+      if (cmd.action === 'deny') return json({ redirect: returnToChatGPT(origin, auth.state) })
+      if (!(await allow('dot-consent:' + user.id, 12, 3600)))
+        return fail('Vent lidt, før du prøver igen.', 429)
+      if (!(await checkChatGPT())) return fail('Kunne ikke bekræfte ChatGPT. Prøv igen senere.')
+      const code = 'nemt_code_' + random()
+      // One row per login. Reconnecting invalidates the previous grant and
+      // revocation also cancels a code that has not yet been exchanged.
+      await db.query(
+        `insert into dinner_access(account,household,digest,expires,resource,code_challenge,offline)
+         values($1,$2,$3,now()+interval '2 minutes',$4,$5,$6)
          on conflict(account) do update set digest=excluded.digest,household=excluded.household,
-           expires=excluded.expires,last_read=null
-         where dinner_access.expires<=now() or dinner_access.household<>excluded.household
-         returning expires`,
-        [...ids, hash(key)],
+           expires=excluded.expires,resource=excluded.resource,code_challenge=excluded.code_challenge,
+           offline=excluded.offline,access_expires=null,refresh_digest=null,previous_refresh=null,last_read=null`,
+        [...ids, hash(code), auth.resource, auth.code_challenge, auth.scope.includes('offline_access')],
       )
-      if (!result.rowCount)
-        return fail('Du har allerede en nøgle. Tjek status, før du laver en ny.', 409)
-      return json({ active: true, key, expires: result.rows[0].expires })
+      return json({ redirect: returnToChatGPT(origin, auth.state, code) })
     }
     const result = await db.query(
-      'select expires,last_read as "lastRead" from dinner_access where account=$1 and household=$2 and expires>now()',
-      ids,
+      `select expires,last_read as "lastRead",code_challenge is not null as pending
+       from dinner_access where account=$1 and household=$2 and resource=$3 and expires>now()`,
+      [...ids, origin + '/api/mcp'],
     )
     return json(result.rowCount ? { active: true, ...result.rows[0] } : { active: false })
   } catch {
-    return fail('Adgangen til Dot kunne ikke opdateres. Tjek forbindelsen.')
+    return fail('Kunne ikke bekræfte forbindelsen. Prøv igen.')
   }
 }

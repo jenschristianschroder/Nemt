@@ -45,9 +45,11 @@ export function Setup() {
 export function SignIn({
   unavailable = false,
   expired = false,
+  authorize = false,
 }: {
   unavailable?: boolean
   expired?: boolean
+  authorize?: boolean
 }) {
   const [register, create] = useState(false)
   const [visible, reveal] = useState(false)
@@ -80,7 +82,9 @@ export function SignIn({
                   ? 'Brug en invitation, eller opret din egen husstand.'
                   : expired
                     ? 'Din session er udløbet. Log ind igen for at fortsætte.'
-                    : 'Se familiens madplan, opskrifter og indkøb.'}
+                    : authorize
+                      ? 'Log ind i Nemt for at vælge, om ChatGPT og din Dot må se madplanen.'
+                      : 'Se familiens madplan, opskrifter og indkøb.'}
               </p>
               <form
                 method="post"
@@ -105,6 +109,7 @@ export function SignIn({
                       return
                     }
                     notifyTabs()
+                    if (authorize) return location.reload()
                     const linked = linkedDinner(location.search)
                     location.replace(linked ? '/?middag=' + linked : '/')
                   } catch {

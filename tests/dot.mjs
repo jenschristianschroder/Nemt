@@ -1,5 +1,6 @@
 // Local integration test. Start a production build on a disposable migrated database.
 import assert from 'node:assert/strict'
+import oauth from './oauth-client.cjs'
 import { randomUUID } from 'node:crypto'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
@@ -19,6 +20,14 @@ const body = (data, extra) => ({
 })
 const post = (path, value, cookie = '') => fetch(origin + '/api/' + path, body(value, { cookie }))
 const clients = []
+const token = (params, path = 'token') =>
+  fetch(origin + '/oauth/' + path, {
+    method: 'POST',
+    body: new URLSearchParams(params),
+    redirect: 'error',
+  })
+const renew = (refresh_token) =>
+  token({ grant_type: 'refresh_token', client_id: oauth.clientId, resource: endpoint, refresh_token })
 async function account(recipe, person, invite) {
   const handle = 'test' + randomUUID()
   const data = seed(date)
@@ -54,13 +63,29 @@ async function account(recipe, person, invite) {
   const manage = (action, owner = handle) => post('dot', { action, handle: owner }, cookie)
   const before = await (await manage('status')).json()
   assert.equal(before.active, false)
-  const created = await manage('create')
-  assert.equal(created.status, 200)
-  const { key } = await created.json()
-  assert(key.startsWith('nemt_dinner_'))
-  assert.equal((await manage('create')).status, 409)
+  const consent = (flow, action = 'approve') =>
+    post('dot', { action, handle, request: flow.request }, cookie)
+  const authorize = async (scope) => {
+    const flow = await oauth.start(scope)
+    const result = await consent(flow)
+    assert.equal(result.status, 200)
+    const { redirect } = await result.json()
+    const code = flow.returned(redirect)
+    assert.equal((await (await manage('status')).json()).pending, true)
+    const wrong = await token({ ...flow.fields(code), code_verifier: 'x'.repeat(43) })
+    assert.equal(wrong.status, 400)
+    assert.equal((await token({ ...flow.fields(code), resource: endpoint + '/other' })).status, 400)
+    const issued = await flow.exchange(code)
+    assert.equal((await token(flow.fields(code))).status, 400)
+    assert(issued.access_token.startsWith('nemt_dinner_'))
+    assert.equal(issued.expires_in, 3600)
+    return issued
+  }
+  const credentials = await authorize()
+  assert(credentials.refresh_token)
+  const key = credentials.access_token
   const snapshot = async () => (await fetch(origin + '/api/family', { headers: { cookie } })).json()
-  return { id, handle, manage, snapshot, cookie, key }
+  return { id, handle, manage, snapshot, cookie, key, credentials, consent, authorize }
 }
 async function connect(key) {
   const client = new Client({ name: 'nemt-test', version: '1.0' })
@@ -77,6 +102,7 @@ async function connect(key) {
   )
   assert.deepEqual(Object.keys(tools[0].inputSchema.properties), ['date'])
   assert.equal(tools[0].annotations.readOnlyHint, true)
+  assert.deepEqual(tools[0]._meta.securitySchemes, [{ type: 'oauth2', scopes: ['dinner:read'] }])
   return (args) => client.callTool({ name: 'get_dinner', arguments: args })
 }
 const rpc = (key, extra = {}, path = endpoint) =>
@@ -97,6 +123,17 @@ const rpc = (key, extra = {}, path = endpoint) =>
     ),
   )
 try {
+  const challenge = await rpc('')
+  assert.equal(challenge.status, 401)
+  const metadata = challenge.headers.get('www-authenticate').match(/resource_metadata="([^"]+)"/)[1]
+  assert.equal(metadata, origin + '/.well-known/oauth-protected-resource/api/mcp')
+  const resource = await (await fetch(metadata)).json()
+  assert.equal(resource.resource, endpoint)
+  assert.deepEqual(resource.authorization_servers, [origin])
+  const server = await (await fetch(origin + '/.well-known/oauth-authorization-server')).json()
+  assert.equal(server.issuer, origin)
+  assert.equal(server.authorization_response_iss_parameter_supported, true)
+  assert.equal(server.client_id_metadata_document_supported, true)
   const owner = await account(0, 'a')
   const other = await account(4, 'b')
   const { code } = await (await post('family', { action: 'invite' }, owner.cookie)).json()
@@ -115,9 +152,13 @@ try {
     401,
   )
   const [mine, theirs, shared] = await Promise.all([owner, other, member].map((v) => connect(v.key)))
+  const cancel = await oauth.start()
+  cancel.returned((await (await owner.consent(cancel, 'deny')).json()).redirect, true)
+  assert.equal((await owner.consent({ request: cancel.request + '&client_id=bad' })).status, 400)
+  assert.equal((await owner.manage('create')).status, 403)
   const status = await (await owner.manage('status')).json()
   assert.equal(status.lastRead, null)
-  assert(!('key' in status))
+  assert.deepEqual(Object.keys(status).sort(), ['active', 'expires', 'lastRead', 'pending'])
   const [one, two, three] = await Promise.all([mine({ date }), theirs({ date }), shared({ date })])
   assert.equal(one.structuredContent.dish, recipes[0].title)
   assert.equal(two.structuredContent.dish, recipes[4].title)
@@ -155,13 +196,29 @@ try {
   assert.equal((await rpc(owner.key)).status, 401)
   assert.equal((await rpc(member.key)).status, 200)
   assert.equal((await rpc(other.key)).status, 200)
-  const second = await (await owner.manage('create')).json()
-  assert.notEqual(second.key, owner.key)
+  assert.equal((await renew(owner.credentials.refresh_token)).status, 400)
+  const second = await owner.authorize()
+  assert.notEqual(second.access_token, owner.key)
   assert.equal((await rpc(owner.key)).status, 401)
-  assert.equal((await rpc(second.key)).status, 200)
+  assert.equal((await rpc(second.access_token)).status, 200)
+  const rotated = await (await renew(second.refresh_token)).json()
+  assert(rotated.refresh_token && rotated.refresh_token !== second.refresh_token)
+  assert.equal((await rpc(second.access_token)).status, 401)
+  assert.equal((await rpc(rotated.access_token)).status, 200)
+  assert.equal((await renew(second.refresh_token)).status, 400)
+  assert.equal((await rpc(rotated.access_token)).status, 401)
+  const once = await owner.authorize('dinner:read')
+  assert(!once.refresh_token)
+  assert.equal((await rpc(once.access_token)).status, 200)
+  assert.equal((await token({ token: once.access_token }, 'revoke')).status, 200)
+  assert.equal((await rpc(once.access_token)).status, 401)
+  const pending = await oauth.start()
+  const pendingCode = pending.returned((await (await owner.consent(pending)).json()).redirect)
+  await owner.manage('revoke')
+  assert.equal((await token(pending.fields(pendingCode))).status, 400)
   await Promise.all([owner, other, member].map((v) => v.manage('revoke')))
   console.log(
-    'Official MCP client verified personal roles, privacy, household isolation, dates, status, unchanged plans, revocation and key replacement.',
+    'Official MCP client verified OAuth discovery, PKCE, personal roles, privacy, household isolation, dates, status, unchanged plans, rotation and revocation.',
   )
 } finally {
   await Promise.all(clients.map((c) => c.close()))

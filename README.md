@@ -48,19 +48,23 @@ Open **Indkøb → Det har jeg**. If your list spans weeks, choose one destinati
 * **Foto** accepts a whole fridge, spice rack or pantry shelf. Take or choose one photo and check the preview. Only **Scan foto** sends a resized JPEG without the original metadata to OpenAI. Nemt does not store the image. **Ser ud til** and the optional **Måske** suggestions start unchecked. A second photo can be added with **Nyt foto**. Skip or close at any point to discard the current scan. A request already sent may still incur a charge. If decoding or analysis fails, use the list or keyboard.
 * Review names and quantities. A new item saved without an amount is a weekly reminder of what you have. It creates no shopping demand and covers none. **I alt** sets the stock total, **Læg til** explicitly adds to it, and **Fjern fra lager** clears it. Purchased quantities stay separate. **Færdig** saves only selected items. **Fortryd lager** restores the previous values if nobody has changed those items.
 
-## Dinner lookup for Dot
+## Dinner lookup for ChatGPT and Dot
 
-Open the avatar → **Husstand og gæster** → **Aftensmad i Dot**. To share once, choose a date and tap **Kopiér middagsplan**. Saved meals also have this option under **Ret middag** → **Flere valg**. The copied text includes a date link that opens the reader's own Nemt household after sign-in. Copying needs no key and reflects the plan on this device.
+Open the avatar → **Husstand og gæster** → **ChatGPT og Dot**. To share once, choose a date and tap **Kopiér middagsplan**. Saved meals also have this option under **Ret middag** → **Flere valg**. The copied text reflects this device's plan and includes a link that opens the reader's own Nemt household after sign-in. Copying works without connecting ChatGPT.
 
-For ongoing access, use a trusted MCP client that supports Streamable HTTP and a private Bearer credential. Compatibility with the intended Dot app still needs a live check.
+For ongoing access, [Dot uses your ChatGPT plugin permissions](https://help.openai.com/en/articles/20001529-dots-privacy-security-and-safety-faqs). The available plugins and the option to add a custom MCP server depend on the account and workspace. Set up the connection in **ChatGPT on the web**.
 
-1. Select your profile under **Min profil** to include your own tasks. Copy the server address with **Kopiér serveradresse** and configure it as the client's remote MCP endpoint (`/api/mcp`).
-2. Tap **Opret nøgle**, then **Kopiér nøgle**. Paste it only in the client's private Bearer token field. Never send it in chat or put it in a URL. Closing the panel or checking status hides the key.
-3. Ask the client “Hvad skal vi spise i aften?” and tap **Tjek status** to check the latest successful lookup. Use **Afbryd adgang** to revoke immediately. Each login has its own key. It expires after 90 days and stays active across sign-outs until revoked or expired.
+1. In Nemt, select your profile under **Min profil** to include your own tasks. Tap **Kopiér serveradresse** on the production site.
+2. Open [ChatGPT Plugins](https://chatgpt.com/plugins) → **+** → **Add custom MCP server**. Name the plugin **Nemt** and paste the server address ending in `/api/mcp`. Choose **OAuth** with **CIMD** (Client ID Metadata Document). Leave static credentials empty. Review the permissions and choose **Create as a plugin**.
+3. Sign in on the Nemt site when prompted. Check the login shown and approve **Tillad læseadgang** to give read access. Install the plugin in ChatGPT. Never paste passwords or tokens into chat.
+4. Ask “@Nemt Hvad skal vi spise i aften?” in ChatGPT. Try “Slå op i Nemt, hvad vi skal spise på søndag” with Dot. Check **Tjek status** in Nemt for the latest successful lookup. On mobile, check your Dot's profile → **Customize** → **Plugins** for available connections.
+5. Use **Afbryd adgang** in Nemt to stop future reads immediately. Dot can look up meals proactively and remember earlier results. Revoking access cannot erase information already shared with OpenAI. Each family member should connect their own login.
 
-The only tool is `get_dinner`, with one argument, `date` (YYYY-MM-DD in Europe/Copenhagen). The key grants access to any date in that household, one date per call. The tool reads the synced plan and distinguishes planned, skipped and unplanned dinners. A failed read leaves the plan unknown. It shares the dish title (including custom titles), serving time, leftovers, your assigned roles, applicable preparation, a review flag and a date link. Keep personal notes out of dish titles. Custom preparation text stays private. No calendar entries, household roster, dietary records, shopping data or provider keys are included.
+The only tool is `get_dinner(date)` (YYYY-MM-DD in Europe/Copenhagen). Each call can read one date from any week in the signed-in household. It distinguishes planned, skipped and unplanned dinners. A failed read leaves the plan unknown. It shares the dish title (including custom titles), serving time, leftovers, assigned roles for this login, applicable preparation, a review flag and a date link. Keep personal notes out of dish titles. Custom preparation text stays private. No calendar entries, household roster, dietary records, shopping data or provider keys are included.
 
-Migration `003_dinner_access.sql` stores a SHA-256 digest, account, household, expiry and latest successful read time. No additional deployment secret or OpenAI request is needed.
+Migrations `003_dinner_access.sql` and `004_dinner_oauth.sql` keep SHA-256 digests and grant metadata in a separate table. OAuth checks the [public ChatGPT client document](https://chatgpt.com/oauth/client.json), allows only its stable callback, uses issuer identification and requires S256 PKCE. The code lasts two minutes. Access tokens last up to an hour. With `offline_access`, rotating refresh tokens can renew access for up to 90 days across sign-outs. Reconnecting replaces the previous grant for that login. No new deployment secret or model API request is needed. A private Vercel preview may block external clients. Only configure long-term access on the canonical production origin.
+
+See OpenAI's [custom MCP instructions](https://developers.openai.com/api/docs/guides/custom-mcp-server) and [authentication guide](https://developers.openai.com/plugins/build/auth).
 
 ## Family calendar
 
@@ -91,7 +95,7 @@ See [DEPLOYMENT.md](DEPLOYMENT.md) for the live project configuration, Actions s
 | --- | --- |
 | DATABASE_URL | Pooled TLS PostgreSQL URL for family sharing and auth. No browser exposure. |
 | MIGRATION_URL | Direct migration connection required for Vercel releases. Local migrations can fall back to DATABASE_URL. |
-| APP_ORIGIN | Canonical HTTPS site origin for Goma OAuth and dinner links. If omitted, Goma stays disabled and dinner links use the Vercel deployment or local development origin. |
+| APP_ORIGIN | Canonical HTTPS site origin for Goma OAuth, ChatGPT OAuth and dinner links. If omitted, Goma stays disabled and dinner links use the Vercel deployment or local development origin. |
 | OPENAI_API_KEY | Optional direct OpenAI API key with separately confirmed API billing. Leave empty until billing and consent are confirmed. |
 | OPENAI_MODEL | Defaults to gpt-4.1-mini. Use a Responses model with structured output, image input and web search support. |
 | OPENAI_DISABLED | Set to 1 to disable AI even with a key. No daily request cap. Open registration lets any signed-in household generate billable requests. |

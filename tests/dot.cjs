@@ -1,4 +1,5 @@
 const { chromium, webkit, devices } = require('playwright')
+const { start, callback } = require('./oauth-client.cjs')
 const { register, signIn } = require('./account.cjs')
 const assert = require('node:assert/strict')
 const origin = process.env.URL
@@ -18,7 +19,7 @@ const kit = process.argv[2] === 'webkit'
   })
   const errors = []
   p.on('pageerror', (err) => errors.push(err.message))
-  p.setDefaultTimeout(7500)
+  p.setDefaultTimeout(12000)
   const button = (name) => p.getByRole('button', { name, exact: true }).first()
   const click = (name) => button(name).click()
   const copy = () => p.evaluate(() => window.copied)
@@ -66,22 +67,45 @@ const kit = process.argv[2] === 'webkit'
     assert(text.endsWith(link))
     await click('Kopiér serveradresse')
     assert.equal(await copy(), origin + '/api/mcp')
-    await button('Opret nøgle').scrollIntoViewIfNeeded()
+    await button('Kopiér serveradresse').scrollIntoViewIfNeeded()
     await shot('create')
-    await click('Opret nøgle')
-    await click('Kopiér nøgle')
-    const secret = await copy()
-    assert(secret.startsWith('nemt_dinner_'))
+    await click('Log ud')
+    await p.getByRole('heading', { name: 'Log ind' }).waitFor()
+    const intercepted = []
+    await p.route('https://chatgpt.com/**', async (route) => {
+      const url = new URL(route.request().url())
+      if (url.origin + url.pathname === callback) intercepted.push(url.href)
+      await route.fulfill({ contentType: 'text/html', body: '<p>Callback</p>' })
+    })
+    const cancel = await start()
+    await p.goto(cancel.url)
+    await signIn(p, user)
+    await button('Tillad læseadgang').waitFor()
+    await shot('consent')
+    await click('Annuller')
+    await p.getByText('Callback').waitFor()
+    cancel.returned(intercepted.shift(), true)
+    const flow = await start()
+    await p.goto(flow.url)
+    await click('Tillad læseadgang')
+    await p.getByText('Callback').waitFor()
+    const code = flow.returned(intercepted.shift())
+    const { access_token: secret, refresh_token: refresh } = await flow.exchange(code)
+    await p.goto(origin)
+    await open()
+    await p.getByText('Forbundet med ChatGPT').waitFor()
     assert(
       !(await p.evaluate(
-        (token) =>
-          [
-            JSON.stringify(localStorage),
-            JSON.stringify(sessionStorage),
-            document.body.innerText,
-            location.href,
-          ].some((v) => v.includes(token)),
-        secret,
+        (tokens) =>
+          tokens.some((token) =>
+            [
+              JSON.stringify(localStorage),
+              JSON.stringify(sessionStorage),
+              document.body.innerText,
+              location.href,
+            ].some((v) => v.includes(token)),
+          ),
+        [secret, refresh, code],
       )),
     )
     await shot('active')
@@ -101,7 +125,7 @@ const kit = process.argv[2] === 'webkit'
     assert.equal(dinner.content[0].text, text)
     await click('Tjek status')
     await p.getByText('Seneste opslag').waitFor()
-    assert(!(await button('Kopiér nøgle').count()))
+    assert(!(await button('Kopiér serveradresse').count()))
     await p.setViewportSize({ width: 320, height: 667 })
     await p.addStyleTag({ content: 'html {font-size:20px}' })
     await button('Afbryd adgang').scrollIntoViewIfNeeded()
@@ -111,7 +135,7 @@ const kit = process.argv[2] === 'webkit'
     assert.equal((await lookup()).status(), 200)
     await click('Afbryd adgang')
     await click('Afbryd nu')
-    await button('Opret nøgle').waitFor()
+    await button('Kopiér serveradresse').waitFor()
     assert.equal((await lookup()).status(), 401)
     await click('Log ud')
     await p.getByRole('heading', { name: 'Log ind' }).waitFor()
@@ -128,7 +152,7 @@ const kit = process.argv[2] === 'webkit'
     assert.deepEqual((await read()).data, before.data)
     assert.deepEqual(errors, [])
     console.log(
-      'Private key setup, copy fallback, successful lookup, status, revocation and linked date through sign-in passed.',
+      'Sign-in, denial, consent, copy fallback, successful lookup, status, revocation and linked date through sign-in passed.',
     )
   } catch (error) {
     console.error(error.message.slice(0, 480), errors)

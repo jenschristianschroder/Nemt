@@ -1521,3 +1521,41 @@
   border-radius: 12px;
   margin: 12px 0 6px;
 }
+.dotAccess ol {
+  margin: 0;
+  padding-left: 1.25rem;
+  font-size: 0.94rem;
+}
+.dotAccess li + li {
+  margin-top: 8px;
+}
+.dotAccess a {
+  font-weight: 650;
+  min-height: 44px;
+  margin-bottom: 8px;
+}
+.dotConsent {
+  overflow-wrap: anywhere;
+}
+.dotConsent .dotAccess p {
+  margin: 8px 0;
+}
+.dotConsent button {
+  min-height: 46px;
+}
+.dotConsent .primary {
+  margin-top: 22px;
+}
+.consentPage {
+  min-height: 100dvh;
+  height: auto;
+}
+@media (max-width: 750px) {
+  .consentPage .accountPhoto {
+    height: clamp(68px, 10dvh, 105px);
+  }
+  .dotConsent .brand {
+    margin-bottom: 12px;
+    padding-top: 16px;
+  }
+}

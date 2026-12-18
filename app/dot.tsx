@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Check, Copy, KeyRound, Link2, RefreshCw, ShieldCheck, Unlink } from 'lucide-react'
+import { Check, Copy, ExternalLink, Link2, RefreshCw, ShieldCheck, Unlink } from 'lucide-react'
 import { type Data, today } from '../lib/model'
 import { dinnerDate } from '../lib/dinner-link'
 import { dinnerSummary, dinnerText } from '../lib/dinner-summary'
@@ -43,7 +43,7 @@ export function DinnerCopy({ s, person, d }: CopyProps) {
   )
 }
 
-type Access = { active: boolean; expires?: string; lastRead?: string; key?: string }
+type Access = { active: boolean; expires?: string; lastRead?: string; pending?: boolean }
 const stamp = (time: string) =>
   new Date(time).toLocaleString('da-DK', {
     timeZone: 'Europe/Copenhagen',
@@ -58,11 +58,11 @@ export function DotSettings({ s, person, handle }: Omit<CopyProps, 'd'> & { hand
     <details className="dotSettings" onToggle={(e) => expand(e.currentTarget.open)}>
       <summary>
         <Link2 />
-        Aftensmad i Dot
+        ChatGPT og Dot
       </summary>
       {open && (
         <>
-          <p>Del en enkelt middag, eller giv Dot læseadgang til din husstands madplan.</p>
+          <p>Kopiér én middag uden at forbinde en konto.</p>
           <DateField label="Middag" value={d} change={select} />
           {dinnerDate.safeParse(d).success && <DinnerCopy s={s} person={person} d={d} />}
           <Connection handle={handle} />
@@ -96,7 +96,7 @@ function Connection({ handle }: { handle: string }) {
       current = false
     }
   }, [handle])
-  async function perform(action: 'status' | 'create' | 'revoke') {
+  async function perform(action: 'status' | 'revoke') {
     wait(true)
     warn('')
     show('')
@@ -130,64 +130,59 @@ function Connection({ handle }: { handle: string }) {
     <div className="dotAccess">
       <strong className="line">
         <ShieldCheck />
-        Kun læseadgang
+        {access?.active
+          ? access.pending
+            ? 'Afventer ChatGPT'
+            : 'Forbundet med ChatGPT'
+          : 'Forbind med ChatGPT'}
       </strong>
-      <p>
-        Dot kan hente én dato ad gangen fra alle uger. Du deler retten, spisetiden, dine opgaver og om
-        planen skal tjekkes. Dot kan ikke ændre noget.
-      </p>
-      <small>
-        Brug kun en app, der understøtter MCP med Streamable HTTP og en Bearer-nøgle. Sæt nøglen i
-        appens godkendelsesfelt. Del den aldrig i en chat.
-      </small>
-      {access && (
-        <button
-          className="row wide"
-          disabled={busy}
-          onClick={() => copy(url, 'Serveradressen er kopieret.')}
-        >
-          <Copy />
-          Kopiér serveradresse
-        </button>
-      )}
       {access?.active ? (
         <>
-          {access.key && (
-            <>
-              <button
-                className="primary"
-                disabled={busy}
-                onClick={() => copy(access.key!, 'Nøglen er kopieret.')}
-              >
-                <KeyRound />
-                Kopiér nøgle
-              </button>
-              <small>
-                Du kan kun kopiere nøglen nu. Den skjules, når du lukker eller tjekker status.
-              </small>
-            </>
-          )}
+          <p>
+            {access.pending
+              ? 'Afslut forbindelsen i ChatGPT.'
+              : 'ChatGPT og din Dot har kun læseadgang til madplanen.'}
+          </p>
           <div className="dotState">
             <b>{access.lastRead ? 'Seneste opslag' : 'Ingen opslag endnu'}</b>
             {access.lastRead && <small>{stamp(access.lastRead)}</small>}
-            {access.expires && <small>Nøglen udløber {stamp(access.expires)}</small>}
+            {access.expires && <small>Udløber {stamp(access.expires)}</small>}
           </div>
         </>
       ) : (
         access && (
           <>
-            <button className="primary" disabled={busy} onClick={() => perform('create')}>
-              <KeyRound />
-              Opret nøgle
+            <p>Spørg ChatGPT eller din Dot, hvad I skal spise. Begge bruger samme forbindelse.</p>
+            <ol>
+              <li>Kopiér serveradressen nedenfor.</li>
+              <li>
+                Åbn Plugins i ChatGPT på nettet. Vælg + og derefter <b>Add custom MCP server</b>.
+              </li>
+              <li>
+                Kald den Nemt, indsæt adressen, og vælg OAuth med CIMD. Log ind i Nemt, og godkend
+                læseadgang. Installér Nemt i ChatGPT.
+              </li>
+            </ol>
+            <button
+              className="row wide"
+              disabled={busy}
+              onClick={() => copy(url, 'Serveradressen er kopieret.')}
+            >
+              <Copy /> Kopiér serveradresse
             </button>
-            <small>Nøglen gælder i 90 dage. Du kan til enhver tid afbryde adgangen her.</small>
+            <a className="line" href="https://chatgpt.com/plugins" rel="noreferrer" target="_blank">
+              <ExternalLink /> Åbn Plugins i ChatGPT
+            </a>
+            <small>
+              Mulighederne afhænger af din ChatGPT-konto. Du kan altid kopiere en middag her.
+            </small>
           </>
         )
       )}
       {copied && <small role="status">{copied}</small>}
       {manual && (
         <label>
-          Markér og kopiér privat
+          Markér og kopiér serveradressen
           <input readOnly value={manual} onFocus={(e) => e.target.select()} />
         </label>
       )}
@@ -200,7 +195,10 @@ function Connection({ handle }: { handle: string }) {
         <small role="status">Vent et øjeblik …</small>
       ) : confirmation ? (
         <>
-          <p>Den nuværende nøgle stopper med at virke med det samme.</p>
+          <p>
+            ChatGPT og din Dot kan ikke længere hente middage. Det, de allerede har set, kan stadig være
+            gemt.
+          </p>
           <div className="spread">
             <button onClick={() => confirm(false)}>Annuller</button>
             <button className="line" onClick={() => perform('revoke')}>
@@ -211,12 +209,10 @@ function Connection({ handle }: { handle: string }) {
         </>
       ) : (
         <div className="spread">
-          {(access?.active || !access) && (
-            <button className="line" onClick={() => perform('status')}>
-              <RefreshCw />
-              Tjek status
-            </button>
-          )}
+          <button className="line" onClick={() => perform('status')}>
+            <RefreshCw />
+            Tjek status
+          </button>
           {access?.active && (
             <button className="line" onClick={() => confirm(true)}>
               <Unlink />
