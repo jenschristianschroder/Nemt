@@ -4,14 +4,16 @@ import {
   extrasPrep,
   monday,
   plus,
-  rank,
+  elapsed,
+  votesFor,
   recent,
   restrictions,
   setAttendance,
   type Data,
   type Meal,
 } from './model'
-import { calendarRank, suggestDinner, eventsOn } from './calendar'
+import { suggestDinner, eventsOn } from './calendar'
+import { batchDishes, recommendations } from './suggestions'
 import { same } from './sync'
 
 export type PlanDay = {
@@ -148,11 +150,16 @@ export function withDiners(day: PlanDay, people: string[]): PlanDay {
 // Preserve manual swaps on returning from review. Only refresh unlocked dates on request.
 export function propose(s: Data, plan: Plan, goal: string, refresh = false) {
   const next = { ...plan }
-  const fixed = Object.values(plan).filter(
-    ({ mode, meal, suggested }) =>
-      mode === 'keep' || (mode === 'plan' && (meal.locked || (!refresh && suggested))),
-  )
-  const used = fixed.map((day) => day.meal.recipe)
+  // The working menu includes locked days and dinners outside a partial plan,
+  // never placeholder dishes or dates the family explicitly skipped.
+  const menu = { ...s.meals }
+  const used: number[] = []
+  for (const [d, { mode, meal, suggested }] of Object.entries(plan)) {
+    if (mode === 'keep' || (mode === 'plan' && (protectedMeal(meal) || (!refresh && suggested)))) {
+      menu[d] = meal
+      used.push(meal.recipe)
+    } else delete menu[d]
+  }
   const previous = new Set(
     Object.entries(plan).flatMap(([date, day]) =>
       day.suggested || s.meals[date] ? [day.meal.recipe] : [],
@@ -160,25 +167,70 @@ export function propose(s: Data, plan: Plan, goal: string, refresh = false) {
   )
   for (const [d, { mode, meal, suggested }] of Object.entries(plan)) {
     if (mode === 'skip') continue
-    if (mode === 'plan' && !meal.locked && (refresh || !suggested)) {
-      const options = calendarRank(s, d, meal, rank(s, meal, d, goal, used))
+    if (mode === 'plan' && !protectedMeal(meal) && (refresh || !suggested)) {
+      const w = monday(d)
+      const others = Object.entries(menu).filter(([date]) => monday(date) === w)
+      const reserved = new Set([...used, ...others.map(([, v]) => v.recipe)])
+      const options = recommendations(s, d, meal, goal, used, menu)
       const history = recent(s, d)
-      const fresh = options.filter((id) => !used.includes(id) && !history.has(id))
+      const fresh = options.filter((id) => !reserved.has(id) && !history.has(id))
+      const familiar = (v: Meal, id: number) => s.likes[id] || votesFor(s, v, id).up > 0
+      // Leave space for discovery after a couple of familiar dishes.
+      const explore = others.filter(([, v]) => familiar(v, v.recipe)).length >= 2
+      const preferred = fresh.filter((id) => !votesFor(s, meal, id).down && !previous.has(id))
+      const discovery = explore
+        ? preferred.find((id) => !familiar(meal, id) && elapsed(s, { ...meal, recipe: id }) <= 25)
+        : undefined
       const prior = goal === 'Gentag sidste uge' ? s.meals[plus(d, -7)]?.recipe : undefined
       const id =
         prior != null && options.includes(prior)
           ? prior
-          : (fresh.find((id) => !previous.has(id)) ??
+          : (discovery ??
+            preferred[0] ??
+            fresh.find((id) => !votesFor(s, meal, id).down) ??
+            fresh.find((id) => !previous.has(id)) ??
             fresh[0] ??
-            options.find((n) => n !== meal.recipe && !used.includes(n)) ??
+            options.find((n) => n !== meal.recipe && !reserved.has(n)) ??
             options.find((n) => n !== meal.recipe) ??
             options[0] ??
             meal.recipe)
       next[d] = { mode, meal: newRecipe(meal, id), suggested: true }
+      menu[d] = next[d].meal
       used.push(id)
     }
   }
   return next
+}
+
+// Suggest one optional pair. A linked dinner is created only on confirmation.
+export function leftoverOption(s: Data, plan: Plan) {
+  const candidates = Object.keys(plan).flatMap((d) => {
+    const tomorrow = plus(d, 1)
+    const first = plan[d],
+      second = plan[tomorrow]
+    if (
+      first.meal.skip.length ||
+      second?.meal.skip.length ||
+      first.mode !== 'plan' ||
+      second?.mode !== 'plan' ||
+      monday(d) !== monday(tomorrow) ||
+      protectedMeal(first.meal) ||
+      protectedMeal(second.meal) ||
+      !batchDishes.has(first.meal.recipe)
+    )
+      return []
+    const source = { ...first.meal, left: true }
+    const target = { ...newRecipe(second.meal, source.recipe), from: true }
+    if ([source, target].some((m) => restrictions(s, m).blocks.length || votesFor(s, m, m.recipe).down))
+      return []
+    const time = elapsed(s, source, target)
+    if (time > 25) return []
+    const saved = elapsed(s, second.meal) - elapsed(s, target)
+    if (saved <= 0) return []
+    const hint = suggestDinner(s, tomorrow, target)
+    return [{ d, tomorrow, source, target, priority: saved + (hint?.busy || hint?.late ? 25 : 0) }]
+  })
+  return candidates.sort((a, b) => b.priority - a.priority)[0]
 }
 
 export function planChanged(live: Data, initial: Data, plan: Plan) {

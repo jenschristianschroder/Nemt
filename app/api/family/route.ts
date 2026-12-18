@@ -149,7 +149,7 @@ export async function POST(r: Request) {
         const row = (
           await c.query(
             `select h.version, h.data->'calendar' as calendar, h.data->'matches' as matches,
-              h.data->'attendance' as attendance, a.person_id,
+              h.data->'attendance' as attendance, h.data->'ratings' as ratings, a.person_id,
               h.data->'settings'->>'dinnerTime' as dinner_time, h.data->'meals' as meals
              from households h join accounts a on a.household=h.id
              where h.id=$1 and a.id=$2 for update of h`,
@@ -162,6 +162,7 @@ export async function POST(r: Request) {
         }
         // Keep fields that older clients omit when saving another part of the household.
         if (row.calendar && !v.data.calendar) v.data.calendar = row.calendar
+        if (row.ratings && !v.data.ratings) v.data.ratings = row.ratings
         if (row.attendance && !v.data.attendance) v.data.attendance = row.attendance
         if (row.dinner_time && v.data.settings.dinnerTime === undefined)
           v.data.settings.dinnerTime = row.dinner_time
@@ -171,6 +172,10 @@ export async function POST(r: Request) {
         if (!onlyMyReplies(row.attendance || {}, v.data.attendance, row.person_id)) {
           await c.query('rollback')
           return fail('Du kan kun svare for din egen profil.', 403)
+        }
+        if (!onlyMyReplies(row.ratings || {}, v.data.ratings, row.person_id)) {
+          await c.query('rollback')
+          return fail('Du kan kun vurdere retter med din egen profil.', 403)
         }
         if (!schema.safeParse(v.data).success || JSON.stringify(v.data).length > 480000) {
           await c.query('rollback')

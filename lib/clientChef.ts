@@ -1,6 +1,7 @@
-import { calendarRank, suggestDinner } from './calendar'
+import { dinnerNeeds } from './calendar'
+import { recommendations } from './suggestions'
 import { post } from '../app/session'
-import { type Data, type Meal, rank, today, recent, courses, recipeFor } from './model'
+import { type Data, type Meal, rank, votesFor, today, recent, courses, recipeFor, week } from './model'
 
 export const attendees = (s: Data, m: Meal) =>
   m.people
@@ -24,26 +25,31 @@ export function chefRequest(
   const days = meals.map((m, i) => {
     const d = dates?.[i] ?? today()
     const history = recent(s, d)
-    const hint = action === 'week' ? suggestDinner(s, d, m) : undefined
-    const ranked = hint ? calendarRank(s, d, m, rank(s, m, d)) : rank(s, m, d)
+    const hint = action === 'week' ? dinnerNeeds(s, d, m) : undefined
+    const ranked = action === 'week' ? recommendations(s, d, m) : rank(s, m, d)
+    const votes = (id: number) => votesFor(s, m, id)
     let options = [m.recipe]
     if (action === 'week' && !m.locked && !m.party && !m.from && !m.left) {
+      const otherDinners = week(d)
+        .filter((dt) => dt !== d && s.meals[dt])
+        .map((dt) => s.meals[dt].recipe)
       options = options.filter((n) => ranked.includes(n))
       for (const n of ranked) {
-        if (taken.has(n) || history.has(n)) continue
+        if (taken.has(n) || otherDinners.includes(n) || history.has(n) || votes(n).down) continue
         options.push(n)
         taken.add(n)
         if (options.length >= 7) break
       }
-      if (refresh && options.length > 1) options = options.filter((id) => id !== m.recipe)
+      if ((refresh || votes(m.recipe).down) && options.length > 1)
+        options = options.filter((id) => id !== m.recipe)
     } else if (action === 'party' && !m.locked) options = ranked.slice(0, 10)
     return {
       date: dates?.[i],
       ...(hint ? { quick: hint.busy, reheat: hint.late } : {}),
       current: m.recipe,
       options,
-      favourites: options.filter((n) => s.likes[n]),
-      lessOften: options.filter((n) => s.feedback?.[n]),
+      favourites: options.filter((n) => (s.likes[n] || votes(n).up) && !votes(n).down),
+      lessOften: options.filter((n) => s.feedback?.[n] || votes(n).down),
       attendees: attendees(s, m),
       party: m.party && {
         time: m.party.time,

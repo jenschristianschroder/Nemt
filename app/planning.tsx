@@ -1,5 +1,6 @@
+import { reasonFor } from '../lib/suggestions'
 import { suggestDinner } from '../lib/calendar'
-import { useRef, useState } from 'react'
+import { Fragment, useRef, useState } from 'react'
 import {
   ArrowRight,
   CalendarDays,
@@ -36,6 +37,7 @@ import {
 } from '../lib/model'
 import {
   applyPlan,
+  leftoverOption,
   maxDays,
   newRecipe,
   period,
@@ -200,6 +202,7 @@ export function Proposal({
   const [wishes, setWishes] = useState(false)
   const [editing, edit] = useState('')
   const [review, setReview] = useState(false)
+  const [pair, setPair] = useState<ReturnType<typeof leftoverOption>>()
   const [goal, choose] = useState('Lidt af hvert')
   const [note, setNote] = useState('')
   const [msg, say] = useState('')
@@ -220,6 +223,17 @@ export function Proposal({
   }
   const dates = period(start, end)
   const plan: Plan = Object.fromEntries(dates.map((d) => [d, edits[d] || planDay(s, d)]))
+  // The optional batch is a preview over the original two suggestions. Toggling
+  // it off restores both without a new AI call or a write to the saved plan.
+  const offer = pair || (review && !busy ? leftoverOption(s, plan) : undefined)
+  const shown: Plan = pair
+    ? {
+        ...plan,
+        [pair.d]: { ...plan[pair.d], meal: pair.source },
+        [pair.tomorrow]: { ...plan[pair.tomorrow], meal: pair.target },
+      }
+    : plan
+  const menu = review ? applyPlan(s, shown, guests).meals : s.meals
   const included = dates.filter((d) => plan[d].mode === 'plan')
   const skipped = dates.filter((d) => plan[d].mode === 'skip')
   const changed = planChanged(live, initial, plan)
@@ -232,6 +246,10 @@ export function Proposal({
           ? 'Vælg op til ' + maxDays + ' dage ad gangen.'
           : ''
   const update = (patch: Plan) => {
+    if (pair) {
+      // A bulk update may include the preview pair. Keep the originals for undo.
+      patch = { ...patch, [pair.d]: plan[pair.d], [pair.tomorrow]: plan[pair.tomorrow] }
+    }
     setEdits({ ...edits, ...patch })
     say('')
     setBatch(0)
@@ -242,6 +260,7 @@ export function Proposal({
       update(draft)
       if (ai && useAI && askOnReview) void askChef(draft, groups[0])
     }
+    setPair(undefined)
     setReview(next)
     edit('')
     const sheet = top.current?.closest('dialog')
@@ -308,8 +327,8 @@ export function Proposal({
     [w === monday(now) ? 'Næste uge' : 'Ugen efter', plus(w, 7), plus(w, 13)],
     w === now ? ['Hverdage', now, plus(now, 4)] : ['7 dage fra i dag', now, plus(now, 6)],
   ]
-  const invalid = review && included.some((d) => restrictions(s, plan[d].meal).blocks.length)
-  const editable = included.filter((d) => !plan[d].meal.locked)
+  const invalid = review && included.some((d) => restrictions(s, shown[d].meal).blocks.length)
+  const editable = included.filter((d) => !protectedMeal(shown[d].meal))
   const groups = Array.from({ length: Math.ceil(editable.length / 7) }, (_, i) =>
     editable.slice(i * 7, i * 7 + 7),
   )
@@ -332,14 +351,14 @@ export function Proposal({
     say('Planlægger med AI …')
     try {
       const result = await chef(
-        s,
+        applyPlan(s, pair ? shown : draft, guests),
         targeted.map((d) => draft[d].meal),
         goal + ' ' + note,
         'week',
         targeted,
         dates
           .filter((d) => !targeted.includes(d) && draft[d].mode !== 'skip')
-          .map((d) => draft[d].meal.recipe),
+          .map((d) => (pair ? shown : draft)[d].meal.recipe),
         refresh,
       )
       const next = { ...edits, ...draft }
@@ -367,7 +386,7 @@ export function Proposal({
     }
   }
   function finish() {
-    const saved = applyPlan(live, plan, guests)
+    const saved = applyPlan(live, shown, guests)
     const chosen = new Set(Object.values(saved.meals).map((m) => m.recipe))
     const keep = Object.fromEntries(
       Object.entries(custom).filter(([id]) => chosen.has(Number(id)) || likes[id]),
@@ -405,7 +424,7 @@ export function Proposal({
           Tilbage til madplan
         </button>
         <RecipePicker
-          s={s}
+          s={{ ...s, meals: menu }}
           meal={meal}
           d={picking}
           ai={ai}
@@ -722,7 +741,8 @@ export function Proposal({
                     </button>
                     {useAI && (
                       <small>
-                        Ønsker og kosthensyn sendes til OpenAI, når du beder om forslag.{' '}
+                        Ønsker, fælles præferencer og kosthensyn sendes til OpenAI, når du beder om
+                        forslag.{' '}
                         {groups.length > 1 &&
                           'AI planlægger ' + rangeLabel(groups[0]) + '. Resten planlægges lokalt.'}
                       </small>
@@ -750,7 +770,7 @@ export function Proposal({
                 disabled={busy || !editable.length}
                 onChange={(e) => {
                   choose(e.target.value)
-                  update(propose(s, plan, e.target.value, true))
+                  update(propose(s, shown, e.target.value, true))
                 }}
               >
                 {[
@@ -783,8 +803,7 @@ export function Proposal({
             </p>
           )}
           {dates.map((d) => {
-            const item = plan[d],
-              { meal, mode } = item
+            const { meal, mode } = shown[d]
             const title = day(d) + ' ' + shortDate(d)
             if (mode === 'skip')
               return (
@@ -797,59 +816,79 @@ export function Proposal({
                 </div>
               )
 
-            const nextMeal = plan[plus(d, 1)]?.meal || s.meals[plus(d, 1)]
+            const nextMeal = menu[plus(d, 1)]
+            const why = mode === 'plan' && !meal.locked && !busy ? reasonFor(s, d, meal, menu) : ''
             const warning = restrictions(s, meal).blocks[0]
             return (
-              <div key={d} className="row planRecipe" data-date={d}>
-                <img className="thumb" src={photo(meal.recipe)} alt="" />
-                <span className="grow">
-                  <small>
-                    {title}
-                    {mode === 'keep' ? ' · Beholdes' : ''}
-                  </small>
-                  <b>{recipeFor(s, meal.recipe).title}</b>
-                  <small className="recipeStats">
-                    <Clock3 />
-                    {elapsed(s, meal, nextMeal)} min. <Users />
-                    {meal.people.length} pers.
-                  </small>
-                  {suggestDinner(s, d, meal) && (
+              <Fragment key={d}>
+                <div className="row planRecipe" data-date={d}>
+                  <img className="thumb" src={photo(meal.recipe)} alt="" />
+                  <span className="grow">
                     <small>
-                      {meal.people.map((k) => s.people[k].name).join(', ')} ·{' '}
-                      {s.people[meal.roles[0]]?.name
-                        ? 'Kok: ' + s.people[meal.roles[0]].name
-                        : 'Kok aftales'}
+                      {title}
+                      {mode === 'keep' ? ' · Beholdes' : ''}
                     </small>
+                    <b>{recipeFor(s, meal.recipe).title}</b>
+                    <small className="recipeStats">
+                      <Clock3 />
+                      {elapsed(s, meal, nextMeal)} min. <Users />
+                      {meal.people.length} pers.
+                    </small>
+                    {suggestDinner(s, d, meal) && (
+                      <small>
+                        {meal.people.map((k) => s.people[k].name).join(', ')} ·{' '}
+                        {s.people[meal.roles[0]]?.name
+                          ? 'Kok: ' + s.people[meal.roles[0]].name
+                          : 'Kok aftales'}
+                      </small>
+                    )}
+                    {why && !warning && <small className="mealReason">{why}</small>}
+                    {warning && <small className="warn">{warning}</small>}
+                  </span>
+                  {mode === 'plan' && !meal.from && !meal.left ? (
+                    <>
+                      <button
+                        className="icon"
+                        title="Byt ret"
+                        aria-label={'Byt ret ' + title}
+                        disabled={busy || meal.locked}
+                        onClick={() => openPicker(d)}
+                      >
+                        <Shuffle />
+                      </button>
+                      <button
+                        className="icon"
+                        title={meal.locked ? 'Lås op' : 'Lås ret'}
+                        aria-label={(meal.locked ? 'Lås op ' : 'Lås ret ') + title}
+                        disabled={busy}
+                        onClick={() =>
+                          update({ [d]: { ...plan[d], meal: { ...meal, locked: !meal.locked } } })
+                        }
+                      >
+                        {meal.locked ? <LockKeyhole /> : <LockKeyholeOpen />}
+                      </button>
+                    </>
+                  ) : (
+                    <LockKeyhole />
                   )}
-                  {warning && <small className="warn">{warning}</small>}
-                </span>
-                {mode === 'plan' ? (
-                  <>
-                    <button
-                      className="icon"
-                      title="Byt ret"
-                      aria-label={'Byt ret ' + title}
-                      disabled={busy || meal.locked}
-                      onClick={() => openPicker(d)}
-                    >
-                      <Shuffle />
-                    </button>
-                    <button
-                      className="icon"
-                      title={meal.locked ? 'Lås op' : 'Lås ret'}
-                      aria-label={(meal.locked ? 'Lås op ' : 'Lås ret ') + title}
-                      disabled={busy}
-                      onClick={() =>
-                        update({ [d]: { ...item, meal: { ...meal, locked: !meal.locked } } })
-                      }
-                    >
-                      {meal.locked ? <LockKeyhole /> : <LockKeyholeOpen />}
-                    </button>
-                  </>
-                ) : (
-                  <LockKeyhole />
+                </div>
+                {offer?.d === d && (
+                  <button
+                    className="extraOption"
+                    aria-pressed={!!pair}
+                    disabled={busy}
+                    onClick={() => setPair(pair ? undefined : offer)}
+                  >
+                    {tick(!!pair)}
+                    <span>
+                      Lav ekstra til {day(offer.tomorrow).toLowerCase()}
+                      <small>
+                        {pair ? 'Tryk igen for at fortryde' : 'Erstat næste dags ret med rester'}
+                      </small>
+                    </span>
+                  </button>
                 )}
-              </div>
+              </Fragment>
             )
           })}
           {!!included.length && (
@@ -902,7 +941,7 @@ export function Proposal({
                 onClick={() => {
                   const ids = editable.map((d) => plan[d].meal.recipe)
                   dismiss([...dismissed, ...ids])
-                  update(propose({ ...s, feedback: rejected(s, ids) }, plan, goal, true))
+                  update(propose({ ...s, feedback: rejected(s, ids) }, shown, goal, true))
                 }}
               >
                 <RefreshCw />

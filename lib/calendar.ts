@@ -1,5 +1,5 @@
 import { type Activity, dinnerLabels, cookLabels } from './activity'
-import { type Data, type Meal, setAttendance, recipeFor } from './model'
+import { type Data, type Meal, setAttendance } from './model'
 
 export function occurs(a: Activity, d: string) {
   return (
@@ -33,8 +33,8 @@ export function suggestDinner(s: Data, d: string, m: Meal) {
   const unavailable = new Set<string>(),
     cooks = new Set<string>()
   const notes: string[] = []
-  let busy = false,
-    late = false
+  const busyPeople: string[] = [],
+    latePeople: string[] = []
   for (const k of new Set([...entries.flatMap((a) => a.people), ...Object.keys(replies)])) {
     const person = s.people[k]
     const events = entries.filter((a) => a.people.includes(k))
@@ -61,14 +61,15 @@ export function suggestDinner(s: Data, d: string, m: Meal) {
       notes.push(person.name + ' spiser ude')
     } else if (states.has('late')) {
       people.add(k)
-      late = true
+      latePeople.push(k)
       notes.push('Gem en portion til ' + person.name)
     } else if (states.has('home')) {
       people.add(k)
       notes.push(person.name + ' spiser med')
     }
-    if (people.has(k) && (evening || cant)) busy = true
+    if (people.has(k) && (evening || cant)) busyPeople.push(k)
   }
+  let busy = !!busyPeople.length
   const allOut = !people.size
   const meal = setAttendance(m, allOut ? m.people : [...people])
   if (!allOut) {
@@ -90,19 +91,21 @@ export function suggestDinner(s: Data, d: string, m: Meal) {
     if (cook !== m.roles[0] || cooks.size || busy)
       notes.push(cook ? s.people[cook].name + ' laver mad' : 'Aftal madlavning')
   } else notes.push('Ingen hjemme')
-  return { meal, allOut, notes, busy, late }
+  return { meal, allOut, notes, busy, late: !!latePeople.length, busyPeople, latePeople }
 }
 
-export function calendarRank(s: Data, d: string, m: Meal, options: number[]) {
+// The planner can override calendar attendance. Base recommendations on the
+// diners selected for this meal and keep their identities out of AI requests.
+export function dinnerNeeds(s: Data, d: string, m: Meal) {
   const hint = suggestDinner(s, d, m)
-  if (!hint?.busy && !hint?.late) return options
-  const score = (id: number) => {
-    const r = recipeFor(s, id)
-    const warms =
-      /suppe|gryde|pasta|lasagne|karry|curry|dahl|dal\b|chili|bolognese|ragout|risotto|stuvning|sauce|sovs/i.test(
-        r.title,
-      )
-    return (hint.busy ? (r.time <= 25 ? 0 : 1) : 0) + (hint.late && !warms ? 1 : 0)
+  if (!hint) return
+  const present = (id: string) => m.people.includes(id) && !m.skip.includes(id)
+  const busy = hint.busyPeople.filter(present)
+  const late = hint.latePeople.filter(present)
+  return {
+    busy: !!busy.length || (hint.busy && !hint.meal.roles[0] && !hint.allOut),
+    late: !!late.length,
+    busyName: busy.length === 1 ? s.people[busy[0]].name : '',
+    lateName: late.length === 1 ? s.people[late[0]].name : '',
   }
-  return [...options].sort((a, b) => score(a) - score(b))
 }

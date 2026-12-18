@@ -996,3 +996,49 @@
     gap: 3px;
   }
 }
+
+/* Personal votes and weekly suggestions */
+.rating,
+.extraOption {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  margin: 12px 0 16px;
+  border-radius: 16px;
+  background: var(--pale);
+  font-size: 0.94rem;
+}
+.rating small,
+.extraOption small {
+  margin: 3px 0 0;
+  line-height: 1.28;
+  font-size: 0.84rem;
+  font-weight: 450;
+}
+.rating .icon {
+  background: var(--paper);
+  border: 1px solid var(--line);
+}
+.rating .icon[aria-pressed='true'] {
+  background: var(--dark);
+  border-color: var(--dark);
+  color: white;
+}
+.rating .icon svg {
+  width: 20px;
+  height: 20px;
+}
+.extraOption {
+  width: 100%;
+  margin: 0 0 6px;
+  text-align: left;
+  min-height: 48px;
+}
+.extraOption[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 1.5px currentColor;
+}
+.planRecipe .mealReason {
+  color: var(--ink);
+  line-height: 1.3;
+}
