@@ -18,6 +18,12 @@ The checked build ran locally in the cloud workspace. No paid credentials or ext
 | External checks | Goma resource and issuer discovery returned OAuth metadata. Anonymous MCP initialization returned HTTP 401 with the documented challenge. The Salling developer landing page responded. Salling specification access was blocked |
 | Outstanding | No physical iPhone Safari, standalone home-screen install, actual iOS keyboard/safe area, live Vercel/Neon, billed OpenAI, authenticated Goma product lookup, retailer cart, store prices, checkout or real household-device test. Timing, ingredient/pack defaults and dietary metadata need family review |
 
+## Weekly pantry
+
+The production build and 72 automated tests passed locally. Chromium and WebKit ran `tests/pantry.cjs` against a disposable database with `tests/mock-responses.cjs` and the fake key `nemt-test`. The checks covered batch entry, separate purchased amounts, undo, a Sunday–Monday destination, optional guesses, a rotated synthetic shelf, metadata removal, an unreadable image, cancellation with delayed responses, narrow screens and enlarged text. Existing trip and quick dinner browser checks also passed in Chromium.
+
+Physical iPhone camera, keyboard dictation and live OpenAI recognition still need verification. Use synthetic labels and test Safari and standalone mode with a dense shelf, a rotated image and an unreadable file. Verify that a skipped or closed scan leaves stock unchanged. AI is disabled on PR previews.
+
 ## Repeat locally
 
 Use an isolated database. The flow scripts create synthetic test households and only accept a loopback URL. Do not point them at production data.

@@ -41,7 +41,7 @@ export function reconcile(base: Data, local: Data, remote: Data) {
         ]),
     ),
     ...Object.fromEntries(
-      (['skipped', 'custom', 'feedback', 'calendar', 'purchasedFor'] as const)
+      (['skipped', 'custom', 'feedback', 'calendar', 'purchasedFor', 'pantryLabels'] as const)
         .filter((k) => base[k] || local[k] || remote[k])
         .map((k) => [k, s[k] || {}]),
     ),

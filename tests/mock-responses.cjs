@@ -24,6 +24,20 @@ global.fetch = async (url, options) => {
         },
       ],
     })
+  if (req.text?.format?.name === 'varer') {
+    const [image] = req.input[0].content
+    if (
+      req.store !== false ||
+      req.input[0].content.length !== 1 ||
+      image.type !== 'input_image' ||
+      !image.image_url.startsWith('data:image/jpeg;base64,/9j/')
+    )
+      return Response.error()
+    return answer({
+      likely: ['Mælk', 'Æg', 'Karry', 'Røget paprika', 'Kanel', 'Tomater på dåse', 'Ris'],
+      maybe: [['Yoghurt', 'Skyr']],
+    })
+  }
   if (req.text?.format?.name === 'familie') {
     const [message, image] = req.input[0].content
     const { days, names, text } = JSON.parse(message.text)

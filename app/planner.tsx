@@ -1006,6 +1006,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
             />
           ) : (
             <Shop
+              ai={base.ai}
               trip={trip}
               selectTrip={selectTrip}
               s={s}

@@ -1269,3 +1269,207 @@
     gap: 7px;
   }
 }
+
+/* Weekly pantry, shared review for list, dictation and photos */
+.stockUndo {
+  background: var(--pale);
+  border-radius: 14px;
+  padding: 2px 12px;
+}
+.sheet:has(.pantry) {
+  padding-bottom: 0;
+}
+.pantry .periodChoices button,
+.stockOptions,
+.stockMore {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.pantry .periodChoices svg {
+  width: 18px;
+}
+.pantry .periodChoices button {
+  min-height: 44px;
+}
+.stockDate {
+  margin: 0 0 12px;
+}
+.pantryWeek {
+  margin: 0 0 14px;
+}
+.stockSearch {
+  position: relative;
+}
+.stockSearch input {
+  padding-left: 42px;
+}
+.stockSearch svg {
+  position: absolute;
+  top: 14px;
+  left: 13px;
+  color: var(--soft);
+}
+.pantry .stockPick,
+.stockRow {
+  border-bottom: 1px solid var(--line);
+}
+.pantry .stockPick {
+  min-height: 52px;
+  padding: 10px 0;
+}
+.pantry .stockPick small {
+  margin-top: 0;
+}
+.sheet .pantry h2 {
+  font-size: 1.28rem;
+}
+.stockText textarea {
+  display: block;
+  resize: vertical;
+  margin: 8px 0 0;
+  width: 100%;
+  border-radius: 15px;
+  border: 1px solid var(--line);
+  padding: 13px;
+  font:
+    450 1rem/1.5 'DM Sans Variable',
+    system-ui,
+    sans-serif;
+  color: var(--ink);
+  background: var(--bg);
+}
+.stockText small,
+.pantryPhoto > small {
+  margin: 12px 0 20px;
+}
+.pantryPhoto input[hidden] {
+  display: none;
+}
+.pantryPhoto > img {
+  width: 100%;
+  height: min(220px, 26dvh);
+  object-fit: contain;
+  background: var(--bg);
+  border-radius: 16px;
+}
+.pantryPhoto .pair .outline {
+  padding: 8px;
+  gap: 6px;
+  margin-top: 6px;
+}
+.skipPhoto {
+  text-align: center;
+  min-height: 48px;
+}
+.stockOptions {
+  justify-content: space-between;
+}
+.stockOptions button.line {
+  min-height: 54px;
+  padding: 8px 0;
+  gap: 9px;
+}
+.stockOptions button span {
+  overflow-wrap: anywhere;
+}
+.stockOptions .icon svg {
+  width: 17px;
+}
+.stockRow input,
+.stockRow select {
+  margin: 0;
+  padding: 10px;
+  min-height: 44px;
+}
+.stockRow form {
+  margin-bottom: 8px;
+}
+.stockAmount {
+  padding: 10px 12px;
+  background: var(--bg);
+  border-radius: 14px;
+  margin-bottom: 12px;
+}
+.stockAmount .spread {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.stockAmount input {
+  width: 6.4rem;
+}
+.stockAmount select {
+  width: auto;
+  max-width: 92px;
+}
+.stockAmount small {
+  margin-top: 0;
+}
+.stockGuesses {
+  margin: 12px 0;
+  padding: 6px 12px;
+  background: var(--cream);
+  border-radius: 16px;
+}
+.stockGuesses summary small {
+  margin: 0;
+}
+.stockCover {
+  font-size: 0.91rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  min-height: 44px;
+}
+.stockLinks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  column-gap: 12px;
+}
+.filterStock {
+  min-height: 44px;
+  background: var(--bg);
+  border-radius: 12px;
+  font-size: 0.88rem;
+  padding: 6px 9px;
+}
+.filterStock[aria-pressed='true'] {
+  background: var(--dark);
+  color: white;
+}
+.stockAmount .spread > select {
+  max-width: 100%;
+  padding-inline: 6px;
+}
+.stockAmount .spread + small {
+  margin-top: 5px;
+}
+.stockSearch input {
+  margin-top: 0;
+}
+
+.stockMore {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin: 8px 0;
+}
+.stockMore button {
+  min-height: 44px;
+  gap: 6px;
+}
+.pantry .planFooter button.primary {
+  min-height: 50px;
+}
+@media (max-width: 360px) {
+  .pantry .periodChoices svg,
+  .barActions:has(.lucide-package-check) svg {
+    display: none;
+  }
+  .pantryPhoto .pair .outline {
+    font-size: 0.875rem;
+  }
+  .stockAmount {
+    padding: 8px;
+  }
+}
