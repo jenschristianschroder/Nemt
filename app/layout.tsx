@@ -2,6 +2,7 @@ import { Setup } from './sign-in'
 import '@fontsource-variable/dm-sans/index.css'
 import '@fontsource-variable/fraunces/index.css'
 import './style.css'
+import './screens.css'
 export const metadata = {
   title: 'Nemt',
   description: 'Familiens madplan, indkøb og opskrifter',

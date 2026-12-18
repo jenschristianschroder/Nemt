@@ -22,7 +22,11 @@ if (!origin.startsWith('http://127.0.0.1:')) throw Error('Run against the local 
     const click = (name) => button(name).click()
     const state = () => p.evaluate(() => JSON.parse(localStorage['nemt-v1']).s)
     const next = () => p.locator('.planFooter button').click()
-    const plan = () => p.locator('.planBtn').click()
+    const plan = async () => {
+      await p.locator('.planBtn').click()
+      await click('Vælg datoer')
+      await p.locator('.plannerChoice').filter({ hasText: 'Tilpas enkelte dage' }).click()
+    }
     const start = p.getByLabel('Fra', { exact: true })
     const end = p.getByLabel('Til og med', { exact: true })
     const include = (i) => p.locator('.includeDay').nth(i).click()
@@ -71,7 +75,7 @@ if (!origin.startsWith('http://127.0.0.1:')) throw Error('Run against the local 
     await end.fill('2031-01-02')
     assert.equal(await p.locator('.planEntry').count(), 6)
     await include(1)
-    await click('Vælg for alle')
+    await p.locator('.plannerChoice').filter({ hasText: 'Hvem spiser med?' }).click()
     await click('Datter')
     await click('Brug på alle valgte dage')
     await edit(2)

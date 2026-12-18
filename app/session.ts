@@ -2,7 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import { type Data, schema } from '../lib/model'
 import { reconcile, same } from '../lib/sync'
 import { notifyTabs } from './sign-in'
-type Snapshot = { data: Data; id: string; version: number; handle: string; ai: boolean }
+type Snapshot = {
+  data: Data
+  id: string
+  version: number
+  handle: string
+  personId?: string | null
+  ai: boolean
+}
 type Saved = { s: Data; base: Snapshot }
 const expiredEvent = 'nemt-session-expired'
 
@@ -93,7 +100,8 @@ export function useFamily(expiresAt: number) {
             version: base.version,
             data: s,
           })
-          if (ref.current?.base === base) save({ ...ref.current, base: { ...base, version, data: s } })
+          if (ref.current?.base.version === base.version)
+            save({ ...ref.current, base: { ...ref.current.base, version, data: s } })
           if (same(ref.current?.s, s)) message('')
           return
         } catch (e) {
@@ -165,6 +173,14 @@ export function useFamily(expiresAt: number) {
     status,
     update,
     conflict,
+    async chooseProfile(personId: string | null) {
+      const current = ref.current
+      if (!current) return
+      await post({ action: 'profile', handle: current.base.handle, personId })
+      const latest = ref.current
+      if (latest && latest.base.handle === current.base.handle)
+        save({ ...latest, base: { ...latest.base, personId } })
+    },
     async logout() {
       if (!same(ref.current?.s, ref.current?.base.data))
         throw Object.assign(Error('Synkronisér dine ændringer før du logger ud.'), { status: 409 })

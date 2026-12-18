@@ -157,6 +157,7 @@ export function ImportPlans({
   ai,
   close,
   manual,
+  initialPhoto,
   save,
 }: {
   s: Data
@@ -164,13 +165,14 @@ export function ImportPlans({
   filter: string
   ai: boolean
   close: () => void
+  initialPhoto?: File
   manual: () => void
   save: (s: Data, date: string, count: number) => boolean
 }) {
-  const [mode, choose] = useState<Mode>(),
+  const [mode, choose] = useState<Mode | undefined>(initialPhoto ? 'photo' : undefined),
     [people, select] = useState<string[]>(filter ? [filter] : [])
   const [text, write] = useState(''),
-    [file, attach] = useState<File>(),
+    [file, attach] = useState<File | undefined>(initialPhoto),
     [url, link] = useState('')
   const [error, show] = useState(''),
     [busy, wait] = useState(false)
@@ -183,6 +185,7 @@ export function ImportPlans({
     show('')
     if (editing !== -1) edit(-1)
     else if (rows.length) set([])
+    else if (initialPhoto) close()
     else if (mode) {
       choose(undefined)
       attach(undefined)
@@ -268,7 +271,7 @@ export function ImportPlans({
         editing >= 0 ? 'Ret plan' : rows.length ? 'Gennemgå planer' : current?.[2] || 'Tilføj planer'
       }
       back={back}
-      prev={!!mode}
+      prev={!!mode && (!initialPhoto || !!rows.length || editing >= 0)}
     >
       {editing >= 0 ? (
         <ActivityEditor

@@ -84,6 +84,30 @@ export function ProfileForm({ initial, submit }: { initial: Person; submit: (p: 
     </form>
   )
 }
+export function AccountAvatar({
+  handle,
+  id,
+  people,
+}: {
+  handle: string
+  id?: string | null
+  people: Data['people']
+}) {
+  if (id && people[id]) return <Avatar id={id} name={people[id].name} />
+  const name = handle.split('@')[0] || handle
+  const parts = name.split(/[._+\-]+/).filter(Boolean)
+  const initials = parts.length > 1 ? parts[0][0] + parts.at(-1)![0] : name.slice(0, 2)
+  const hue = Array.from(handle).reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 360, 0)
+  return (
+    <span
+      aria-hidden="true"
+      className="avatar monogram"
+      style={{ backgroundColor: 'hsl(' + hue + ', 55%, 86%)' }}
+    >
+      {initials.toUpperCase()}
+    </span>
+  )
+}
 export function Settings({
   family,
   save,
@@ -138,7 +162,32 @@ export function Settings({
   }
   return (
     <>
-      <p>Logget ind som {base.handle}</p>
+      <div className="row myProfile">
+        <AccountAvatar handle={base.handle} id={base.personId} people={s.people} />
+        <label className="grow">
+          Min profil
+          <small>Logget ind som {base.handle}</small>
+          <select
+            aria-label="Min profil"
+            disabled={busy}
+            value={base.personId || ''}
+            onChange={(e) => {
+              const id = e.target.value
+              void perform(() => family.chooseProfile(id || null))
+            }}
+          >
+            <option value="">Brug mine initialer</option>
+            {Object.entries(s.people)
+              .filter(([, p]) => p.type !== 'once')
+              .map(([id, p]) => (
+                <option key={id} value={id}>
+                  {p.name}
+                </option>
+              ))}
+          </select>
+          <small>Vælg din avatar. Det gælder kun dit login.</small>
+        </label>
+      </div>
       <button
         className="outline wide"
         disabled={busy}

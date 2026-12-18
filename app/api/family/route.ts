@@ -7,7 +7,12 @@ const derive = promisify(scrypt)
 async function snapshot(household: string, handle: string) {
   const {
     rows: [row],
-  } = await db.query('select id,data,version from households where id=$1', [household])
+  } = await db.query(
+    `select h.id,h.data,h.version,a.person_id as "personId"
+  from households h join accounts a on a.household=h.id
+  where h.id=$1 and a.handle=$2`,
+    [household, handle],
+  )
   return json({ ...row, handle, ai: aiReady() })
 }
 export async function GET() {
@@ -111,6 +116,18 @@ export async function POST(r: Request) {
     }
     const u = await identity()
     if (!u) return fail('Log ind igen for at fortsætte.', 401)
+    if (b.action === 'profile') {
+      if (b.handle !== u.handle) return fail('Log ind igen.', 403)
+      if (b.personId !== null && typeof b.personId !== 'string') return fail('Ugyldig profil.', 400)
+      const result = await db.query(
+        `update accounts a set person_id=$1
+          from households h where a.id=$2 and h.id=a.household
+            and ($1::text is null or h.data->'people'->$1::text->>'type' in ('home','guest'))`,
+        [b.personId, u.id],
+      )
+      if (!result.rowCount) return fail('Profilen er ikke gemt endnu. Prøv igen om lidt.', 409)
+      return json({ personId: b.personId })
+    }
     if (b.action === 'invite') {
       if (!(await allow('invite' + u.id, 10, 3600)))
         return fail('Vent en time, før du laver flere koder.', 429)

@@ -2,13 +2,14 @@
 import { useState, useEffect, useRef } from 'react'
 import {
   Sunset,
+  Sparkles,
   CalendarDays,
   ShoppingBasket,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   Heart,
-  Leaf,
+  Ellipsis,
   Shuffle,
   Play,
   Users,
@@ -26,7 +27,6 @@ import {
   X,
   Trash2,
   PartyPopper,
-  Sparkles,
   ListChecks,
 } from 'lucide-react'
 import { NewRecipe, RecipePicker, Sources } from './recipe-picker'
@@ -66,10 +66,10 @@ import {
   timeline,
   schema,
 } from '../lib/model'
-import { Sheet, Avatar, tick, Meta, Notices, WeekNav, Num, Question } from './ui'
+import { Sheet, Avatar, tick, Notices, WeekNav, Num, Question } from './ui'
 import { SignIn } from './sign-in'
 import { useFamily } from './session'
-import { Settings, ProfileForm } from './settings'
+import { AccountAvatar, Settings, ProfileForm } from './settings'
 import { Proposal } from './planning'
 import {
   newRecipe,
@@ -86,6 +86,7 @@ import { Shop } from './shop'
 import { same } from '../lib/sync'
 import { chef } from '../lib/clientChef'
 type Panel =
+  | 'weekMore'
   | 'settings'
   | 'guest'
   | 'add'
@@ -195,9 +196,12 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
     if (save(restored)) tell('Middagen er gendannet')
   }
   const change = (patch: Partial<Meal>, state = s) => {
-    const skipped = { ...state.skipped }
-    delete skipped[d]
-    return save({ ...state, skipped, meals: { ...state.meals, [d]: { ...m, ...patch } } })
+    const next = { ...state, meals: { ...state.meals, [d]: { ...m, ...patch } } }
+    if (state.skipped?.[d]) {
+      next.skipped = { ...state.skipped }
+      delete next.skipped[d]
+    }
+    return save(next)
   }
   function navigate(i: number, when = now) {
     tell('')
@@ -257,73 +261,30 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
   }, [panels.length, cooking])
   const cookName = s.people[m.roles[0]]?.name
   const who = (p: string, state = s) => <Avatar id={p} name={state.people[p]?.name || 'Husstand'} />
-  const guests = (
-    <section className="card attendance">
-      <button className="spread wide" onClick={() => open('guest')}>
-        <h2 className="line">
-          <Users />
-          Hvem spiser med?
-        </h2>
-        <span className="edit">
-          <Pencil size={17} />
-        </span>
-      </button>
-      <div className="attendees">
-        {m.people.map((k) => (
-          <button
-            key={k}
-            className="person"
-            aria-label={s.people[k].name + ' · Fordel opgaver'}
-            onClick={() => open('roles')}
-          >
-            {who(k)}
-            <span>
-              <b>{s.people[k].name}</b>
-              <small>{roles.filter((_, i) => m.roles[i] === k).join(' · ') || 'Spiser med'}</small>
-            </span>
-          </button>
-        ))}
-        <button className="addPerson" aria-label="Tilføj gæst" onClick={() => open('guest')}>
-          <Plus />
-        </button>
-      </div>
-      <button className="row cookRole" onClick={() => open('roles')}>
-        <ChefHat />
-        <span>{cookName ? cookName + ' laver mad' : 'Vælg kok'}</span>
-      </button>
-      <button className="row wide" onClick={() => open('extras')}>
-        <ChefHat />
-        Tilvalg til retten
-        <span className="grow" />
-        <small>{Object.keys(m.extras).length || 'Ingen'}</small>
-        <ChevronRight />
-      </button>
-    </section>
-  )
   const prep = (
-    <section className="card preparation">
-      <div className="spread">
-        <h2 className="line">
-          <ClipboardCheck />
-          Forberedelse
-        </h2>
-        <span className="pill">
+    <details className="prepList">
+      <summary>
+        <ClipboardCheck />
+        Forberedelse
+        <span className="grow" />
+        <small>
           {info.prep.filter((x) => m.prep.includes(x)).length} af {info.prep.length}
-        </span>
-      </div>
+        </small>
+        <ChevronDown />
+      </summary>
       {info.prep.map((x) => (
         <button
           key={x}
-          className={'wide row task ' + (m.prep.includes(x) ? 'strike' : '')}
+          className="wide row task"
+          aria-pressed={m.prep.includes(x)}
           onClick={() =>
             change({ prep: m.prep.includes(x) ? m.prep.filter((t) => t !== x) : [...m.prep, x] })
           }
         >
-          {tick(m.prep.includes(x), true)}
-          {x}
+          {tick(m.prep.includes(x), true)} {x}
         </button>
       ))}
-    </section>
+    </details>
   )
   const dateNav = (
     <div className="dateNav">
@@ -372,41 +333,35 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
         <span>Fjern fra madplan</span>
       </button>
     )
+  const agenda = (
+    <Agenda
+      s={s}
+      d={d}
+      open={() => {
+        setWeek(monday(d))
+        navigate(3, d)
+      }}
+    />
+  )
   const tonight = (
     <>
       <div className="pageTitle spread">
-        <h1>
-          {d === now ? 'I aften' : day(d)}
-          <svg className="rays" viewBox="0 0 35 36">
-            <path
-              d="M4 13L7 3M13 18L25 7M18 27L31 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="4"
-              strokeLinecap="round"
-            />
-          </svg>
-        </h1>
+        <h1>{d === now ? 'I aften' : day(d)}</h1>
         {dateNav}
       </div>
-      <Agenda
-        s={s}
-        d={d}
-        open={() => {
-          setWeek(monday(d))
-          navigate(3, d)
-        }}
-      />
       {s.skipped?.[d] ? (
-        <section className="card freeNight">
-          <CalendarDays />
-          <h2>Ingen middag planlagt</h2>
-          <p>Dagen er sprunget over i madplanen.</p>
-          <button className="primary" onClick={() => open('swap')}>
-            <Plus />
-            Tilføj en ret
-          </button>
-        </section>
+        <>
+          <section className="card freeNight">
+            <CalendarDays />
+            <h2>Ingen middag planlagt</h2>
+            <p>Dagen er sprunget over i madplanen.</p>
+            <button className="primary" onClick={() => open('swap')}>
+              <Plus />
+              Tilføj en ret
+            </button>
+          </section>
+          {agenda}
+        </>
       ) : (
         <>
           <article className="hero card">
@@ -422,102 +377,59 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
               </button>
             </div>
             <div className="heroInfo">
-              <div className="spread">
-                <span className="pill veg">
-                  <Leaf size={16} />
-                  {m.from ? 'Rester' : r.vegan ? 'Vegansk' : 'Vegetarisk'}
-                </span>
-                {m.party && (
-                  <button className="line" onClick={() => open('party')}>
-                    <PartyPopper />
-                    kl. {m.party.time.replace(':', '.')}
-                  </button>
-                )}
-              </div>
               <button className="dishTitle" onClick={() => open('recipe')}>
                 {r.title}
               </button>
               <p className="description">{r.description}</p>
-              <Meta time={info.time} count={m.people.length} easy={info.active <= 18} />
+              <div className="dishFacts">
+                {info.time} min. · {m.from ? 'Rester' : r.vegan ? 'Vegansk' : 'Vegetarisk'} ·{' '}
+                {m.people.length} {m.people.length === 1 ? 'person' : 'personer'}
+                {m.left && ' · Ekstra til i morgen'}
+              </div>
+              {m.party && (
+                <button className="line" onClick={() => open('party')}>
+                  <PartyPopper />
+                  Selskab kl. {m.party.time.replace(':', '.')}
+                </button>
+              )}
               {partyOver && <p className="warn">Tjek tidsrammen for selskabet.</p>}
-              {!!conflicts.length && <p className="warn">{conflicts[0]}</p>}
+              {!!conflicts.length && <Notices s={s} m={m} />}
               <div className="actions">
                 {startBtn}
-                <button
-                  className="outline swap"
-                  onClick={() => (m.from || m.left ? open('meal') : open('swap'))}
-                  aria-label="Byt ret"
-                >
-                  <Shuffle />
-                  <span>Byt ret</span>
+                <button className="outline" onClick={() => open('recipe')}>
+                  Se opskrift
                 </button>
               </div>
             </div>
           </article>
-          <div className="columns">
-            {guests}
-            {prep}
-          </div>
-          <div className="below">
-            <button className="line" onClick={() => open('recipe')}>
-              <BookOpen />
-              Se opskrift og ingredienser
+          <div className="nightRows">
+            <button className="line wide" onClick={() => open('meal')} aria-label="Ret middag">
+              <ChefHat />
+              <span className="grow">{cookName ? cookName + ' laver mad' : 'Vælg kok'}</span>
+              <small>Ret middag</small>
               <ChevronRight />
             </button>
-            <button className="line" onClick={() => open('roles')}>
-              <Utensils />
-              Fordel opgaver
-              <ChevronRight />
-            </button>
-            {removeButton('line')}
+            {info.prep.length > 0 && prep}
+            {agenda}
+            {!conflicts.length && <Notices s={s} m={m} />}
           </div>
-          <Notices s={s} m={m} />
         </>
       )}
     </>
   )
-  const weekly = (
+  const planned = dates.flatMap((dt) => (s.meals[dt] ? [s.meals[dt]] : []))
+  const sameCount =
+    planned.length > 0 && planned.every((a) => a.people.length === planned[0].people.length)
+  const weekMore = (
     <>
-      <div className="pageTitle spread">
-        <h1>Madplan</h1>
-        <WeekNav w={w} change={setWeek} />
-        <button className="primary planBtn" onClick={() => open('plan')}>
-          <Sparkles />
-          Planlæg aftensmad
-        </button>
-      </div>
-      {base.ai && (
-        <button className="line createShortcut" onClick={() => open('create')}>
-          <Plus />
-          Ny opskrift fra link, billede eller idé
-          <ChevronRight />
-        </button>
-      )}
-      <MealDays
-        s={s}
-        dates={dates}
-        now={now}
-        save={save}
-        exchange={exchange}
-        show={(dt, key) => {
-          select(dt)
-          open(key)
-        }}
-      />
-      <div className="columns">
-        <button className="card row" onClick={() => open('prep')}>
-          <ListChecks />
-          Ugens forberedelse
-          <span className="grow" />
-          <ChevronRight />
-        </button>
-        <button className="card row" onClick={() => open('suggest')}>
-          <Plus />
-          Foreslå en ret
-          <span className="grow" />
-          <ChevronRight />
-        </button>
-      </div>
+      <button className="row wide" onClick={() => open('prep')}>
+        <ListChecks /> Ugens forberedelse <span className="grow" />
+        <ChevronRight />
+      </button>
+      <button className="row wide" onClick={() => open('suggest')}>
+        <Plus /> Foreslå en ret <span className="grow" />
+        <ChevronRight />
+      </button>
       {Object.entries(s.suggest).map(
         ([k, v]) =>
           v && (
@@ -528,85 +440,146 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
       )}
     </>
   )
-  const mealMenu = (
+  const weekly = (
     <>
-      <button className="row wide" onClick={() => open('recipe')}>
-        <img className="thumb" src={photo(m.recipe)} alt="" />
-        <b className="grow">
-          {r.title}
-          <small>
-            {info.time} min. · {info.active} min. aktiv tid
-          </small>
-        </b>
-        <ChevronRight />
-      </button>
-      <Notices s={s} m={m} />
-      {(
-        [
-          ['guest', 'Hvem spiser med?', <Users />, m.people.length],
-          ['swap', 'Byt ret', <Shuffle />, null],
-          ['exchange', 'Byt med en anden dag', <ArrowLeftRight />, protectedMeal(m) || null],
-          ['extras', 'Tilvalg', <ChefHat />, Object.keys(m.extras).length],
-          ['roles', 'Fordel opgaver', <Utensils />, null],
-          ['party', 'Middagsselskab', <PartyPopper />, m.party?.time.replace(':', '.')],
-        ] as const
-      ).map(([key, title, icon, n]) => (
-        <button
-          key={key}
-          className="row wide"
-          disabled={
-            key === 'exchange'
-              ? !!protectedMeal(m)
-              : (key === 'swap' || key === 'party') && (m.from || m.left)
-          }
-          onClick={() => open(key)}
-        >
-          {icon}
-          <span className="grow">{title}</span>
-          {n}
-          <ChevronRight />
+      <div className="pageTitle spread">
+        <h1>Madplan</h1>
+        <WeekNav w={w} change={setWeek} current={monday(now)} />
+        <div className="barActions">
+          <button className="primary planBtn" onClick={() => open('plan')}>
+            Planlæg ugen
+          </button>
+          {base.ai && (
+            <button className="outline createShortcut" onClick={() => open('create')}>
+              <Plus /> Ny opskrift
+            </button>
+          )}
+        </div>
+      </div>
+      <div className="weekTools spread">
+        <span>
+          {sameCount && planned.length === 7
+            ? planned[0].people.length +
+              (planned[0].people.length === 1 ? ' person' : ' personer') +
+              ' hele ugen'
+            : planned.length + (planned.length === 1 ? ' middag' : ' middage')}
+        </span>
+        <button className="line" onClick={() => open('weekMore')}>
+          {Object.values(s.suggest).some(Boolean) ? 'Flere valg · Forslag' : 'Flere valg'}
+          <ChevronDown />
         </button>
-      ))}
-      {removeButton('row wide')}
-      <button className="row wide" onClick={() => change({ locked: !m.locked })}>
-        {tick(m.locked)}Lås retten i madplanen
-      </button>
-      {!m.from && !m.party && dates[6] !== d && (
-        <button
-          className="row wide"
-          disabled={
-            !m.left &&
-            (s.skipped?.[plus(d, 1)] ||
-              s.meals[plus(d, 1)]?.locked ||
-              !!s.meals[plus(d, 1)]?.party ||
-              s.meals[plus(d, 1)]?.left ||
-              ![1, 5, 11].includes(m.recipe))
-          }
-          onClick={() => {
-            const nd = plus(d, 1),
-              b = s.meals[nd] || dinner(s, m.recipe)
-            const target = { ...newRecipe(b, m.recipe), from: !m.left }
-            if (!m.left && restrictions(s, target).blocks.length) {
-              tell('Rester passer ikke til deltagernes kost.')
-              return
-            }
-            save({ ...s, meals: { ...s.meals, [d]: { ...m, left: !m.left }, [nd]: target } })
-          }}
-        >
-          {tick(!!m.left)}
-          <span>
-            Lav ekstra til i morgen
-            <small>Erstatter morgendagens ret. Vælg karry, dahl eller bønner i tomat.</small>
-          </span>
-        </button>
-      )}
-      {m.from && <p>Rester fra i går. Redigér planen for rester på dagen før.</p>}
-      <button className="primary wide" onClick={() => navigate(0, d)}>
-        Vis middagen
-        <ArrowRight />
-      </button>
+      </div>
+      <MealDays
+        s={s}
+        dates={dates}
+        now={now}
+        sameCount={sameCount && planned.length === 7}
+        exchange={exchange}
+        show={(dt, key) => {
+          select(dt)
+          open(key)
+        }}
+      />
     </>
   )
+  const mealAction = (key: Panel, label: string, icon: React.ReactNode, extra?: string) => (
+    <button className="row wide" onClick={() => open(key)}>
+      {icon}
+      <span className="grow">{label}</span>
+      {extra && <small>{extra}</small>}
+      <ChevronRight />
+    </button>
+  )
+  const hasExtras = m.people.some(
+    (k) => !m.skip.includes(k) && (m.extras[k] || allowed(s.people[k]).length),
+  )
+  const mealMenu =
+    !s.meals[d] && s.skipped?.[d] ? (
+      <p>Der er ikke længere en middag på denne dag.</p>
+    ) : (
+      <div className="mealMenu">
+        <div className="row dinnerSummary">
+          <img className="thumb" src={photo(m.recipe)} alt="" />
+          <span className="grow">
+            <small>
+              {day(d)} {date(d)} · {info.time} min.
+            </small>
+            <b>{r.title}</b>
+          </span>
+        </div>
+        <Notices s={s} m={m} />
+        {mealAction('recipe', 'Se opskrift', <BookOpen />)}
+        {mealAction(
+          'guest',
+          'Deltagere og kok',
+          <Users />,
+          m.people.length + (m.people.length === 1 ? ' person' : ' personer'),
+        )}
+        {!m.left && !m.from && mealAction('swap', 'Vælg en anden ret', <Shuffle />)}
+        {s.meals[d] &&
+          !protectedMeal(m) &&
+          mealAction('exchange', 'Byt med en anden dag', <ArrowLeftRight />)}
+        {m.party && mealAction('party', 'Ret selskab', <PartyPopper />)}
+        {m.from && <p>Rester fra i går. Redigér planen for rester på dagen før.</p>}
+        <details>
+          <summary>
+            <Ellipsis />
+            <span className="grow">
+              Flere valg
+              <small>
+                {hasExtras ? 'Tilvalg, opgaver' : 'Opgaver'}
+                {!m.from && !m.left && !m.party ? ', selskab' : ''} og lås
+              </small>
+            </span>
+            <ChevronDown />
+          </summary>
+          {hasExtras && mealAction('extras', 'Tilvalg', <ChefHat />)}
+          {mealAction('roles', 'Fordel opgaver', <Utensils />)}
+          {!m.left && !m.from && !m.party && mealAction('party', 'Middagsselskab', <PartyPopper />)}
+          <button
+            className="row wide"
+            aria-pressed={m.locked}
+            onClick={() => change({ locked: !m.locked })}
+          >
+            {tick(m.locked)}Lås retten i madplanen
+          </button>
+          {!m.from &&
+            !m.party &&
+            dates[6] !== d &&
+            (m.left ||
+              (!s.skipped?.[plus(d, 1)] &&
+                !protectedMeal(s.meals[plus(d, 1)] || dinner(s, m.recipe)) &&
+                [1, 5, 11].includes(m.recipe))) && (
+              <button
+                className="row wide"
+                onClick={() => {
+                  const nd = plus(d, 1),
+                    b = s.meals[nd] || dinner(s, m.recipe)
+                  const target = { ...newRecipe(b, m.recipe), from: !m.left }
+                  if (!m.left && restrictions(s, target).blocks.length) {
+                    tell('Rester passer ikke til deltagernes kost.')
+                    return
+                  }
+                  save({ ...s, meals: { ...s.meals, [d]: { ...m, left: !m.left }, [nd]: target } })
+                }}
+              >
+                {tick(!!m.left)}
+                <span>
+                  Lav ekstra til i morgen
+                  <small>Erstatter morgendagens ret. Vælg karry, dahl eller bønner i tomat.</small>
+                </span>
+              </button>
+            )}
+          {tab !== 0 && (
+            <button className="row wide" onClick={() => navigate(0, d)}>
+              Vis middagen
+              <ArrowRight />
+            </button>
+          )}
+        </details>
+        {removeButton('row wide')}
+      </div>
+    )
   const guestState = { ...s, people: { ...s.people, ...guestDraft } }
   const inParty = panels.includes('party')
   const attendee = draft || m
@@ -664,6 +637,26 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
         <Plus />
         Tilføj gæst
       </button>
+      <label>
+        Kok
+        <select
+          value={attendee.roles[0]}
+          onChange={(e) => {
+            const cook = e.target.value
+            setDraft({
+              ...attendee,
+              roles: attendee.roles.map((id, i) => (i === 0 ? cook : id === cook ? '' : id)),
+            })
+          }}
+        >
+          <option value="">Aftales senere</option>
+          {attendee.people.map((id) => (
+            <option key={id} value={id}>
+              {guestState.people[id].name}
+            </option>
+          ))}
+        </select>
+      </label>
       <Notices s={guestState} m={attendee} full />
       {concurrent && <p className="warn">Dagen er ændret. Luk og åbn igen for at se den nye plan.</p>}
       <button
@@ -755,14 +748,15 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
     </section>
   )
   const title: Record<Panel, string> = {
-    guest: 'Hvem spiser med?',
+    guest: 'Deltagere og kok',
     add: person ? 'Redigér profil' : 'Tilføj gæst',
     exchange: 'Byt med en anden dag',
     remove: 'Fjern middag?',
-    swap: s.meals[d] ? 'Byt ret' : 'Tilføj en ret',
+    swap: s.meals[d] ? 'Vælg en anden ret' : 'Tilføj en ret',
     create: 'Ny opskrift med AI',
     roles: 'Fordel opgaver',
-    meal: day(d) + ' ' + date(d),
+    weekMore: 'Flere valg',
+    meal: 'Ret middag',
     recipe: r.title,
     party: 'Middagsselskab',
     plan: 'Planlæg aftensmad',
@@ -777,10 +771,11 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
       {!cooking && (
         <header>
           <div className="headerInner">
-            <button className="brand" onClick={() => navigate(0)}>
+            <button className="brand" aria-label="Nemt" onClick={() => navigate(0)}>
               <img src="/mark.svg" alt="" />
-              Nemt
+              <span>Nemt</span>
             </button>
+            <h1 className="mobileTitle">{!tab && d !== now ? day(d) : tabs[tab]}</h1>
             <nav aria-label="Hovedmenu">
               {tabs.map((t, j) => (
                 <button
@@ -798,8 +793,10 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
               aria-label="Husstand og gæster"
               onClick={() => open('settings')}
             >
-              {who('a')}
-              <span>{base.handle}</span>
+              <AccountAvatar handle={base.handle} id={base.personId} people={s.people} />
+              <span className="accountName">
+                {(base.personId && s.people[base.personId]?.name) || base.handle}
+              </span>
               <ChevronDown size={17} />
             </button>
           </div>
@@ -854,6 +851,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
       {panel && (
         <Sheet key={panel} title={title[panel]} back={back} prev={panels.length > 1}>
           {panel === 'settings' && <Settings family={family} save={save} tell={tell} />}
+          {panel === 'weekMore' && weekMore}
           {panel === 'meal' && mealMenu}
           {panel === 'remove' && (
             <RemoveDinner
@@ -954,13 +952,6 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
             />
           )}
           {panel === 'exchange' && <ExchangePicker s={s} from={d} exchange={exchange} />}
-          {panel === 'swap' && s.meals[d] && !protectedMeal(m) && (
-            <button className="wide line exchangeLink" onClick={() => open('exchange')}>
-              <ArrowLeftRight />
-              <span className="grow">Byt med en anden dag</span>
-              <ChevronRight />
-            </button>
-          )}
           {panel === 'swap' && (
             <RecipePicker
               s={s}
@@ -978,7 +969,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
                     ...(like ? { likes: { ...s.likes, [id]: true } } : {}),
                   })
                 ) {
-                  back()
+                  close()
                   tell('Retten er skiftet')
                 }
               }}

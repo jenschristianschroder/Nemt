@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { CalendarCheck, ChevronRight, Plus, Repeat2, Sparkles, Utensils, Users } from 'lucide-react'
+import { Camera, CalendarDays, ChevronRight, Plus, Repeat2, ChevronDown } from 'lucide-react'
 import { type Activity, emptyEvent } from '../lib/activity'
-import { day, date, monday, week, uid, type Data, dinner, recipeFor, restrictions } from '../lib/model'
+import { day, date, monday, week, uid, type Data, recipeFor, restrictions } from '../lib/model'
 import { eventsOn, eventInfo, names, timing, suggestDinner } from '../lib/calendar'
-import { planDay, protectedMeal } from '../lib/planning'
+import { protectedMeal } from '../lib/planning'
 import { same } from '../lib/sync'
-import { Avatar, WeekNav, Sheet } from './ui'
+import { WeekNav, Sheet } from './ui'
 import { ActivityEditor } from './activity-editor'
 import { ImportPlans } from './import-plans'
 
@@ -19,18 +19,20 @@ export function Agenda({ s, d, open }: { s: Data; d: string; open: () => void })
   const entries = eventsOn(s, d)
   if (!entries.length) return null
   return (
-    <button className="dayAgenda line" onClick={open}>
-      <Users />
+    <button className="dayAgenda line wide" onClick={open}>
+      <CalendarDays />
       <span className="grow">
-        Familiens dag
-        {entries.map(([k, a]) => (
-          <small key={k}>
-            {[timing(a), names(s, a), a.title, eventInfo(a)].filter(Boolean).join(' · ')}
-          </small>
-        ))}
-        {changedMeal(s, d) && (
-          <small className="dinnerDiff">Madplan og kalender er forskellige · Tjek aftensmad</small>
-        )}
+        {entries.length} {entries.length === 1 ? 'aftale' : 'aftaler'} i dag
+        {entries
+          .filter(([, a]) => a.dinner === 'late' || a.dinner === 'out' || a.dinner === 'ask')
+          .map(([id, a]) => (
+            <small key={id}>
+              {a.dinner === 'late'
+                ? 'Gem en portion til ' + names(s, a)
+                : names(s, a) + ' · ' + (eventInfo(a) || a.title)}
+            </small>
+          ))}
+        {changedMeal(s, d) && <small className="dinnerDiff">Tjek ændringer til middagen</small>}
       </span>
       <ChevronRight />
     </button>
@@ -57,7 +59,7 @@ export function Family({
   tell: (v: string) => void
 }) {
   const [filter, select] = useState(''),
-    [adding, add] = useState(false),
+    [adding, add] = useState<boolean | File>(false),
     [editor, edit] = useState<Edit>(),
     [error, show] = useState('')
   const [adjust, setAdjust] = useState('')
@@ -100,50 +102,76 @@ export function Family({
     )
       show('Kunne ikke gemme planen. Tjek oplysningerne.')
   }
+  const visible = all.map((entries) => entries.filter(([, a]) => !chosen || a.people.includes(chosen)))
+  const total = visible.flat().length
   return (
     <>
       <div className="pageTitle spread">
         <h1>Familie</h1>
         <WeekNav w={w} change={setWeek} current={monday(now)} />
-        <button className="primary addPlans" onClick={() => add(true)}>
-          <Plus />
-          Tilføj planer
-        </button>
-      </div>
-      <div className="familyChoices filters">
-        <button aria-pressed={!chosen} onClick={() => select('')}>
-          <Users />
-          Alle
-        </button>
-        {keys.map((k) => (
-          <button key={k} aria-pressed={chosen === k} onClick={() => select(chosen === k ? '' : k)}>
-            <Avatar id={k} name={s.people[k].name} />
-            {s.people[k].name}
+        <div className="barActions">
+          <button className="primary addPlans" onClick={() => add(true)}>
+            <Plus /> Tilføj aftale
           </button>
-        ))}
+          {ai && (
+            <label className="outline photoShortcut">
+              <Camera /> Fra foto
+              <input
+                type="file"
+                accept="image/*,application/pdf"
+                aria-label="Fra foto"
+                onChange={(e) => {
+                  const file = e.target.files?.[0]
+                  if (file) add(file)
+                  e.target.value = ''
+                }}
+              />
+            </label>
+          )}
+        </div>
       </div>
-      <div className="familyLayout">
-        <section className="card familyWeek" aria-label="Ugens planer">
-          {days.map((d, i) => {
-            const entries = all[i].filter(([, a]) => !chosen || a.people.includes(chosen))
-            return (
-              <section
-                className={'familyDay' + (d === now ? ' today' : '')}
-                key={d}
-                aria-label={day(d)}
+      <div className="weekTools spread">
+        <span>
+          {total} {total === 1 ? 'aftale' : 'aftaler'}
+        </span>
+        <label className="whoFilter">
+          <select aria-label="Vis aftaler for" value={chosen} onChange={(e) => select(e.target.value)}>
+            <option value="">Alle i familien</option>
+            {keys.map((k) => (
+              <option key={k} value={k}>
+                {s.people[k].name}
+              </option>
+            ))}
+          </select>
+          <ChevronDown />
+        </label>
+      </div>
+      <section className="calendarWeek" aria-label="Ugens planer">
+        {days.map((d, i) => {
+          const entries = visible[i]
+          const meal = s.meals[d]
+          const fixed = meal && protectedMeal(meal)
+          const adjustMeal = d >= now && changedMeal(s, d)
+          return (
+            <section className={'familyDay' + (d === now ? ' today' : '')} key={d} aria-label={day(d)}>
+              <button
+                className="familyDate"
+                aria-label={'Tilføj plan ' + day(d).toLowerCase()}
+                onClick={() => open(d)}
               >
-                <div className="familyDate">
-                  <b>{day(d)}</b>
-                  <small>
-                    {date(d, { day: 'numeric', month: 'short' })}
-                    {d === now ? ' · I dag' : ''}
-                  </small>
-                </div>
-                <div className="dayActivities">
-                  {entries.length ? (
-                    entries.map(([id, a]) => (
+                <span>{day(d).slice(0, 3)}.</span>
+                <b aria-current={d === now ? 'date' : undefined}>{Number(d.slice(-2))}</b>
+              </button>
+              <div className="dayActivities">
+                {entries.length ? (
+                  entries.map(([id, a]) => {
+                    const note =
+                      a.dinner === 'late'
+                        ? 'Gem en portion til ' + names(s, a)
+                        : eventInfo(a.dinner === 'home' ? { ...a, dinner: 'normal' } : a)
+                    return (
                       <button
-                        className={'activity color' + (a.people[0].charCodeAt(0) % 5)}
+                        className="activity"
                         key={id}
                         onClick={() => {
                           show('')
@@ -151,86 +179,38 @@ export function Family({
                         }}
                       >
                         <span>
-                          {a.start && <strong>{timing(a)} </strong>}
-                          {a.title}
-                          {a.weekly && <Repeat2 aria-label="Ugentlig" />}
+                          {a.start && <time title={timing(a)}>{a.start.replace(':', '.')}</time>}
+                          <span>
+                            {a.title} · {names(s, a)} {a.weekly && <Repeat2 aria-label="Ugentlig" />}
+                          </span>
                         </span>
-                        <small>
-                          {[
-                            names(s, a),
-                            a.location,
-                            a.end !== a.date && date(a.date) + ' – ' + date(a.end),
-                            eventInfo(a),
-                          ]
-                            .filter(Boolean)
-                            .join(' · ')}
-                        </small>
+                        {note && <small>{note}</small>}
                       </button>
-                    ))
-                  ) : (
-                    <button className="dayEmpty" onClick={() => open(d)}>
-                      Ingen planer
-                    </button>
-                  )}
-                </div>
-                <button
-                  className="icon subtle"
-                  aria-label={'Tilføj plan ' + day(d).toLowerCase()}
-                  onClick={() => open(d)}
-                >
-                  <Plus />
-                </button>
-              </section>
-            )
-          })}
-        </section>
-        <aside className="familyDinner card">
-          <h2 className="line">
-            <Utensils />
-            Aftensmad
-          </h2>
-          <p>Forslag for hele familien. Du kan rette dagene, før du gemmer madplanen.</p>
-          {days.map((d) => {
-            const m = s.meals[d]
-            const hints = suggestDinner(s, d, m || dinner(s, 0))
-            const fixed = m && protectedMeal(m)
-            const next = planDay(s, d)
-            return (
-              <div className="dinnerCount" key={d}>
-                <div className="spread">
-                  <b>{day(d)}</b>
-                  <span>
-                    {next.mode === 'skip' ? 'Ingen middag' : next.meal.people.length + ' til bords'}
-                  </span>
-                </div>
-                {changedMeal(s, d) && (
-                  <small className="dinnerDiff">
-                    Gemt madplan · {m.people.length} til bords
-                    {fixed ? ' · Tjek den beskyttede ret' : ''}
-                  </small>
-                )}
-                {fixed ? (
-                  <small>
-                    <CalendarCheck /> {recipeFor(s, m.recipe).title} · {fixed}
-                  </small>
-                ) : hints?.notes.length ? (
-                  <small>{hints.notes.join(' · ')}</small>
-                ) : null}
-                {!fixed && d >= now && changedMeal(s, d) && (
-                  <button className="planLink" onClick={() => setAdjust(d)}>
-                    Tjek ændringer
-                    <ChevronRight />
+                    )
+                  })
+                ) : (
+                  <button className="dayEmpty" onClick={() => open(d)}>
+                    Ingen aftaler
                   </button>
                 )}
+                {adjustMeal &&
+                  (fixed ? (
+                    <small className="dinnerDiff">{fixed} · Tjek madplanen</small>
+                  ) : (
+                    <button className="planLink" onClick={() => setAdjust(d)}>
+                      Tjek ændringer <ChevronRight />
+                    </button>
+                  ))}
               </div>
-            )
-          })}
-          <button className="primary wide" onClick={plan}>
-            <Sparkles />
-            Planlæg aftensmad
-          </button>
-        </aside>
-      </div>
+            </section>
+          )
+        })}
+      </section>
+      <button className="row wide familyPlan" onClick={plan}>
+        Planlæg aftensmad
+        <span className="grow" />
+        <ChevronRight />
+      </button>
       {adjust && (
         <Sheet title={day(adjust) + ' ' + date(adjust)} back={() => setAdjust('')}>
           {(() => {
@@ -303,6 +283,7 @@ export function Family({
           w={w}
           ai={ai}
           filter={chosen}
+          initialPhoto={adding instanceof File ? adding : undefined}
           close={() => add(false)}
           manual={() => open(days.includes(now) ? now : w)}
           save={commit}
