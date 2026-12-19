@@ -45,7 +45,8 @@ export async function POST(request: Request) {
          values($1,$2,$3,now()+interval '2 minutes',$4,$5,$6,$7)
          on conflict(account) do update set digest=excluded.digest,household=excluded.household,
            expires=excluded.expires,resource=excluded.resource,code_challenge=excluded.code_challenge,
-           shopping=excluded.shopping,offline=excluded.offline,access_expires=null,refresh_digest=null,previous_refresh=null,last_read=null`,
+           shopping=excluded.shopping,offline=excluded.offline,access_expires=null,refresh_digest=null,previous_refresh=null,
+           last_read=null,last_change_check=null`,
         [
           ...ids,
           hash(code),
@@ -58,7 +59,7 @@ export async function POST(request: Request) {
       return json({ redirect: returnToChatGPT(origin, auth.state, code) })
     }
     const result = await db.query(
-      `select expires,shopping,last_read as "lastRead",code_challenge is not null as pending
+      `select expires,shopping,last_read as "lastRead",last_change_check as "lastChangeCheck",code_challenge is not null as pending
        from dinner_access where account=$1 and household=$2 and resource=$3 and expires>now()`,
       [...ids, origin + '/api/mcp'],
     )

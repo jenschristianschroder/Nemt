@@ -36,7 +36,9 @@ const kit = process.argv[2] === 'webkit'
       })
     assert(
       await p
-        .locator('dialog,.dotAccess,.dotSettings,.dotConsent,.coverage,.itemLine')
+        .locator(
+          'dialog,.dotAccess,.dotSettings,.dotConsent,.coverage,.itemLine,.dinnerAlerts,.dinnerAlerts button',
+        )
         .evaluateAll((nodes) => nodes.every((el) => el.clientWidth + 2 >= el.scrollWidth)),
       label + ' overflow',
     )
@@ -144,6 +146,15 @@ const kit = process.argv[2] === 'webkit'
     assert.equal(list.manualItemsIncluded, false)
     await click('Tjek status')
     await p.getByText('Seneste opslag').waitFor()
+    await p.getByText('Ingen tjek af ændringer endnu').waitFor()
+    const changes = { name: 'get_dinner_changes', arguments: {} }
+    const first = (await (await lookup(changes)).json()).result.structuredContent
+    assert.equal(first.status, 'no_changes')
+    await click('Tjek status')
+    await p.getByText(/Seneste tjek af ændringer/).waitFor()
+    await p.getByText('Tjek ændringer med Dot').click()
+    await click('Kopiér test til Dot')
+    assert.match(await copy(), /get_dinner_changes uden since/)
     assert(!(await button('Kopiér serveradresse').count()))
     await p.setViewportSize({ width: 320, height: 667 })
     await p.addStyleTag({ content: 'html {font-size:20px}' })
@@ -157,6 +168,7 @@ const kit = process.argv[2] === 'webkit'
     await button('Kopiér serveradresse').waitFor()
     assert.equal((await lookup()).status(), 401)
     assert.equal((await lookup(shopping)).status(), 401)
+    assert.equal((await lookup(changes)).status(), 401)
     await click('Log ud')
     await p.getByRole('heading', { name: 'Log ind' }).waitFor()
     await p.goto(link)
@@ -191,9 +203,44 @@ const kit = process.argv[2] === 'webkit'
     assert.equal(await p.getByLabel('Fra', { exact: true }).inputValue(), days[5])
     assert.equal(await p.getByLabel('Til og med', { exact: true }).inputValue(), days[6])
     assert.deepEqual((await read()).data, before.data)
+    const now = days.find((dt) => plan[dt].recipe === 0)
+    const tomorrow = new Date(Date.parse(now) + 86400000).toISOString().slice(0, 10)
+    const later = new Date(Date.parse(now) + 2 * 86400000).toISOString().slice(0, 10)
+    const snapshot = await read()
+    const meal = structuredClone(plan[now])
+    meal.roles[0] = ''
+    snapshot.data.meals[tomorrow] = meal
+    snapshot.data.meals[later] = { ...meal, locked: true }
+    const result = await p.request.post(origin + '/api/family', {
+      headers: { origin },
+      data: { action: 'save', id: snapshot.id, version: snapshot.version, data: snapshot.data },
+    })
+    assert.equal(result.status(), 200)
+    await p.goto(origin)
+    await p.locator('.dinnerAlerts').waitFor()
+    await p.addStyleTag({ content: 'html {font-size:20px}' })
+    await shot('alert')
+    await p.getByText('1 middag mere').click()
+    await p.locator('.dinnerAlerts button').last().click()
+    await p.getByRole('heading', { name: 'Ret middag' }).waitFor()
+    await click('Luk')
+    await click('I aften')
+    await p.locator('.dinnerAlerts button').first().click()
+    await p.getByRole('heading', { name: 'Fordel opgaver' }).waitFor()
+    await p.locator('dialog').getByRole('combobox', { name: 'Madlavning' }).selectOption('a')
+    await click('Luk')
+    await p.locator('.dinnerAlerts').waitFor({ state: 'hidden' })
+    await p.waitForFunction(() => {
+      const { s, base } = JSON.parse(localStorage['nemt-v1'])
+      return JSON.stringify(s) === JSON.stringify(base.data)
+    })
+    const fixed = await read()
+    assert.equal(fixed.data.meals[tomorrow].roles[0], 'a')
+    assert.deepEqual(fixed.data.meals[later], snapshot.data.meals[later])
+    assert.deepEqual(fixed.data.meals[now], plan[now])
     assert.deepEqual(errors, [])
     console.log(
-      'Sign-in, denial, consent, copy fallback, successful lookup, status, revocation and linked dinner and shopping dates through sign-in passed.',
+      'Sign-in, denial, consent, copy fallback, lookup, change check status, revocation, linked dinner and shopping dates and next-day cook review passed.',
     )
   } catch (error) {
     console.error(error.message.slice(0, 480), errors)

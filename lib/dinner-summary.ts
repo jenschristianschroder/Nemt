@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { dinnerTime } from './attendance'
-import { changedMeal } from './calendar'
+import { dinnerReview } from './dinner-review'
 import { dinnerDate } from './dinner-link'
 import { type Data, date, day, details, recipeFor, roles } from './model'
 import { recipes } from './recipes'
@@ -45,7 +45,7 @@ export function dinnerSummary(
     // preparation text from the built-in collection and only with the cooks.
     prep: meal && recipes[meal.recipe] ? remaining : [],
     prepRemaining: remaining.length,
-    needsReview: !!changedMeal(s, d),
+    needsReview: !!dinnerReview(s, d),
     url: new URL('/?middag=' + d, origin).href,
   }
 }

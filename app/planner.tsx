@@ -90,7 +90,7 @@ import {
 } from '../lib/planning'
 import { ExchangePicker, MealDays } from './meal-exchange'
 import { Family, Agenda } from './family'
-import { MyReply, ReviewDinner, ReviewLink } from './attendance'
+import { DinnerAlerts, MyReply, ReviewDinner } from './attendance'
 import { dinnerTime } from '../lib/attendance'
 import { linkedShopping } from '../lib/shopping-link'
 import { linkedDinner } from '../lib/dinner-link'
@@ -478,6 +478,15 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
         <h1>{d === now ? 'I aften' : day(d)}</h1>
         {dateNav}
       </div>
+      <DinnerAlerts
+        s={s}
+        d={d}
+        now={now}
+        show={(dt, target) => {
+          navigate(0, dt)
+          open(target)
+        }}
+      />
       {!s.meals[d] ? (
         <>
           <section className="card freeNight">
@@ -552,7 +561,6 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
               <ChevronRight />
             </button>
             {reply}
-            {d >= now && <ReviewLink s={s} d={d} review={review} />}
             {agenda}
             {prepList(d, false)}
             {!conflicts.length && <Notices s={s} m={m} />}

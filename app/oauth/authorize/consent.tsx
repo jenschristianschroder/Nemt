@@ -48,7 +48,10 @@ export function DinnerConsent({
             <strong className="line">
               <ShieldCheck /> Kun læseadgang
             </strong>
-            <p>ChatGPT og din Dot kan se retten, spisetiden, dine opgaver og om planen skal tjekkes.</p>
+            <p>
+              ChatGPT og din Dot kan se retten, spisetiden, dine opgaver og hvilke middage der skal
+              tjekkes, fx hvis der mangler en kok eller skal laves flere portioner.
+            </p>
             {shopping && (
               <p>
                 For gemte middage kan de også se ingredienser, mængder, pakkestørrelser og hvad der

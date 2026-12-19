@@ -3,6 +3,7 @@ import { promisify } from 'node:util'
 import { cookies } from 'next/headers'
 import { schema, seed, today } from '../../../lib/model'
 import { onlyMyReplies } from '../../../lib/attendance'
+import { trackChanges } from '../../../lib/dinner-changes'
 import { identity, hash, random, db, json, fail, allow, trusted, aiReady } from '../../../lib/server'
 const derive = promisify(scrypt)
 async function snapshot(household: string, handle: string) {
@@ -73,7 +74,10 @@ export async function POST(r: Request) {
                 'delete from invitations where digest=$1 and expires>now() returning household as id',
                 [hash(String(b.invite).trim())],
               )
-            : await c.query('insert into households(data) values($1) returning id', [validated.data])
+            : await c.query('insert into households(data,dinner_changes) values($1,$2) returning id', [
+                validated.data,
+                trackChanges(undefined, validated.data, {}, new Date(), today()),
+              ])
           if (!result.rowCount) {
             await c.query('rollback')
             return fail('Koden er brugt eller udløbet.', 400)
@@ -146,14 +150,19 @@ export async function POST(r: Request) {
       const c = await db.connect()
       try {
         await c.query('begin')
+        // Take the clock after acquiring the write lock. A check that finished
+        // earlier in the same millisecond must still see this save next time.
         const row = (
           await c.query(
-            `select h.version, h.data->'calendar' as calendar, h.data->'matches' as matches,
+            `with locked as materialized (
+              select h.version, h.updated_at, h.dinner_changes, h.data->'people' as people,
+              h.data->'calendar' as calendar, h.data->'matches' as matches,
               h.data->'pantryLabels' as labels, h.data->'purchasedFor' as purchases, h.data->'bought' as bought,
               h.data->'attendance' as attendance, h.data->'ratings' as ratings, a.person_id,
               h.data->'settings'->>'dinnerTime' as dinner_time, h.data->'meals' as meals
              from households h join accounts a on a.household=h.id
-             where h.id=$1 and a.id=$2 for update of h`,
+             where h.id=$1 and a.id=$2 for update of h
+            ) select *, greatest(clock_timestamp(),updated_at) + interval '1 millisecond' as stamp from locked`,
             [u.household, u.id],
           )
         ).rows[0]
@@ -197,10 +206,18 @@ export async function POST(r: Request) {
               k,
               p,
             ])
-        await c.query('update households set version=version+1,data=$1,updated_at=now() where id=$2', [
-          v.data,
-          u.household,
-        ])
+        const before = {
+          ...v.data,
+          people: row.people,
+          meals: row.meals,
+          calendar: row.calendar,
+          attendance: row.attendance,
+        }
+        const changes = trackChanges(before, v.data, row.dinner_changes, row.stamp, today())
+        await c.query(
+          'update households set version=version+1,data=$1,updated_at=$3,dinner_changes=$4 where id=$2',
+          [v.data, u.household, row.stamp, changes],
+        )
         await c.query('commit')
         return json({ version: row.version + 1 })
       } catch (e) {

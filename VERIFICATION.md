@@ -40,6 +40,14 @@ The official MCP client used two disposable households and three logins. A dinne
 
 The live shopping tool still needs a check after deployment. Refresh the Nemt plugin in ChatGPT and reconnect using the combined consent screen. Ask for the same dates in ChatGPT and Dot, compare with the linked **Indkøb** list and check that no items were marked as bought.
 
+## Dinner change checks
+
+The production build, 89 automated tests and two migration passes ran locally. Migration 006 preserves existing grants. The official MCP client used three logins in two disposable households to check the initial result, repeated reads, a simultaneous save, later replies, an unrelated edit, resolution, invalid and future timestamps, household isolation and revocation. Tests also cover a recurring calendar event, equal and fractional portions, skipped meals, a missing cook and Danish midnight after the daylight saving change.
+
+Chromium and WebKit phone checks covered the one-time Dot test prompt, the separate **Seneste tjek af ændringer** timestamp and two pending dates at 320 px with enlarged text. Opening a locked dinner preserved it. Assigning a cook updated the intended date only.
+
+The local client cannot verify scheduled access on a live Dot. After release, refresh the plugin and follow the one-time test in the README. Check that the scheduled client can also reuse the returned timestamp on its next call before enabling any recurring alert. A failed call must leave the previous successful timestamp intact.
+
 ## Repeat locally
 
 Use an isolated database. The flow scripts create synthetic test households and only accept a loopback URL. Do not point them at production data.
