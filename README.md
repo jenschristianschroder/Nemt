@@ -40,6 +40,8 @@ Open http://localhost:3000. The private preview script starts a development-only
 * Indkøb defaults to REMA 1000 in person as a changeable example. Tap the store name for pricing, store and shopping method. Tap an item name to edit each week's stock and purchased quantity, pack, product and price. Scale and check off in the same unit, including drained weight. Keep a second tab closed while shopping offline. Local storage contains the household data for offline use. Use trusted devices and log out when finished on shared devices.
 * On iPhone, visit the HTTPS deployment in Safari. Choose Del → Føj til hjemmeskærm and open the new icon. Log in again if the standalone app has separate storage. Open the app while online. Each launch and reload requires server confirmation of the session. Shopping in an already open signed-in session works through a connection drop until the session expires. The cooking timer uses a saved absolute deadline. There are no background alerts. After a disconnection, keep the app open online for sync.
 
+* **Se opskrift** shows scaled garnishes under **Valgfrit**. These stay off automatic shopping lists and pantry requirements. Allergy checks still include them. Add a garnish manually in **Indkøb** if you want to buy it.
+
 ## Quick pantry entry
 
 Open **Indkøb → Det har jeg**. If your list spans weeks, choose one destination week before selecting anything. Stock belongs to that week only. Each family member sees confirmed changes after sync.
@@ -156,6 +158,16 @@ Authentication uses salted scrypt passwords, random HttpOnly SameSite session co
 * [Goma](https://goma.gg/ai-assistenter) documents hosted Streamable HTTP, OAuth, and personal use. Its [API terms](https://goma.gg/partner/api) require agreement for systematic or high-volume extraction. The app only offers individual user-requested lookups. [Coverage](https://goma.gg/saadan-virker-goma) varies by store. The adapter uses OAuth dynamic registration with PKCE and an account-specific short-lived access token stored server-side. Restrict database access. It only allows recognised read-only product search names. Unknown schemas fail closed. No Goma account was available to validate tool names, response language, product coverage or cart actions. Leave APP_ORIGIN unset until ready to test. No raw search result becomes a confirmed match automatically.
 * Gennemgå indkøb offers a copyable, user-reviewed Goma request and links to the official Goma ChatGPT app and shops. This is a manual handoff. Goma documents a Nemlig link that adds matched quantities and a BilkaToGo link that shows products for manual quantity selection. Neither transfer was executed or verified. The app never submits a cart or order.
 * [Salling](https://api.sallinggroup.com/) confirms a public developer programme. The supplied specification host was inaccessible here. Catalogue, stock and basket permissions remain unverified. [HandleMCP](https://github.com/NJohansen/handle-mcp) describes unofficial private website interfaces and retailer credentials. It is not used. No local MCP server is needed.
+
+## Reviewing recipe photos
+
+The [review record](lib/recipe-photos.json) uses the stable recipe ID. A reviewer identifies visible ingredients, sauces, toppings and sides in each photo. The automated check verifies that evidence against the exact recipe, its ingredient definitions and the image bytes. It runs before a production build and before a database catalogue update. It cannot recognise an ingredient on its own.
+
+1. Compare the actual photo with the assembled recipe in `lib/recipes.ts` or `lib/collection.ts`, including preparation and serving instructions. Ingredients hidden inside a dish may be absent from the photo. Give each visible component a quantity per portion and a preparation step. For optional garnishes, include the key in `optional` and mark the step with **evt.**
+2. If a detail is uncertain, move the image from `public/food/<id>.webp` to [design/photo-review](design/photo-review) and record only `{"hold":"What needs checking"}` under that ID. The recipe uses the generic plate. Resolve the question or replace the photo before moving an image back.
+3. After visual review, run `npm run check:photos -- 47 taco caul yog cab cil lime`, substituting the ID and the keys you actually saw. Check the printed entry and update that single ID in the record. The command never writes approvals. Run `npm run check:photos` and `npm test`.
+
+Screenshots used for inspiration stay separate from the published recipe. Generated and imported recipes have no photo field and use the same plate. A concrete photo needs a reviewed catalogue entry. Changing the generic SVG itself also requires inspection and updating its digest in `scripts/recipe-photos.mjs`.
 
 ## Sources
 

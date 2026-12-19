@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { linkedShopping, shoppingPath } from '../lib/shopping-link'
 import { linkedDinner } from '../lib/dinner-link'
+import { photo } from '../lib/recipes'
 import { ArrowRight, Eye, EyeOff, RefreshCw } from 'lucide-react'
 
 export const authChange = 'nemt-auth-change'
@@ -60,7 +61,7 @@ export function SignIn({
   return (
     <main className="accountPage">
       <div className="accountCard">
-        <img className="accountPhoto" src="/food/0.webp" alt="" />
+        <img className="accountPhoto" src={photo(0)} alt="" />
         <div className="accountBody">
           <div className="brand">
             <img src="/mark.svg" alt="" />

@@ -1,4 +1,5 @@
 import { additions, staples } from './collection.ts'
+import reviews from './recipe-photos.json' with { type: 'json' }
 // Both recipe grams and the editable can size use the weight after draining.
 // Keep preparation wording separate from the product names used for shopping.
 export const drainedPulses: Record<string, string> = {
@@ -78,6 +79,7 @@ export type Recipe = {
   time: number
   active: number
   ingredients: Amounts
+  optional?: string[]
   prep: string[]
   steps: Step[]
   sources?: { title: string; url: string }[]
@@ -145,12 +147,19 @@ export const recipes: Recipe[] = [
     time: 20,
     active: 15,
     vegan: true,
-    ingredients: { bean: 140, corn: 50, taco: 3, avo: 0.5, cab: 60, lime: 0.5, salsa: 45 },
+    ingredients: { bean: 140, corn: 50, taco: 3, avo: 0.5, cab: 60, lime: 0.5, salsa: 45, cil: 3 },
+    optional: ['cil'],
     prep: ['Skyl kål og lime', 'Dræn bønner og majs', 'Find skåle til fyldet'],
     steps: [
-      ['Snit og mos', 'Skyl og snit {cab}. Mos kødet fra {avo} med saften fra {lime}.'],
-      ['Varm fyldet', 'Lad {bean}, {corn} og {salsa} simre i en gryde.', 5],
-      ['Fyld dine tacos', 'Varm {taco} efter anvisningen. Fyld dem med bønner, avocado og kål.'],
+      [
+        'Snit og skær',
+        'Skyl og snit {cab}. Skær {avo} i tern og {lime} i både. Dryp lidt limesaft over avocadoen.',
+      ],
+      ['Varm fyldet', 'Varm {bean} og {corn} med lidt vand i en gryde.', 5],
+      [
+        'Fyld dine tacos',
+        'Varm {taco} efter anvisningen. Fyld med bønner, majs, avocado og kål. Top med {salsa} og servér med limebåde. Drys evt. med {cil}.',
+      ],
     ],
   },
   {
@@ -159,7 +168,8 @@ export const recipes: Recipe[] = [
     time: 15,
     active: 7,
     quick: true,
-    ingredients: { spag: 100, peas: 150, pesto: 35, lemon: 0.25, basil: 3 },
+    ingredients: { spag: 100, peas: 150, pesto: 35, lemon: 0.25, basil: 3, hard: 10, pep: 0.2 },
+    optional: ['hard', 'pep'],
     prep: ['Kog vand i elkedlen', 'Skyl citron og basilikum'],
     steps: [
       ['Kog spaghetti', 'Hæld kogende vand i en gryde, og kog {spag} efter anvisningen.', 8],
@@ -168,7 +178,10 @@ export const recipes: Recipe[] = [
         'Kog {peas} med de sidste minutter efter posens anvisning. Gem lidt kogevand, og hæld resten fra.',
         3,
       ],
-      ['Vend sammen', 'Vend med {pesto}, lidt kogevand, saft af {lemon} og skyllet {basil}.'],
+      [
+        'Vend sammen',
+        'Vend med {pesto}, lidt kogevand, saft af {lemon} og {basil}. Top evt. med tynde flager af {hard} og {pep}.',
+      ],
     ],
   },
   {
@@ -176,17 +189,21 @@ export const recipes: Recipe[] = [
     description: 'Sprød bund med fyldig tomat, smeltet mozzarella og frisk basilikum.',
     time: 25,
     active: 12,
-    ingredients: { pizza: 0.5, mozz: 80, pass: 70, basil: 4, oil: 5 },
+    ingredients: { pizza: 0.5, mozz: 80, pass: 70, tomato: 60, basil: 4, oil: 5, pep: 0.2 },
+    optional: ['pep'],
     prep: ['Tænd ovnen på 225 °C', 'Skyl basilikum', 'Lad osten dryppe af'],
     steps: [
       [
         'Varm ovnen op',
         'Forvarm ovnen til 225 °C varmluft eller følg pakkens anvisning. Find bageplader frem til {pizza}.',
       ],
-      ['Fordel fyldet', 'Smør bundene med {pass}. Riv {mozz} i stykker og fordel over.'],
+      [
+        'Fordel fyldet',
+        'Smør bundene med {pass}. Fordel plukket mozzarella ({mozz}) og tynde skiver af {tomato} på bundene.',
+      ],
       [
         'Bag pizzaerne',
-        'Bag til bundene er sprøde og osten gylden. Brug flere hold ved behov. Top med {basil} og {oil}.',
+        'Bag til bundene er sprøde og osten gylden. Brug flere hold ved behov. Top med {basil}, {oil} og evt. {pep}.',
         10,
       ],
     ],
@@ -196,7 +213,8 @@ export const recipes: Recipe[] = [
     description: 'Varmende linser med ingefær, tomat og en skefuld kølig yoghurt.',
     time: 25,
     active: 10,
-    ingredients: { lent: 85, pass: 120, coco: 90, ginger: 5, curry: 3, yog: 40, cil: 3 },
+    ingredients: { lent: 85, pass: 120, coco: 90, ginger: 5, curry: 3, yog: 40, cil: 3, chili: 0.2 },
+    optional: ['chili'],
     prep: ['Skyl linserne grundigt', 'Riv ingefæren', 'Skyl koriander'],
     steps: [
       [
@@ -208,7 +226,7 @@ export const recipes: Recipe[] = [
         'Lad retten simre under jævnlig omrøring. Følg kogetiden på pakken. Spæd med vand ved behov.',
         18,
       ],
-      ['Servér', 'Top med {yog} og skyllet {cil}.'],
+      ['Servér', 'Top med {yog} og {cil}. Drys evt. med {chili}.'],
     ],
   },
   {
@@ -217,16 +235,35 @@ export const recipes: Recipe[] = [
     time: 25,
     active: 20,
     vegan: true,
-    ingredients: { tofu: 140, nood: 85, car: 80, soy: 15, ses: 6, onion: 1, oil: 10 },
+    ingredients: {
+      tofu: 140,
+      nood: 85,
+      car: 80,
+      soy: 15,
+      ses: 6,
+      onion: 1,
+      oil: 10,
+      cab: 40,
+      pepper: 55,
+      cil: 3,
+    },
+    optional: ['cil'],
     prep: ['Dup tofuen tør', 'Skyl grøntsagerne', 'Sæt vand over'],
     steps: [
-      ['Klargør fyldet', 'Skær {tofu} i tern, {car} i tynde strimler og {onion} i ringe.'],
+      [
+        'Klargør fyldet',
+        'Skær {tofu} i tern, {car} og {pepper} i tynde strimler og {onion} i ringe. Snit {cab} fint.',
+      ],
       [
         'Steg tofuen',
         'Steg tofuen i {oil}, til den er gylden på alle sider. Tilbered imens {nood} efter pakkens anvisning.',
         8,
       ],
-      ['Vend i wokken', 'Tilsæt grønt, nudler, {soy} og {ses}. Vend ved høj varme i 2 minutter.', 2],
+      [
+        'Vend i wokken',
+        'Tilsæt grønt, nudler og {soy}. Vend ved høj varme i 2 minutter. Drys med {ses} og evt. {cil}.',
+        2,
+      ],
     ],
   },
   {
@@ -242,15 +279,16 @@ export const recipes: Recipe[] = [
       feta: 60,
       red: 0.25,
       olives: 25,
+      thyme: 0.5,
       lemon: 0.25,
       oil: 10,
     },
     prep: ['Skyl agurk og tomater', 'Dræn bønner og oliven', 'Find en stor skål frem'],
     steps: [
-      ['Skær grønt', 'Skyl og skær {cuc} og {tom} i tern. Snit {red} i tynde skiver.'],
+      ['Skær grønt', 'Skyl og skær {cuc} i tern. Halvér {tom} og snit {red} i tynde skiver.'],
       [
         'Vend salaten',
-        'Bland med {white} og {olives}. Vend med {oil} og saft fra {lemon}. Smuldr {feta} over.',
+        'Bland med {white} og {olives}. Vend med {oil}, {thyme} og saft fra {lemon}. Skær {feta} i tern og fordel ovenpå.',
       ],
     ],
   },
@@ -259,12 +297,23 @@ export const recipes: Recipe[] = [
     description: 'Æg i en krydret tomatsauce med frisk persille og groft brød.',
     time: 25,
     active: 12,
-    ingredients: { egg: 2, pass: 200, gar: 1, oil: 5, curry: 2, pars: 4, bread: 90 },
+    ingredients: {
+      egg: 2,
+      pass: 200,
+      gar: 1,
+      oil: 5,
+      curry: 2,
+      pars: 4,
+      bread: 90,
+      pepper: 75,
+      pep: 0.2,
+    },
+    optional: ['pep'],
     prep: ['Pil hvidløg', 'Skyl persille', 'Find en pande med låg'],
     steps: [
       [
         'Kog saucen',
-        'Svits hakket hvidløg ({gar}) og {curry} i {oil}. Tilsæt {pass}, og lad saucen simre.',
+        'Skær {pepper} i små tern og steg dem i {oil}. Svits hakket hvidløg ({gar}) og {curry} med. Tilsæt {pass}, og lad saucen simre.',
         8,
       ],
       [
@@ -272,7 +321,7 @@ export const recipes: Recipe[] = [
         'Lav fordybninger og slå {egg} ud i dem. Læg låg på og lad simre, til æggene er gennemtilberedte.',
         9,
       ],
-      ['Anret', 'Top med {pars} og servér med {bread}.'],
+      ['Anret', 'Top med {pars} og evt. {pep}. Servér med {bread}.'],
     ],
   },
   {
@@ -280,13 +329,13 @@ export const recipes: Recipe[] = [
     description: 'Friske bær med en let vaniljecreme og mynte.',
     time: 10,
     active: 10,
-    ingredients: { berry: 100, yog: 100, van: 5, mint: 2 },
+    ingredients: { berry: 100, yog: 100, van: 5, mint: 2, granola: 20 },
     prep: ['Find portionsglas frem', 'Skyl mynte og bær'],
     steps: [
       ['Rør cremen', 'Rør {yog} med {van}. Dæk til og stil på køl.'],
       [
         'Anret desserten',
-        'Skyl og skær {berry} i kvarte. Fordel skiftevis med creme i glas og pynt med {mint}.',
+        'Skyl og skær {berry} i skiver. Læg bær, creme og {granola} lagvis i glas lige før servering. Pynt med {mint}.',
       ],
     ],
   },
@@ -307,17 +356,21 @@ export const recipes: Recipe[] = [
     active: 5,
     quick: true,
     vegan: true,
-    ingredients: { white: 200, pass: 180, curry: 3, oil: 5 },
+    ingredients: { white: 200, pass: 180, curry: 3, oil: 5, pep: 0.2 },
+    optional: ['pep'],
     prep: ['Dræn bønnerne', 'Find en lille gryde frem'],
     steps: [
       ['Rist karryen', 'Varm {oil} op, og rist {curry} kort.'],
-      ['Kog igennem', 'Rør {white} og {pass} i. Lad simre og rør undervejs.', 9],
+      ['Kog igennem', 'Rør {white} og {pass} i. Lad simre og rør undervejs. Krydr evt. med {pep}.', 9],
     ],
   },
   ...additions,
 ]
 export const mainIds = [0, 1, 2, 3, 4, 5, 6, 7, 8, 11, ...additions.map((_, i) => i + 12)]
+export const illustration = '/food/ai.svg'
+const photos: Record<number, { approved?: string; hold?: string }> = reviews
 export function photo(id: number) {
-  if (id >= recipes.length) return '/food/ai.svg'
-  return '/food/' + id + '.webp'
+  const approval = id >= 0 && id < recipes.length && photos[id]?.approved
+  // The service worker caches photos by URL. Never reuse a previous review's image.
+  return approval ? '/food/' + id + '.webp?v=' + approval.slice(0, 12) : illustration
 }

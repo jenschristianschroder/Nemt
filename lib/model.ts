@@ -405,7 +405,7 @@ export function rank(
     .filter((recipe) => !restrictions(s, { ...m, recipe }).blocks.length)
     .map((id) => {
       const r = recipeFor(s, id),
-        keys = Object.keys(r.ingredients),
+        keys = Object.keys(r.ingredients).filter((k) => !r.optional?.includes(k)),
         text = r.title.toLowerCase() + ',' + tags(keys)
       const { up, down } = votesFor(s, m, id)
       // A shared heart is a bookmark. Give diners' individual votes more weight.
@@ -467,6 +467,7 @@ export function elapsed(s: Data, m: Meal, next?: Meal) {
 export const extrasPrep = 'Find rene skåle og separat bestik til tilvalg'
 export function details(s: Data, d: string, m: Meal = s.meals[d]) {
   const ingredients: Amounts = {},
+    optional: Amounts = {},
     steps: Step[] = [],
     prep: string[] = [],
     next = s.meals[plus(d, 1)]
@@ -498,8 +499,12 @@ export function details(s: Data, d: string, m: Meal = s.meals[d]) {
       active += 8
       prep.push('Tjek at resterne har stået koldt')
     } else {
-      for (const [k, v] of Object.entries(r.ingredients))
-        add(k, k === 'egg' || k === 'taco' ? Math.ceil(v * n) : v * n)
+      // Keep garnish quantities visible without reserving stock or buying them automatically.
+      for (const [k, v] of Object.entries(r.ingredients)) {
+        const amount = k === 'egg' || k === 'taco' ? Math.ceil(v * n) : v * n
+        if (r.optional?.includes(k)) optional[k] = (optional[k] || 0) + amount
+        else add(k, amount)
+      }
       prep.push(...r.prep)
       active += r.active + batches(c.recipe, n)
       for (const [title, body, t] of r.steps)
@@ -557,6 +562,7 @@ export function details(s: Data, d: string, m: Meal = s.meals[d]) {
   }
   return {
     ingredients,
+    optional,
     steps,
     prep: [...new Set(prep)],
     active,

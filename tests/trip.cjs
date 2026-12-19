@@ -228,6 +228,31 @@ const kit = process.argv[2] === 'webkit'
     console.log(
       'Chickpeas and black beans have plain names, draining instructions and editable drained weights',
     )
+    const current = await get(p)
+    const meals = { ...current.data.meals, [fri]: meal(47), [sun]: meal(43) }
+    assert.equal((await send(p, current, { ...current.data, meals })).status(), 200)
+    await p.goto(origin + '/?middag=' + fri)
+    await click(p, 'Se opskrift')
+    await sheet.getByText(/Snit rødkålen fint/).waitFor()
+    await sheet.getByText(/frisk koriander lige før servering/).waitFor()
+    await sheet.locator('img.cover').evaluate((img) => img.decode())
+    assert.match(await sheet.locator('img.cover').getAttribute('src'), /^\/food\/47\.webp\?v=/)
+    await shot(p, 'cauliflower-tacos')
+    await p.goto(origin + '/?indkoeb=' + fri + '&til=' + fri)
+    await btn(p, 'Købt · Rødkål').waitFor()
+    await btn(p, 'Købt · Koriander').waitFor()
+    await shot(p, 'taco-shopping')
+    await p.goto(origin + '/?middag=' + sun)
+    await click(p, 'Se opskrift')
+    await sheet.getByText('Valgfrit').waitFor()
+    await sheet.getByText('Valgfrit').scrollIntoViewIfNeeded()
+    assert(
+      await sheet
+        .locator('.ingredientLine b')
+        .evaluateAll((nodes) => nodes.length > 0 && nodes.every((el) => el.offsetHeight < 32)),
+    )
+    await shot(p, 'optional-garnishes')
+    console.log('Reviewed taco photo, cabbage, coriander and optional pita toppings passed')
     assert.deepEqual(errors, [])
     console.log(
       'Manual additions, editing stock, checking other days and custom planning period passed',

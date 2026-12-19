@@ -25,7 +25,10 @@ const reheats = (s: Data, id: number) =>
 function style(s: Data, id: number) {
   const { title, ingredients } = recipeFor(s, id)
   if (/suppe/i.test(title)) return 'suppe'
-  if (['pasta', 'spag', 'orzo', 'tort', 'gnoc'].some((k) => ingredients[k])) return 'pasta'
+  if (
+    ['pasta', 'spag', 'orzo', 'tort', 'gnoc', 'fusilli', 'ribbon', 'shell'].some((k) => ingredients[k])
+  )
+    return 'pasta'
   if (ingredients.egg >= 1) return 'æg'
   if (ingredients.rice) return 'ris'
   if (ingredients.nood) return 'nudler'
@@ -77,6 +80,7 @@ function fit(s: Data, d: string, m: Meal, meals: Data['meals']) {
     let best = 0,
       shared = ''
     for (const [k, value] of Object.entries(r.ingredients)) {
+      if (r.optional?.includes(k)) continue
       const left = spare.get(k)
       if (!left) continue
       const required = k === 'egg' || k === 'taco' ? Math.ceil(value * count) : value * count
