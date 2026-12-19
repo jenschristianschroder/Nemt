@@ -31,6 +31,7 @@ import {
 import { aisles, drainedPulses, foods, shoppingLabel } from '../lib/recipes'
 import { same } from '../lib/sync'
 import { Pantry } from './pantry'
+import { QuickShopping, ReorderSetting } from './quick-shopping'
 import { canUndoStock, undoStock, type UndoStock } from '../lib/pantry'
 import {
   tripItems,
@@ -50,6 +51,8 @@ import { Sheet, tick, WeekNav, Num, shortDate } from './ui'
 import { post, sessionFetch } from './session'
 const productName = (v: TripItem) => (v.product?.name ? shoppingLabel(v.k, v.product.name) : v.name)
 export function Shop({
+  reorders,
+  setReorders,
   s,
   w,
   setWeek,
@@ -60,6 +63,8 @@ export function Shop({
   ai,
   tell,
 }: {
+  reorders: boolean
+  setReorders: (enabled: boolean) => Promise<void>
   s: Data
   w: string
   setWeek: (d: string) => void
@@ -209,6 +214,20 @@ export function Shop({
           <small>Vælg retter</small>
           <ChevronRight />
         </button>
+        <QuickShopping
+          key={weeks.join(':')}
+          s={s}
+          scope={scope}
+          items={items}
+          ai={ai}
+          enabled={reorders}
+          save={save}
+          added={(message) => {
+            if (trip && !trip.manual) apply({ ...trip, manual: true })
+            else show('')
+            tell(message)
+          }}
+        />
         <div className="controls">
           {stockUndo && canUndoStock(s, stockUndo) && (
             <div className="spread stockUndo" role="status">
@@ -302,10 +321,12 @@ export function Shop({
                             ? v.bought
                               ? 'Købt'
                               : 'På lager'
-                            : (v.bought ? 'Mangler ' : '') +
-                              (v.packs > 1 && v.pack !== 1
-                                ? v.packs + ' × ' + quantity(v.pack, v.unit)
-                                : quantity(v.pack * v.packs, v.unit))}
+                            : v.manual?.unspecified && v.total === 1 && !v.product
+                              ? ''
+                              : (v.bought ? 'Mangler ' : '') +
+                                (v.packs > 1 && v.pack !== 1
+                                  ? v.packs + ' × ' + quantity(v.pack, v.unit)
+                                  : quantity(v.pack * v.packs, v.unit))}
                         </b>
                       </button>
                     </div>
@@ -401,6 +422,9 @@ export function Shop({
                 }
               }}
             >
+              {!ai && (
+                <small>Foto og tale kræver AI. Du kan skrive flere varer direkte på listen.</small>
+              )}
               {weeks.length > 1 && (
                 <label>
                   Gem varen i
@@ -500,6 +524,7 @@ export function Shop({
                 </select>
               </label>
               <p>Indkøbsformen er et ønske. Tjek muligheder, lager og gebyrer hos butikken.</p>
+              <ReorderSetting enabled={reorders} update={setReorders} />
               {prices}
               <h2>Goma</h2>
               <p>
@@ -649,6 +674,7 @@ function ItemEdit({
   goma: boolean
 }) {
   const [opening] = useState(v)
+  const standalone = !foods[v.k] && v.parts.length === 1 && !!v.manual
   const [values, setValues] = useState(() =>
     Object.fromEntries(
       v.parts.map(({ item }) => [
@@ -690,8 +716,16 @@ function ItemEdit({
           const { item, selected } = part
           const row = values[item.key]
           if (item.manual && selected.some((x) => x.date === 'manual')) {
-            if (row.manual || row.bought) manual[item.key] = { ...item.manual, amount: row.manual }
-            else delete manual[item.key]
+            if (row.manual || row.bought) {
+              const label = standalone ? String(f.get('label')).trim() : item.manual.name
+              if (!label) return
+              manual[item.key] = {
+                ...item.manual,
+                name: label,
+                amount: row.manual,
+                ...(row.manual !== item.manual.amount ? { unspecified: undefined } : {}),
+              }
+            } else delete manual[item.key]
           }
           if (row.pantry !== item.pantry) {
             pantry[item.key] = row.pantry
@@ -709,7 +743,13 @@ function ItemEdit({
         })
       }}
     >
-      <p>Behov i alt · {quantity(v.total, v.unit)}</p>
+      {standalone && (
+        <label>
+          Varenavn
+          <input name="label" required pattern=".*\S.*" maxLength={70} defaultValue={v.name} />
+        </label>
+      )}
+      {!v.manual?.unspecified && <p>Behov i alt · {quantity(v.total, v.unit)}</p>}
       {Object.entries(v.source)
         .filter(([k]) => k !== 'manual')
         .map(([d, n]) => (
@@ -819,6 +859,24 @@ function ItemEdit({
         </small>
       )}
       {changed && <p className="warn">En anden har rettet varen. Åbn den igen for at se ændringen.</p>}
+      {standalone && (
+        <button
+          type="button"
+          className="row wide"
+          disabled={changed}
+          onClick={() => {
+            const manual = { ...s.manual },
+              bought = { ...s.bought },
+              purchasedFor = { ...s.purchasedFor }
+            delete manual[v.key]
+            delete bought[v.key]
+            delete purchasedFor[v.key]
+            save({ ...s, manual, bought, purchasedFor })
+          }}
+        >
+          Fjern fra listen
+        </button>
+      )}
       <div className="planFooter">
         <button className="primary wide" disabled={!pack || changed}>
           Gem vare

@@ -75,11 +75,11 @@ async function account(recipe, person, invite) {
   const manage = (action, owner = handle) => post('dot', { action, handle: owner }, cookie)
   const before = await (await manage('status')).json()
   assert.equal(before.active, false)
-  const consent = (flow, action = 'approve', replyAs) =>
-    post('dot', { action, handle, request: flow.request, replyAs }, cookie)
-  const authorize = async (scope, replyAs) => {
+  const consent = (flow, action = 'approve', replyAs, shoppingWrite) =>
+    post('dot', { action, handle, request: flow.request, replyAs, shoppingWrite }, cookie)
+  const authorize = async (scope, replyAs, shoppingWrite) => {
     const flow = await oauth.start(scope)
-    const result = await consent(flow, 'approve', replyAs)
+    const result = await consent(flow, 'approve', replyAs, shoppingWrite)
     assert.equal(result.status, 200)
     const { redirect } = await result.json()
     const code = flow.returned(redirect)
@@ -116,6 +116,8 @@ async function connect(key) {
       'get_dinner_changes',
       'preview_dinner_reply',
       'set_dinner_reply',
+      'preview_shopping_items',
+      'add_shopping_items',
     ],
   )
   assert.deepEqual(Object.keys(tools[0].inputSchema.properties), ['date'])
@@ -134,7 +136,14 @@ async function connect(key) {
   assert.equal(tools[3].annotations.readOnlyHint, true)
   assert.equal(tools[4].annotations.readOnlyHint, false)
   assert.equal(tools[4].annotations.destructiveHint, true)
-  for (const t of tools.slice(3))
+  assert.equal(tools[5].annotations.readOnlyHint, true)
+  assert.equal(tools[6].annotations.readOnlyHint, false)
+  assert.equal(tools[6].annotations.idempotentHint, true)
+  for (const t of tools.slice(5))
+    assert.deepEqual(t._meta.securitySchemes, [
+      { type: 'oauth2', scopes: ['dinner:read', 'shopping:write'] },
+    ])
+  for (const t of tools.slice(3, 5))
     assert.deepEqual(t._meta.securitySchemes, [
       { type: 'oauth2', scopes: ['dinner:read', 'dinner:reply'] },
     ])
@@ -164,7 +173,10 @@ try {
   assert.equal(metadata, origin + '/.well-known/oauth-protected-resource/api/mcp')
   const resource = await (await fetch(metadata)).json()
   assert.equal(resource.resource, endpoint)
-  assert.deepEqual(resource.scopes_supported, all.split(' '))
+  assert.deepEqual(
+    resource.scopes_supported,
+    'dinner:read shopping:read dinner:reply shopping:write offline_access'.split(' '),
+  )
   assert.deepEqual(resource.authorization_servers, [origin])
   const server = await (await fetch(origin + '/.well-known/oauth-authorization-server')).json()
   assert.equal(server.issuer, origin)
@@ -197,6 +209,7 @@ try {
   assert.deepEqual(Object.keys(status).sort(), [
     'active',
     'expires',
+    'lastAddition',
     'lastChangeCheck',
     'lastRead',
     'lastReply',
@@ -204,8 +217,10 @@ try {
     'replies',
     'replyName',
     'shopping',
+    'shoppingWrite',
   ])
   assert.equal(status.shopping, true)
+  assert.equal(status.shoppingWrite, false)
   assert.equal(status.replies, false)
   const args = { date, reply: 'out' }
   const preview = (client, input = args) => client(input, 'preview_dinner_reply')
@@ -500,6 +515,82 @@ try {
   assert.deepEqual(await other.snapshot(), outsideBefore)
   console.log(
     'Own replies, opt-in, profile binding, review, concurrent confirmation, household isolation and revocation passed.',
+  )
+  const shoppingAccess = 'dinner:read shopping:read shopping:write offline_access'
+  const batch = { date, items: [{ name: 'Tandpasta' }, { name: 'Servietter', amount: 2, unit: 'pk.' }] }
+  const listPreview = (read) => read(batch, 'preview_shopping_items')
+  const add = (read, previewId, overrides = {}) =>
+    read({ ...batch, previewId, confirmed: true, ...overrides }, 'add_shopping_items')
+  assert.equal((await member.consent(await oauth.start(both), 'approve', undefined, true)).status, 400)
+  const unchecked = await member.authorize(shoppingAccess)
+  assert.equal(unchecked.scope, both)
+  const reader = await connect(unchecked.access_token)
+  assert.equal((await listPreview(reader)).isError, true)
+  assert.equal((await add(reader, 'a'.repeat(43))).isError, true)
+  assert.equal((await renew(unchecked.refresh_token, shoppingAccess)).status, 400)
+  const blank = await owner.snapshot()
+  const empty = { ...blank.data, meals: {}, manual: {}, bought: {} }
+  assert.equal(
+    (
+      await post(
+        'family',
+        { action: 'save', version: blank.version, id: blank.id, data: empty },
+        owner.cookie,
+      )
+    ).status,
+    200,
+  )
+  const access = await member.authorize(shoppingAccess, undefined, true)
+  assert.equal(access.scope, shoppingAccess)
+  const shopper = await connect(access.access_token)
+  const propose = (await listPreview(shopper)).structuredContent
+  assert.equal(propose.status, 'preview')
+  assert.deepEqual(propose.items, batch.items)
+  assert.deepEqual((await owner.snapshot()).data.manual, {})
+  assert.equal(
+    (await add(shopper, propose.previewId, { items: [{ name: 'Noget andet' }] })).isError,
+    true,
+  )
+  assert.equal((await add(shopper, propose.previewId, { confirmed: false })).isError, true)
+  const foreign = await connect(
+    (await other.authorize('dinner:read shopping:write', undefined, true)).access_token,
+  )
+  assert.equal((await shop(foreign)).isError, true)
+  assert.equal((await add(foreign, propose.previewId)).isError, true)
+  const confirmed = await Promise.all([
+    add(shopper, propose.previewId),
+    add(shopper, propose.previewId),
+  ])
+  assert.deepEqual(confirmed.map((v) => v.structuredContent.status).sort(), ['added', 'already_added'])
+  assert.deepEqual(confirmed[0].structuredContent.items, batch.items)
+  assert.match(confirmed[0].structuredContent.url, /ekstra=1$/)
+  const afterAdd = await owner.snapshot()
+  assert.equal(afterAdd.version, blank.version + 2)
+  assert.deepEqual(
+    Object.values(afterAdd.data.manual)
+      .map((v) => [v.name, v.amount, v.unit])
+      .sort(),
+    [
+      ['Servietter', 2, 'pk.'],
+      ['Tandpasta', 1, 'stk.'],
+    ],
+  )
+  assert.deepEqual({ ...afterAdd.data, manual: {} }, empty)
+  const publicInfo = await shop(shopper)
+  assert.equal(publicInfo.structuredContent.status, 'no_dinners')
+  assert.doesNotMatch(JSON.stringify(publicInfo), /Tandpasta|Servietter/)
+  const fresh = await (await renew(access.refresh_token)).json()
+  const refreshed = await connect(fresh.access_token)
+  assert.equal((await add(refreshed, propose.previewId)).structuredContent.status, 'already_added')
+  const pendingAddition = (await listPreview(refreshed)).structuredContent
+  assert.equal((await (await member.manage('stopShoppingWrite')).json()).shoppingWrite, false)
+  assert.equal((await add(refreshed, pendingAddition.previewId)).isError, true)
+  assert.equal((await shop(refreshed)).structuredContent.status, 'no_dinners')
+  assert.equal((await renew(fresh.refresh_token, shoppingAccess)).status, 400)
+  assert.deepEqual(await owner.snapshot(), afterAdd)
+  assert.deepEqual(await other.snapshot(), outsideBefore)
+  console.log(
+    'Separate shopping write permission, explicit confirmation, retry, private extras, empty plans and revocation passed.',
   )
   await Promise.all([owner, other, member].map((v) => v.manage('revoke')))
   console.log(

@@ -6,6 +6,7 @@ import {
   pkce,
   grantedScopes,
   requestsShopping,
+  requestsWrite,
   requestsReply,
   validScopes,
 } from '../../../lib/dinner-oauth'
@@ -47,7 +48,7 @@ export async function POST(request: Request) {
           refresh_digest=case when offline then $4::text end,
           expires=now()+case when offline then interval '90 days' else interval '1 hour' end
          where digest=$1 and code_challenge=$5 ${membership}
-         returning offline,shopping,reply_person,3600 as seconds`,
+         returning offline,shopping,shopping_write,reply_person,3600 as seconds`,
         [hash(fields.code), resource, hash(access), hash(refresh), pkce(fields.code_verifier)],
       )
       row = result.rows[0]
@@ -59,15 +60,20 @@ export async function POST(request: Request) {
       // scope requires another trip through the Nemt consent screen.
       const shopping = fields.scope === undefined ? null : requestsShopping(fields.scope)
       const reply = fields.scope === undefined ? null : requestsReply(fields.scope)
+      const write = fields.scope === undefined ? null : requestsWrite(fields.scope)
       const result = await db.query(
         `update dinner_access k set previous_refresh=refresh_digest,refresh_digest=$4,digest=$3,
           shopping=coalesce($5::boolean,shopping),access_expires=least(expires,now()+interval '1 hour'),
           reply_person=case when $6::boolean is not false then reply_person end,
+          shopping_write=coalesce($7::boolean,shopping_write),
+          shopping_digest=case when $7::boolean is not false then shopping_digest end,
+          shopping_expires=case when $7::boolean is not false then shopping_expires end,
           reply_digest=null,reply_expires=null
          where refresh_digest=$1 and offline and code_challenge is null
-          and ($5::boolean is not true or shopping) and ($6::boolean is not true or reply_person is not null) ${membership}
-         returning offline,shopping,reply_person, floor(extract(epoch from access_expires-now()))::integer as seconds`,
-        [digest, resource, hash(access), hash(refresh), shopping, reply],
+          and ($5::boolean is not true or shopping) and ($6::boolean is not true or reply_person is not null)
+          and ($7::boolean is not true or shopping_write) ${membership}
+         returning offline,shopping,shopping_write,reply_person, floor(extract(epoch from access_expires-now()))::integer as seconds`,
+        [digest, resource, hash(access), hash(refresh), shopping, reply, write],
       )
       row = result.rows[0]
       if (!row) {
@@ -83,7 +89,7 @@ export async function POST(request: Request) {
       access_token: access,
       token_type: 'Bearer',
       expires_in: row.seconds,
-      scope: grantedScopes(row.shopping, row.offline, !!row.reply_person),
+      scope: grantedScopes(row.shopping, row.offline, !!row.reply_person, row.shopping_write),
       ...(row.offline && { refresh_token: refresh }),
     })
     response.headers.set('Pragma', 'no-cache')

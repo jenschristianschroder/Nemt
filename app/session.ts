@@ -9,6 +9,7 @@ type Snapshot = {
   handle: string
   personId?: string | null
   ai: boolean
+  reorders?: boolean
 }
 type Saved = { s: Data; base: Snapshot }
 const personalEdits = ({ s, base }: Saved) =>
@@ -28,7 +29,7 @@ export async function post(body: unknown, api = 'family') {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(api === 'calendar' ? 52000 : 26000),
+    signal: AbortSignal.timeout(api === 'calendar' || api === 'pantry' ? 52000 : 26000),
   })
   const v = await r.json()
   if (!r.ok) throw Object.assign(Error(v.error || 'Forbindelsen blev afbrudt.'), { status: r.status })
@@ -201,6 +202,14 @@ export function useFamily(expiresAt: number) {
     status: status === waiting && !slow ? '' : status,
     update,
     conflict,
+    async setReorders(enabled: boolean) {
+      const handle = ref.current?.base.handle
+      if (!handle) return
+      await post({ action: 'reorders', handle, enabled })
+      const latest = ref.current
+      if (latest?.base.handle === handle)
+        save({ ...latest, base: { ...latest.base, reorders: enabled } })
+    },
     async chooseProfile(personId: string | null) {
       const current = ref.current
       if (!current) return

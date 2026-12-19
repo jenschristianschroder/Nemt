@@ -99,7 +99,7 @@ async function shelf() {
     assert.deepEqual(await read(), start)
     await click('Det har jeg')
     await click('Skriv')
-    await p.locator('textarea').fill('seks æg, en halv liter mælk og to dåser tomater')
+    await panel.locator('textarea').fill('seks æg, en halv liter mælk og to dåser tomater')
     await click('Gennemgå')
     await shot('batch')
     assert.equal(await p.getByLabel('Mængde · Æg').inputValue(), '6')

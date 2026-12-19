@@ -1,4 +1,4 @@
-import { type Data, type Item, monday, plus, shopping } from './model'
+import { type Data, type Item, monday, plus, shopping, today } from './model'
 import { period } from './planning'
 import { same } from './sync'
 
@@ -104,26 +104,69 @@ export function tripItems(s: Data, trip: Trip): TripItem[] {
     .sort((a, b) => a.aisle - b.aisle || a.name.localeCompare(b.name, 'da'))
 }
 
-type Purchase = { key: string; bought: number | undefined; allocation?: [string, number][] }
+type Log = NonNullable<Data['purchaseLog']>
+type Purchase = {
+  key: string
+  bought: number | undefined
+  allocation?: [string, number][]
+  history?: Log[string]
+}
 export type UndoPurchase = { before: Purchase[]; after: Purchase[] }
 const read = (s: Data, key: string): Purchase => ({
   key,
   bought: s.bought[key],
   allocation: s.purchasedFor?.[key],
+  history: s.purchaseLog?.[key],
 })
+
+// Record only new purchases, on the day the shopper checks them off. The
+// selected week can be in the future. Decreases reverse the latest amounts.
+function dated(s: Data, entry: Purchase, item: Item, date: string): Purchase {
+  const delta = (entry.bought || 0) - (s.bought[entry.key] || 0)
+  const entries = [...(s.purchaseLog?.[entry.key]?.entries || [])]
+  if (delta > 0) {
+    const last = entries.at(-1)
+    if (last?.[0] === date) entries[entries.length - 1] = [date, last[1] + delta]
+    else entries.push([date, delta])
+  } else {
+    let remaining = -delta
+    while (remaining > 0 && entries.length) {
+      const [day, n] = entries.pop()!
+      if (n > remaining) entries.push([day, n - remaining])
+      remaining -= n
+    }
+  }
+  return {
+    ...entry,
+    history: entries.length
+      ? { name: item.name, unit: item.unit, entries: entries.slice(-10) }
+      : undefined,
+  }
+}
 
 function write(s: Data, entries: Purchase[]): Data {
   const bought = { ...s.bought }
   const purchasedFor = { ...s.purchasedFor }
-  for (const { key, bought: amount, allocation } of entries) {
+  const purchaseLog = { ...s.purchaseLog }
+  for (const { key, bought: amount, allocation, history } of entries) {
+    if (history) purchaseLog[key] = history
+    else delete purchaseLog[key]
     if (amount === undefined) delete bought[key]
     else bought[key] = amount
     if (allocation?.length) purchasedFor[key] = allocation
     else delete purchasedFor[key]
   }
+  // Keep the shared snapshot bounded. Preserve the most recent check-offs.
+  const keys = Object.keys(purchaseLog)
+  if (keys.length > 900) {
+    const last = (key: string) => purchaseLog[key].entries.at(-1)?.[0] || ''
+    for (const key of keys.sort((a, b) => last(b).localeCompare(last(a))).slice(900))
+      delete purchaseLog[key]
+  }
   return {
     ...s,
     bought,
+    purchaseLog,
     ...(s.purchasedFor || Object.keys(purchasedFor).length ? { purchasedFor } : {}),
   }
 }
@@ -159,12 +202,12 @@ function weeklyPurchase(s: Data, part: Part, amount: number): Purchase {
   return { key, bought: amount, allocation: [...allocations] }
 }
 
-export function setWeeklyPurchase(s: Data, part: Part, amount: number): Data {
+export function setWeeklyPurchase(s: Data, part: Part, amount: number, date = today()): Data {
   if (amount === part.item.bought) return s
-  return write(s, [weeklyPurchase(s, part, amount)])
+  return write(s, [dated(s, weeklyPurchase(s, part, amount), part.item, date)])
 }
 
-export function checkItem(s: Data, v: TripItem) {
+export function checkItem(s: Data, v: TripItem, date = today()) {
   const after: Purchase[] = []
   // Put the unused part of a shared pack in the last week that needs it.
   let extra = Math.max(0, v.packs * v.pack - v.remaining)
@@ -176,13 +219,13 @@ export function checkItem(s: Data, v: TripItem) {
       if (!missing) continue
       const bought = item.bought + missing + extra
       extra = 0
-      after.push(weeklyPurchase(s, part, bought))
+      after.push(dated(s, weeklyPurchase(s, part, bought), item, date))
     } else {
       if (!whole && !selected.some((x) => x.bought)) continue
       const allocation = shares
         .filter((x) => !selected.includes(x) && x.bought > 0)
         .map((x): [string, number] => [x.date, x.bought])
-      after.push({ key, bought: sum(allocation.map(([, n]) => n)), allocation })
+      after.push(dated(s, { key, bought: sum(allocation.map(([, n]) => n)), allocation }, item, date))
     }
   }
   const before = after.map(({ key }) => read(s, key))

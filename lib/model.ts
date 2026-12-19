@@ -106,6 +106,7 @@ export const stores = [
 const item = z.object({
   name: word,
   unit: word,
+  unspecified: z.literal(true).optional(),
   amount: qty,
   pack: qty.min(0.01),
   aisle: z.number().int().min(0).max(5),
@@ -147,6 +148,17 @@ export const schema = z
       )
       .optional(),
     bought: z.record(mapKey, qty),
+    purchaseLog: z
+      .record(
+        mapKey,
+        z.object({
+          name: word,
+          unit: word,
+          entries: z.array(z.tuple([z.iso.date(), qty])).max(10),
+        }),
+      )
+      .optional(),
+    dismissed: z.record(mapKey, z.iso.date()).optional(),
     // Preferred destinations for part of a weekly purchase. The total stays in bought.
     purchasedFor: z
       .record(mapKey, z.array(z.tuple([z.union([z.iso.date(), z.literal('manual')]), qty])).max(8))

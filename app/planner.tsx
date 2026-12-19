@@ -1021,6 +1021,8 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
             />
           ) : (
             <Shop
+              reorders={!!base.reorders}
+              setReorders={family.setReorders}
               ai={base.ai}
               trip={trip}
               selectTrip={selectTrip}

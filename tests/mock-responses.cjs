@@ -2,9 +2,23 @@
 if (process.env.OPENAI_API_KEY !== 'nemt-test') throw Error('Start only with the test key')
 const original = global.fetch
 global.fetch = async (url, options) => {
+  if (String(url) === 'https://chatgpt.com/oauth/client.json') {
+    return Response.json({
+      client_id: String(url),
+      redirect_uris: ['https://chatgpt.com/connector_platform_oauth_redirect'],
+      token_endpoint_auth_methods_supported: ['none'],
+      grant_types: ['authorization_code', 'refresh_token'],
+      response_types: ['code'],
+    })
+  }
   if (String(url) === 'https://api.openai.com/v1/audio/transcriptions') {
     if (!options.body.get('file') || options.body.get('language') !== 'da') throw Error()
-    return Response.json({ text: 'Mor spiller tennis søndag.' })
+    return Response.json({
+      text:
+        (await options.body.get('file').text()) === 'mock shopping audio'
+          ? 'Tandpasta og to pakker servietter'
+          : 'Mor spiller tennis søndag.',
+    })
   }
   if (String(url) !== 'https://api.openai.com/v1/responses') return original(url, options)
   const req = JSON.parse(options.body)
@@ -24,6 +38,23 @@ global.fetch = async (url, options) => {
         },
       ],
     })
+  if (req.text?.format?.name === 'indkoeb') {
+    const [input] = req.input[0].content
+    const photo = input.type === 'input_image'
+    if (
+      req.store !== false ||
+      (photo
+        ? !input.image_url.startsWith('data:image/jpeg;base64,/9j/')
+        : input.text !== 'Tandpasta og to pakker servietter')
+    )
+      return Response.error()
+    return answer({
+      items: [
+        { name: 'Tandpasta', amount: null, unit: null, uncertain: false },
+        { name: 'Servietter', amount: 2, unit: 'pk.', uncertain: photo },
+      ],
+    })
+  }
   if (req.text?.format?.name === 'varer') {
     const [image] = req.input[0].content
     if (

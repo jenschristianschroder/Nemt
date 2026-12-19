@@ -41,7 +41,18 @@ export function reconcile(base: Data, local: Data, remote: Data) {
         ]),
     ),
     ...Object.fromEntries(
-      (['skipped', 'custom', 'feedback', 'calendar', 'purchasedFor', 'pantryLabels'] as const)
+      (
+        [
+          'skipped',
+          'custom',
+          'feedback',
+          'calendar',
+          'purchasedFor',
+          'pantryLabels',
+          'purchaseLog',
+          'dismissed',
+        ] as const
+      )
         .filter((k) => base[k] || local[k] || remote[k])
         .map((k) => [k, s[k] || {}]),
     ),
@@ -62,13 +73,18 @@ export function reconcile(base: Data, local: Data, remote: Data) {
         incoming[other] = meal
     }
   }
-  // The purchased amount and the dinners it covers describe one edit. If
-  // both shoppers changed that pair, keep the local pair together for "mine".
+  // Keep the amount, reservations and dated check-offs together on conflict.
   const bought = { ...remote.bought }
   const reservations = { ...base.purchasedFor, ...local.purchasedFor, ...remote.purchasedFor }
   const purchasedFor = { ...remote.purchasedFor }
-  for (const key of Object.keys(reservations)) {
-    const pair = (s: Data) => [s.bought[key], s.purchasedFor?.[key]]
+  const purchaseLog = { ...remote.purchaseLog }
+  for (const key of Object.keys({
+    ...reservations,
+    ...base.purchaseLog,
+    ...local.purchaseLog,
+    ...purchaseLog,
+  })) {
+    const pair = (s: Data) => [s.bought[key], s.purchasedFor?.[key], s.purchaseLog?.[key]]
     if (
       same(pair(base), pair(local)) ||
       same(pair(base), pair(remote)) ||
@@ -80,6 +96,8 @@ export function reconcile(base: Data, local: Data, remote: Data) {
     else bought[key] = local.bought[key]
     if (local.purchasedFor?.[key]) purchasedFor[key] = local.purchasedFor[key]
     else delete purchasedFor[key]
+    if (local.purchaseLog?.[key]) purchaseLog[key] = local.purchaseLog[key]
+    else delete purchaseLog[key]
   }
   const result = schema.safeParse(
     same(base, local)
@@ -91,6 +109,7 @@ export function reconcile(base: Data, local: Data, remote: Data) {
             ...remote,
             meals: incoming,
             bought,
+            ...(remote.purchaseLog || Object.keys(purchaseLog).length ? { purchaseLog } : {}),
             ...(Object.keys(reservations).length ? { purchasedFor } : {}),
           }),
         ),

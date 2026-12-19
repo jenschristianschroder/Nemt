@@ -1608,3 +1608,101 @@
     padding-top: 16px;
   }
 }
+.quickAdd,
+.quickWeek,
+.repeatOffers > div {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.quickAdd {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  padding: 3px 6px 3px 14px;
+  border-radius: 16px;
+  margin-top: 10px;
+}
+.quickAdd:focus-within {
+  border-color: var(--ink);
+}
+.quickAdd textarea {
+  font: inherit;
+  line-height: 1.45;
+  resize: none;
+  border: 0;
+  background: none;
+  color: inherit;
+  padding: 8px 0;
+  min-width: 0;
+  outline: none;
+  flex: 1;
+}
+.quickAdd textarea::placeholder {
+  color: var(--soft);
+}
+.quickAdd button,
+.extraReview .line button {
+  width: 44px;
+  min-height: 44px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 13px;
+}
+.quickSubmit,
+.quickAdd button:hover {
+  background: var(--pale);
+}
+.quickWeek {
+  font-size: 0.875rem;
+  gap: 8px;
+  margin: 4px 0;
+}
+.quickWeek select {
+  width: auto;
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+.repeatOffers {
+  background: var(--pale);
+  border-radius: 16px;
+  margin-top: 12px;
+  padding: 14px;
+  font-size: 0.92rem;
+}
+.repeatOffers > div {
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+.repeatOffers button {
+  font-weight: 650;
+  min-height: 44px;
+  padding: 0 6px;
+}
+.repeatOffers button:last-child {
+  color: var(--soft);
+}
+.repeatOffers small {
+  margin: 0;
+}
+.extraReview input {
+  min-width: 0;
+}
+.extraReview > div {
+  margin-top: 10px;
+}
+.extraReview small {
+  color: var(--alert);
+}
+.shoppingVoice {
+  display: grid;
+  gap: 14px;
+}
+.shoppingVoice audio {
+  width: 100%;
+}
+.shoppingVoice button,
+.extraReview .planFooter button {
+  min-height: 44px;
+}

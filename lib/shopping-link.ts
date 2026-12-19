@@ -18,8 +18,8 @@ export function plannedTrip({ start, end }: ShoppingRange): Trip {
   return { start, end, omit: [], manual: false }
 }
 
-export function shoppingPath({ start, end }: ShoppingRange) {
-  return '/?indkoeb=' + start + '&til=' + end
+export function shoppingPath({ start, end, manual }: ShoppingRange & { manual?: boolean }) {
+  return '/?indkoeb=' + start + '&til=' + end + (manual ? '&ekstra=1' : '')
 }
 
 export function linkedShopping(search: string) {
@@ -28,5 +28,5 @@ export function linkedShopping(search: string) {
     ends = params.getAll('til')
   if (starts.length !== 1 || ends.length !== 1 || params.has('middag') || params.has('goma')) return
   const range = shoppingRange.safeParse({ start: starts[0], end: ends[0] })
-  if (range.success) return plannedTrip(range.data)
+  if (range.success) return { ...plannedTrip(range.data), manual: params.get('ekstra') === '1' }
 }
