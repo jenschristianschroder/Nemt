@@ -28,7 +28,7 @@ import {
   toBase,
   today,
 } from '../lib/model'
-import { aisles, foods } from '../lib/recipes'
+import { aisles, drainedPulses, foods, shoppingLabel } from '../lib/recipes'
 import { same } from '../lib/sync'
 import { Pantry } from './pantry'
 import { canUndoStock, undoStock, type UndoStock } from '../lib/pantry'
@@ -48,6 +48,7 @@ import {
 import { TripPicker, tripLabel, dinnerCount } from './trip'
 import { Sheet, tick, WeekNav, Num, shortDate } from './ui'
 import { post, sessionFetch } from './session'
+const productName = (v: TripItem) => (v.product?.name ? shoppingLabel(v.k, v.product.name) : v.name)
 export function Shop({
   s,
   w,
@@ -107,7 +108,7 @@ export function Shop({
   }
   const outstanding = items.filter((v) => v.packs)
   const listText = outstanding
-    .map((v) => (v.product?.name || v.name) + ' · ' + v.packs + ' × ' + quantity(v.pack, v.unit))
+    .map((v) => productName(v) + ' · ' + v.packs + ' × ' + quantity(v.pack, v.unit))
     .join('\n')
   const requestText =
     '@Goma Find disse varer hos ' +
@@ -146,7 +147,7 @@ export function Shop({
         {items.map((v) => (
           <button className="row wide" key={v.key} onClick={() => open(v.key)}>
             <span className="grow">
-              {v.product?.name || v.name}
+              {productName(v)}
               <small>
                 {!v.product ? 'Intet produkt valgt' : v.product.terms || 'Manuelt bekræftet'}
               </small>
@@ -365,7 +366,9 @@ export function Shop({
                   target +
                   ':' +
                   (Object.keys(foods).find(
-                    (k) => foods[k][0].toLowerCase() === name.toLowerCase() && foods[k][2] === unit,
+                    (k) =>
+                      foods[k][0].toLowerCase() === shoppingLabel(k, name).toLowerCase() &&
+                      foods[k][2] === unit,
                   ) ||
                     earlier?.[0].slice(11) ||
                     uid())
@@ -545,7 +548,7 @@ export function Shop({
                 .map((v) => (
                   <button className="row wide" key={v.key} onClick={() => open(v.key)}>
                     <span className="grow">
-                      {v.product?.name || v.name}
+                      {productName(v)}
                       <small>
                         {v.product ? v.product.terms || 'Manuelt bekræftet' : 'Intet produkt valgt'}
                       </small>
@@ -658,6 +661,7 @@ function ItemEdit({
     [result, set] = useState('')
   const store = s.settings.store
   const changed = !same(v, opening)
+  const drained = Object.hasOwn(drainedPulses, v.k)
   return (
     <form
       onSubmit={(e) => {
@@ -772,13 +776,24 @@ function ItemEdit({
       )}
       <label>
         Produkt eller erstatning
-        <input name="product" maxLength={120} defaultValue={v.product?.name} placeholder={v.name} />
+        <input
+          name="product"
+          maxLength={120}
+          defaultValue={v.product ? productName(v) : undefined}
+          placeholder={v.name}
+        />
       </label>
       <small>Tjek selv indhold, allergener og drænet vægt. En erstatning ændrer ikke opskriften.</small>
       <div className="pair">
-        <Num title="Pakkestørrelse" unit={v.unit} value={pack} min={0.01} onChange={size} />
+        <Num
+          title={drained ? 'Drænet vægt pr. dåse' : 'Pakkestørrelse'}
+          unit={v.unit}
+          value={pack}
+          min={0.01}
+          onChange={size}
+        />
         <label>
-          Pris i kr. pr. pakke
+          {drained ? 'Pris i kr. pr. dåse' : 'Pris i kr. pr. pakke'}
           <input
             name="price"
             type="number"

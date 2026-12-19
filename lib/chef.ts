@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { foods, mainIds, recipes } from './recipes'
+import { drainedPulses, foods, mainIds, recipes } from './recipes'
 import {
   customStart,
   ingredientKey,
@@ -140,7 +140,14 @@ export function openAIRequest(data: RequestData) {
           content: [
             {
               type: 'input_text',
-              text: JSON.stringify({ ...brief, foods: keys.map((k) => [k, foods[k][0], foods[k][2]]) }),
+              text: JSON.stringify({
+                ...brief,
+                foods: keys.map((k) => [
+                  k,
+                  foods[k][0] + (drainedPulses[k] ? ', drænet' : ''),
+                  foods[k][2],
+                ]),
+              }),
             },
             ...images.map((image_url) => ({ type: 'input_image', image_url, detail: 'high' })),
           ],

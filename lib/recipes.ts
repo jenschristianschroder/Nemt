@@ -1,5 +1,11 @@
 import { additions, staples } from './collection.ts'
-// Grams (drained where noted), millilitres, or pieces. Pack sizes are editable planning defaults.
+// Both recipe grams and the editable can size use the weight after draining.
+// Keep preparation wording separate from the product names used for shopping.
+export const drainedPulses: Record<string, string> = {
+  chick: 'kikærterne',
+  bean: 'de sorte bønner',
+}
+// Grams, millilitres, or pieces. Pack sizes are editable planning defaults.
 export const aisles = ['Frugt og grønt', 'Køl', 'Kolonial', 'Brød', 'Frost', 'Øvrige']
 export const foods: Record<string, [string, number, string, number, string?]> = {
   ...staples,
@@ -11,14 +17,14 @@ export const foods: Record<string, [string, number, string, number, string?]> = 
   oil: ['Olivenolie', 2, 'ml', 500],
   salt: ['Salt', 2, 'g', 500],
   pep: ['Sort peber', 2, 'g', 40],
-  chick: ['Kikærter, drænet', 2, 'g', 240],
+  chick: ['Kikærter', 2, 'g', 240],
   rice: ['Basmati, tørvægt', 2, 'g', 1000],
   spin: ['Babyspinat', 0, 'g', 100],
   coco: ['Kokosmælk', 2, 'ml', 400],
   curry: ['Karry', 2, 'g', 40, 'sennep, selleri'],
   lime: ['Lime', 0, 'stk.', 1],
   cil: ['Koriander', 0, 'g', 20],
-  bean: ['Sorte bønner, drænet', 2, 'g', 240],
+  bean: ['Sorte bønner', 2, 'g', 240],
   corn: ['Majs, drænet', 2, 'g', 140],
   taco: ['Små majstortillaer', 3, 'stk.', 8, 'majs'],
   avo: ['Avocado', 0, 'stk.', 1],
@@ -53,6 +59,16 @@ export const foods: Record<string, [string, number, string, number, string?]> = 
   mint: ['Mynte', 0, 'g', 20],
   fish: ['Varmrøget laks', 1, 'g', 125, 'fisk,laks'],
   meat: ['Stegt kylling, spiseklar', 1, 'g', 150, 'kylling'],
+}
+// Older manual lines and saved product matches can contain the former default
+// name. Preserve custom labels and branded product names.
+export function shoppingLabel(key: string, name: string) {
+  if (
+    Object.hasOwn(drainedPulses, key) &&
+    name.toLowerCase() === foods[key][0].toLowerCase() + ', drænet'
+  )
+    return foods[key][0]
+  return name
 }
 export type Amounts = Record<string, number>
 export type Step = [string, string, number?]

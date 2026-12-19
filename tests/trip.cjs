@@ -103,7 +103,7 @@ const kit = process.argv[2] === 'webkit'
     await shot(p, 'picker')
     await click(p, 'Vis indkøb · 3 middage')
     assert.doesNotMatch(await list.innerText(), /Kaffe|Pizzamel/)
-    assert.match(await list.innerText(), /Kikærter/)
+    await btn(p, 'Købt · Kikærter').waitFor()
     assert.match(await rigatoni.innerText(), /500 g/)
     await shot(p, 'basket')
     await rigatoni.locator('.line').click()
@@ -202,6 +202,32 @@ const kit = process.argv[2] === 'webkit'
       200,
     )
     assert.deepEqual((await get(p)).data.purchasedFor, { [second]: purchasedFor[second] })
+    for (const [date, name, key] of [
+      [sat, 'Kikærter', 'chick'],
+      [wed, 'Sorte bønner', 'bean'],
+    ]) {
+      await p.goto(origin + '/?middag=' + date)
+      await click(p, 'Se opskrift')
+      await sheet.getByText(/Dræn væsken inden brug/).waitFor()
+      await p.goto(origin + '/?indkoeb=' + date + '&til=' + date)
+      const line = p.locator('.itemLine').filter({ has: btn(p, 'Købt · ' + name) })
+      assert.equal(await line.locator('.line span').innerText(), name)
+      assert.equal(await line.locator('.amount').innerText(), '2 × 240 g')
+      await line.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+      await shot(p, key + '-list')
+      await line.locator('.line').click()
+      const weight = sheet.getByLabel('Drænet vægt pr. dåse (g)')
+      assert.equal(await weight.inputValue(), '240')
+      await weight.fill('280')
+      await weight.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+      await shot(p, key + '-weight')
+      await click(p, 'Gem vare')
+      await synced(p)
+      assert.equal(await line.locator('.amount').innerText(), '280 g')
+    }
+    console.log(
+      'Chickpeas and black beans have plain names, draining instructions and editable drained weights',
+    )
     assert.deepEqual(errors, [])
     console.log(
       'Manual additions, editing stock, checking other days and custom planning period passed',
