@@ -46,11 +46,19 @@ Open http://localhost:3000. The private preview script starts a development-only
 
 ## Quick pantry entry
 
-Open **Indkøb → Det har jeg**. If your list spans weeks, choose one destination week before selecting anything. Stock belongs to that week only. Each family member sees confirmed changes after sync.
+Open **Indkøb → Det har jeg**. If your list spans weeks, choose one destination week before selecting anything. Stock counts apply to the selected week. Each family member sees confirmed changes after sync.
 
 * **Liste** starts with outstanding ingredients from the selected dinners. Pick several at once, search, or open **På lager** to change existing stock. **Skriv** accepts a batch such as “seks æg, en halv liter mælk og to dåser tomater”. Use keyboard dictation for speech. Both routes work without AI. Check the names and units. Enter drained weights yourself where needed.
 * **Foto** accepts a whole fridge, spice rack or pantry shelf. Take or choose one photo and check the preview. Only **Scan foto** sends a resized JPEG without the original metadata to OpenAI. Nemt does not store the image. **Ser ud til** and the optional **Måske** suggestions start unchecked. A second photo can be added with **Nyt foto**. Skip or close at any point to discard the current scan. A request already sent may still incur a charge. If decoding or analysis fails, use the list or keyboard.
 * Review names and quantities. A new item saved without an amount is a weekly reminder of what you have. It creates no shopping demand and covers none. **I alt** sets the stock total, **Læg til** explicitly adds to it, and **Fjern fra lager** clears it. Purchased quantities stay separate. **Færdig** saves only selected items. **Fortryd lager** restores the previous values if nobody has changed those items.
+
+### Optional pantry carryover
+
+Turn on **Husk lager fra uge til uge** in **Indkøb → Det har jeg → Liste**. The switch is off by default for each login. Turning it off hides suggestions and keeps amounts already confirmed for the family.
+
+* **Tjek tidligere lager** shows what may remain after earlier weeks' planned meals and manual reservations. The estimate uses measured stock and recorded food purchases. Unchecked purchases, unknown quantities and household shopping extras add nothing. Check freshness and actual amounts yourself. No AI is required.
+* Select individual items, reduce quantities as needed or choose **Brugt op** for an empty item. **Bekræft lager** saves only your selections. Closing or going back discards the review. Use **Fortryd lager** to undo or **På lager** to correct stock later. If you have more than the estimate, enter a fresh total through **Liste**.
+* Confirmed amounts help suggest dinners and reduce the shared shopping list. With 500 g of pasta and 200 g planned for Sunday, you can confirm up to 300 g for Monday's week. If Sunday's meal later needs 300 g, Nemt credits at most 200 g to the new week. A new measured count replaces that estimate. Previously recorded purchases stay in their original weeks.
 
 ## Household items in Indkøb
 

@@ -247,10 +247,12 @@ export function QuickShopping({
   )
 }
 
-export function ReorderSetting({
+export function ShoppingSwitch({
+  label,
   enabled,
   update,
 }: {
+  label: string
   enabled: boolean
   update: (enabled: boolean) => Promise<void>
 }) {
@@ -275,12 +277,9 @@ export function ReorderSetting({
           }
         }}
       >
-        {tick(enabled)} Foreslå genkøb
+        <span className="grow">{label}</span>
+        <span className="preferenceToggle" aria-hidden="true" />
       </button>
-      <small>
-        Kun for din konto. Efter mindst tre regelmæssige køb i familien kan du få forslag på listen. Du
-        vælger selv, hvad du tilføjer.
-      </small>
       {error && <p role="alert">Tjek forbindelsen, og prøv igen.</p>}
     </>
   )
