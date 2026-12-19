@@ -1,7 +1,16 @@
 import { customStart, generatedRecipe } from './generated'
 import { activity } from './activity'
 import { z } from 'zod'
-import { foods, recipes, mainIds, type Amounts, type Step, type Recipe } from './recipes'
+import {
+  drainedPulses,
+  foods,
+  recipes,
+  mainIds,
+  shoppingLabel,
+  type Amounts,
+  type Step,
+  type Recipe,
+} from './recipes'
 export const format = (n: number) => n.toLocaleString('da-DK', { maximumFractionDigits: 2 })
 export const money = (n: number) => n.toLocaleString('da-DK', { currency: 'DKK', style: 'currency' })
 export const today = () =>
@@ -496,6 +505,14 @@ export function details(s: Data, d: string, m: Meal = s.meals[d]) {
           ),
           t || undefined,
         ])
+      // Include the instruction in the cooking guide even when prep is skipped.
+      // Keep step numbers and timers stable for dinners already in progress.
+      const drain = Object.keys(r.ingredients)
+        .map((k) => drainedPulses[k])
+        .filter(Boolean)
+        .join(' og ')
+      if (drain)
+        steps[start][1] = 'Dræn væsken inden brug, og vej derefter ' + drain + '. ' + steps[start][1]
       if (m.left)
         steps.push([
           'Gem til i morgen',
@@ -625,7 +642,7 @@ export function shopping(s: Data, w: string, filter = '') {
         {
           key,
           k,
-          name,
+          name: shoppingLabel(k, name),
           aisle,
           unit,
           pack,
