@@ -1,0 +1,227 @@
+.bookEntry {
+  text-align: left;
+  min-height: 66px;
+}
+.bookEntry > svg:first-child {
+  background: var(--pale);
+  border-radius: 12px;
+  padding: 10px;
+  width: 42px;
+  height: 42px;
+}
+.editRecipeLink {
+  flex-wrap: wrap;
+  gap: 0 10px;
+  padding: 8px 0;
+}
+.editRecipeLink button {
+  min-height: 42px;
+  font-size: 0.94rem;
+}
+.editProgress {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  background: var(--pale);
+  border-radius: 15px;
+  padding: 4px;
+}
+.editProgress button {
+  text-align: center;
+  border-radius: 12px;
+  font-size: 0.91rem;
+  color: var(--soft);
+  min-height: 42px;
+}
+.editProgress [aria-pressed='true'] {
+  background: var(--paper);
+  box-shadow: 0 2px 6px #15332314;
+  color: var(--ink);
+}
+.recipeEditor h3 {
+  font-size: 1.04rem;
+  margin: 16px 0 4px;
+}
+.recipeEditor .pair label {
+  margin: 0;
+}
+.writeLine {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 137px 40px;
+  gap: 6px;
+  border-bottom: 1px solid var(--line);
+  padding: 9px 0;
+  align-items: center;
+}
+.editFood {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  justify-content: space-between;
+  min-width: 0;
+  gap: 4px;
+  min-height: 46px;
+}
+.editFood svg,
+.bookEntry > svg:last-child,
+.writeStep summary svg {
+  color: var(--soft);
+  width: 18px;
+}
+.editFood span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.recipeEditor .writeLine button.icon {
+  color: var(--soft);
+  width: 100%;
+}
+.amountField {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+}
+.amountField input,
+.amountField select {
+  min-height: 42px;
+  margin: 0;
+  padding: 7px 3px;
+  border: 0;
+  text-align: center;
+}
+.amountField select {
+  background-color: var(--pale);
+  border-radius: 0 11px 11px 0;
+}
+.amountField span {
+  text-align: center;
+  color: var(--soft);
+}
+.findIngredient {
+  background: var(--bg);
+  padding: 10px 14px 14px;
+  margin-top: 12px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+}
+.findIngredient .row {
+  text-align: left;
+  padding: 9px 0;
+}
+.searchFood {
+  position: relative;
+}
+.searchFood svg {
+  position: absolute;
+  top: 13px;
+  left: 13px;
+  color: var(--soft);
+}
+.searchFood input {
+  padding-left: 42px;
+}
+.recipeCheck {
+  font-size: 0.94rem;
+  min-height: 38px;
+  cursor: pointer;
+  margin: 5px 0;
+}
+.recipeCheck input {
+  flex: none;
+  width: 21px;
+  height: 21px;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  accent-color: var(--dark);
+}
+.newFood,
+.addPart {
+  min-height: 48px;
+  padding: 10px 0;
+  text-align: left;
+}
+.editSummary {
+  margin-top: 14px;
+  padding: 5px 14px;
+  border-radius: 14px;
+  background: var(--pale);
+}
+.writeStep {
+  margin: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.writeStep textarea {
+  display: block;
+  width: 100%;
+  resize: vertical;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 1rem;
+}
+.writeStep summary {
+  font-size: 0.9rem;
+  color: var(--soft);
+  font-weight: 500;
+}
+.editScope {
+  scroll-margin-bottom: 90px;
+  border: 0;
+  padding: 0;
+  margin: 20px 0 0;
+  min-width: 0;
+}
+.editScope legend {
+  font-weight: 650;
+}
+.editScope label {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  margin: 10px 0;
+}
+.editScope label:has(input:checked) {
+  background: var(--pale);
+  border-color: var(--ink);
+}
+.editFooter {
+  box-shadow: 0 12px 0 var(--paper);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  position: sticky;
+  bottom: 0;
+  background: var(--paper);
+  padding: 12px 0;
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.editFooter .primary {
+  width: auto;
+  margin: 0;
+  flex: 1;
+  max-width: 245px;
+  padding: 10px 15px;
+}
+@media (max-width: 400px) {
+  .writeLine {
+    gap: 4px;
+    grid-template-columns: minmax(0, 1fr) 120px 34px;
+  }
+  .editFood {
+    font-size: 0.94rem;
+  }
+  .editProgress button {
+    font-size: 0.85rem;
+  }
+  .editFooter .primary {
+    padding: 10px 6px;
+  }
+}

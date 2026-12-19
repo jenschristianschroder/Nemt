@@ -34,6 +34,7 @@ import {
   type Meal,
 } from '../lib/model'
 import { foods, photo } from '../lib/recipes'
+import { foodFor, dietLabel } from '../lib/written'
 import { post } from './session'
 
 type Pick = (id: number, recipe?: Generated, favourite?: boolean) => void
@@ -406,7 +407,7 @@ export function RecipePicker({
     const r = recipeFor(s, id)
     return (
       (tab !== 1 || s.likes[id]) &&
-      [r.title, ...Object.keys(r.ingredients).map((k) => foods[k][0])]
+      [r.title, ...Object.keys(r.ingredients).map((k) => foodFor(s, k)[0])]
         .join(' ')
         .toLowerCase()
         .includes(term.toLowerCase().trim())
@@ -463,8 +464,8 @@ export function RecipePicker({
                   <span className="grow">
                     {r.title}
                     <small>
-                      {elapsed(s, { ...meal, recipe: id })} min. · {r.vegan ? 'Vegansk' : 'Vegetarisk'}
-                      {s.custom?.[id] ? ' · AI' : ''}
+                      {elapsed(s, { ...meal, recipe: id })} min. · {dietLabel(s, r)}
+                      {s.written?.[id] ? ' · Egen' : s.custom?.[id] ? ' · AI' : ''}
                     </small>
                     {reason && <small>{reason}</small>}
                   </span>

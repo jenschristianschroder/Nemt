@@ -5,7 +5,7 @@ import { dinnerDate } from './dinner-link'
 import { actions, dinnerReview } from './dinner-review'
 import { type Data, type Meal, day, format, monday, plus, portions, recipeFor, reply } from './model'
 import { protectedMeal } from './planning'
-import { foods } from './recipes'
+import { foodFor } from './written'
 import { plannedTrip } from './shopping-link'
 import { tripItems } from './trip'
 
@@ -60,7 +60,8 @@ function packChanges(before: Data, after: Data, date: string) {
     const fromPacks = a.get(k)?.packs ?? 0,
       toPacks = b.get(k)?.packs ?? 0
     if (fromPacks === toPacks) return []
-    return [{ item: foods[k][0], fromPacks, toPacks, packSize: pack, unit: foods[k][2] }]
+    const [item, , unit] = foodFor(before, k)
+    return [{ item, fromPacks, toPacks, packSize: pack, unit }]
   })
 }
 

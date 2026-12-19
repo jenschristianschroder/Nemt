@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { dinnerDate } from './dinner-link'
 import { type Data, courses, day, plus, quantity, recipeFor } from './model'
 import { period } from './planning'
-import { foods } from './recipes'
+import { foodFor } from './written'
 import { type ShoppingRange, plannedTrip, shoppingPath } from './shopping-link'
 import { dinnersIn, tripItems } from './trip'
 
@@ -63,7 +63,7 @@ export function shoppingSummary(s: Data, range: ShoppingRange, origin: string): 
   for (const v of tripItems(s, trip)) {
     if (!v.total) continue
     // A weekly extra may reuse the ingredient key and have a private label.
-    const [name, , unit] = foods[v.k]
+    const [name, , unit] = foodFor(s, v.k)
     const item = { name, unit, needed: v.total }
     if (v.packs) toBuy.push({ ...item, missing: v.remaining, packSize: v.pack, packs: v.packs })
     else covered.push(item)

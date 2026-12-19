@@ -1,4 +1,5 @@
 import { dinnerNeeds } from './calendar'
+import { vegetarianKeys } from './generated'
 import { recommendations } from './suggestions'
 import { post } from '../app/session'
 import { type Data, type Meal, rank, votesFor, today, recent, courses, recipeFor, week } from './model'
@@ -61,10 +62,16 @@ export function chefRequest(
   })
   const ids = [...new Set(days.flatMap((d) => [d.current, ...d.options]))]
   const custom = ids
-    .filter((id) => s.custom?.[id])
+    .filter((id) => s.custom?.[id] || s.written?.[id])
     .map((id) => {
       const r = recipeFor(s, id)
-      return { id, title: r.title, time: r.time, keys: Object.keys(r.ingredients) }
+      // Free-form household ingredients and cooking notes stay local to Nemt.
+      return {
+        id,
+        title: r.title,
+        time: r.time,
+        keys: Object.keys(r.ingredients).filter((k) => vegetarianKeys.includes(k)),
+      }
     })
   return { action, question, days, custom }
 }

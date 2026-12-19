@@ -19,7 +19,8 @@ import {
   today,
 } from '../lib/model'
 import { type EasyChoice, easyChoices, applyEasy } from '../lib/easy'
-import { foods, photo } from '../lib/recipes'
+import { photo } from '../lib/recipes'
+import { foodFor } from '../lib/written'
 import { shortDate } from './ui'
 import { ShoppingChanges } from './attendance'
 
@@ -87,7 +88,7 @@ export function EasyOptions({
                 <small>
                   {missing
                     .slice(0, 2)
-                    .map((v) => foods[v.key][0])
+                    .map((v) => foodFor(s, v.key)[0])
                     .join(', ')}
                   {missing.length > 2 && '\u00a0+' + (missing.length - 2)}
                 </small>
@@ -171,7 +172,7 @@ export function EasyReview({
         <div className="easyMissing">
           <h3>Det mangler I til i aften</h3>
           {missing.map(({ key, need, missing: n }) => {
-            const [name, , unit] = foods[key]
+            const [name, , unit] = foodFor(s, key)
             return (
               <div key={key} className="spread">
                 <span className="grow">
@@ -193,8 +194,8 @@ export function EasyReview({
           <summary>På lager eller købt ({have.length})</summary>
           {have.map(({ key, need }) => (
             <div key={key} className="spread">
-              <span className="grow">{foods[key][0]}</span>
-              <b>{quantity(need, foods[key][2])}</b>
+              <span className="grow">{foodFor(s, key)[0]}</span>
+              <b>{quantity(need, foodFor(s, key)[2])}</b>
             </div>
           ))}
         </details>

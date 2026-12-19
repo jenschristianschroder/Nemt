@@ -29,6 +29,7 @@ import {
   today,
 } from '../lib/model'
 import { aisles, drainedPulses, foods, shoppingLabel } from '../lib/recipes'
+import { foodFor } from '../lib/written'
 import { same } from '../lib/sync'
 import { Pantry } from './pantry'
 import { QuickShopping, ReorderSetting } from './quick-shopping'
@@ -386,14 +387,14 @@ export function Shop({
                 const key =
                   target +
                   ':' +
-                  (Object.keys(foods).find(
+                  ([...Object.keys(foods), ...Object.keys(s.ownFoods || {})].find(
                     (k) =>
-                      foods[k][0].toLowerCase() === shoppingLabel(k, name).toLowerCase() &&
-                      foods[k][2] === unit,
+                      foodFor(s, k)[0].toLowerCase() === shoppingLabel(k, name).toLowerCase() &&
+                      foodFor(s, k)[2] === unit,
                   ) ||
                     earlier?.[0].slice(11) ||
                     uid())
-                const ref = foods[key.slice(11)]
+                const ref = foodFor(s, key.slice(11))
                 if (
                   name &&
                   save({
@@ -674,7 +675,7 @@ function ItemEdit({
   goma: boolean
 }) {
   const [opening] = useState(v)
-  const standalone = !foods[v.k] && v.parts.length === 1 && !!v.manual
+  const standalone = !foodFor(s, v.k) && v.parts.length === 1 && !!v.manual
   const [values, setValues] = useState(() =>
     Object.fromEntries(
       v.parts.map(({ item }) => [
@@ -729,7 +730,7 @@ function ItemEdit({
           }
           if (row.pantry !== item.pantry) {
             pantry[item.key] = row.pantry
-            if (!row.pantry || foods[item.k]) delete pantryLabels[item.key]
+            if (!row.pantry || foodFor(s, item.k)) delete pantryLabels[item.key]
             else pantryLabels[item.key] = { name: item.name, unit: item.unit }
           }
           data = setWeeklyPurchase(data, part, row.bought)

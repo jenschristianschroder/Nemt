@@ -45,6 +45,8 @@ export function reconcile(base: Data, local: Data, remote: Data) {
         [
           'skipped',
           'custom',
+          'written',
+          'ownFoods',
           'feedback',
           'calendar',
           'purchasedFor',

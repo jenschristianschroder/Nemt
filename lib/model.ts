@@ -1,4 +1,6 @@
 import { customStart, generatedRecipe } from './generated'
+import { asRecipe, customId, foodDiet, foodFor, ownFoods, toBase, writtenRecipe } from './written'
+export { toBase } from './written'
 import { activity } from './activity'
 import { z } from 'zod'
 import {
@@ -166,15 +168,9 @@ export const schema = z
     manual: z.record(mapKey, item),
     matches: z.record(mapKey, match),
     likes: z.record(id, z.boolean()),
-    custom: z
-      .record(
-        z
-          .string()
-          .regex(/^[1-9]\d{6,15}$/)
-          .refine((v) => Number.isSafeInteger(Number(v))),
-        generatedRecipe,
-      )
-      .optional(),
+    custom: z.record(customId, generatedRecipe).optional(),
+    written: z.record(customId, writtenRecipe).optional(),
+    ownFoods: ownFoods.optional(),
     ratings: z.record(z.string().regex(/^(0|[1-9]\d{0,15})$/), z.record(id, rating)).optional(),
     feedback: z.record(id, z.number().int().min(0).max(8)).optional(),
     suggest: z.record(id, word),
@@ -182,8 +178,12 @@ export const schema = z
   })
   .superRefine((s, c) => {
     if (s.people.a?.type !== 'home') c.addIssue({ code: 'custom', message: 'Husstand mangler' })
+    for (const [id, r] of Object.entries(s.written || {})) {
+      if (s.custom?.[id] || r.lines.some((l) => foodFor(s, l.key)?.[2] !== toBase(1, l.unit)[1]))
+        c.addIssue({ code: 'custom', message: 'Ugyldig opskrift eller ingrediens' })
+    }
     for (const [recipe, votes] of Object.entries(s.ratings || {})) {
-      if (!mainIds.includes(Number(recipe)) && !s.custom?.[recipe])
+      if (!mainIds.includes(Number(recipe)) && !s.custom?.[recipe] && !s.written?.[recipe])
         c.addIssue({ code: 'custom', message: 'Ukendt ret i vurderinger' })
       if (Object.keys(votes).some((k) => !s.people[k] || s.people[k].type === 'once'))
         c.addIssue({ code: 'custom', message: 'Ugyldig profil til vurdering' })
@@ -197,7 +197,7 @@ export const schema = z
         c.addIssue({ code: 'custom', message: 'Ukendt person i kalenderen' })
     }
     for (const [d, m] of Object.entries(s.meals)) {
-      if (m.recipe >= customStart && !s.custom?.[m.recipe])
+      if (m.recipe >= customStart && !s.custom?.[m.recipe] && !s.written?.[m.recipe])
         c.addIssue({ code: 'custom', message: 'Opskrift mangler' })
       if (s.skipped?.[d]) c.addIssue({ code: 'custom', message: 'Dagen er sprunget over' })
       if (
@@ -217,8 +217,17 @@ export const schema = z
     }
   })
 export type Data = z.infer<typeof schema>
-export const recipeFor = (s: Data, id: number): Recipe => recipes[id] ?? s.custom![id]
-export const recipeIds = (s: Data) => [...mainIds, ...Object.keys(s.custom || {}).map(Number)]
+export const recipeFor = (s: Data, id: number): Recipe =>
+  recipes[id] ?? s.custom?.[id] ?? asRecipe(s, s.written![id])
+export const savedRecipes = (s: Data) =>
+  Object.entries(s.written || {})
+    .filter(([, r]) => r.saved)
+    .map(([id]) => Number(id))
+export const recipeIds = (s: Data) => [
+  ...mainIds,
+  ...Object.keys(s.custom || {}).map(Number),
+  ...savedRecipes(s),
+]
 export function recent(s: Data, d: string) {
   const first = plus(d, -28)
   return new Set(
@@ -330,17 +339,20 @@ const aliases: Record<string, string> = {
   kikært: 'kikærter',
   løg: 'løg',
 }
-function tags(keys: string[]) {
+function tags(keys: string[], s?: Data) {
   return keys
-    .map((k) => [k === 'coco' ? 'kokos' : foods[k][0].split(' uden ')[0], foods[k][4]].join(','))
+    .map((k) => {
+      const food = foodFor(s ?? {}, k)
+      return [k === 'coco' ? 'kokos' : food[0].split(' uden ')[0], food[4]].join(',')
+    })
     .join(',')
     .toLowerCase()
 }
 function hits(text: string, v: string) {
   return text.includes(v) || (!!aliases[v] && text.includes(aliases[v]))
 }
-export function foodConflicts(keys: string[], allergy: string) {
-  const all = tags(keys)
+export function foodConflicts(keys: string[], allergy: string, s?: Data) {
+  const all = tags(keys, s)
   return words(allergy).filter((v) => !['ingen', 'nej', 'ingen kendte'].includes(v) && hits(all, v))
 }
 export function restrictions(s: Data, m: Meal) {
@@ -354,9 +366,15 @@ export function restrictions(s: Data, m: Meal) {
         extra = c.title === 'Hovedret' && m.extras[k],
         keys = [...Object.keys(r.ingredients), ...(extra ? [extra] : [])]
       if (p.diet === 'Uafklaret' || !p.allergy.trim()) unknown.add(p.name)
-      if ((p.diet === 'Veganer' && !r.vegan) || (extra && !allowed(p).includes(extra)))
+      if (
+        (p.diet === 'Veganer' && !r.vegan) ||
+        keys.some((k) => {
+          const diet = foodDiet(s, k)
+          return (diet === 'fish' || diet === 'meat') && !allowed(p).includes(diet)
+        })
+      )
         blocks.add(p.name + ' · Kost passer ikke til ' + c.title.toLowerCase())
-      const conflicts = foodConflicts(keys, p.allergy)
+      const conflicts = foodConflicts(keys, p.allergy, s)
       for (const v of words(p.allergy)) {
         if (['ingen', 'nej', 'ingen kendte'].includes(v)) continue
         if (conflicts.includes(v)) blocks.add(p.name + ' · ' + c.title + ' indeholder muligvis ' + v)
@@ -406,7 +424,7 @@ export function rank(
     .map((id) => {
       const r = recipeFor(s, id),
         keys = Object.keys(r.ingredients).filter((k) => !r.optional?.includes(k)),
-        text = r.title.toLowerCase() + ',' + tags(keys)
+        text = r.title.toLowerCase() + ',' + tags(keys, s)
       const { up, down } = votesFor(s, m, id)
       // A shared heart is a bookmark. Give diners' individual votes more weight.
       let score =
@@ -620,15 +638,6 @@ export function timeline(s: Data, m: Meal) {
   }
   return rows
 }
-export function toBase(n: number, u: string): [number, string] {
-  return u === 'kg'
-    ? [n * 1000, 'g']
-    : u === 'l'
-      ? [n * 1000, 'ml']
-      : u === 'dl'
-        ? [n * 100, 'ml']
-        : [n, u]
-}
 export function shopping(s: Data, w: string, filter = '') {
   const need: Record<string, Amounts> = {}
   for (const d of week(w))
@@ -642,10 +651,11 @@ export function shopping(s: Data, w: string, filter = '') {
     .flatMap(([k, source]) => {
       const key = w + ':' + k,
         manual = s.manual[key]
-      if ((!foods[k] && !manual) || (filter && !source[filter])) return []
+      const food = foodFor(s, k)
+      if ((!food && !manual) || (filter && !source[filter])) return []
       const [name, aisle, unit, defaultPack] = manual
         ? [manual.name, manual.aisle, manual.unit, manual.pack]
-        : foods[k]
+        : food
       const product = s.matches[s.settings.store.replace(/[^A-Za-z0-9]/g, '') + ':' + k]
       const matchKey = s.settings.store.replace(/[^A-Za-z0-9]/g, '') + ':' + k
       const pack = product?.pack || defaultPack,
