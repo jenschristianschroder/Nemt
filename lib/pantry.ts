@@ -1,5 +1,6 @@
 import { cap, toBase, uid, type Data } from './model'
 import { foods, recipes } from './recipes'
+import { foodFor } from './written'
 import { same } from './sync'
 
 type Label = { name: string; unit: string }
@@ -40,6 +41,7 @@ export const matchesName = (item: StockItem, query: string) =>
 // must never select coconut milk, nor should a plain spice match a smoked variant.
 export function stockCatalog(s: Data) {
   const items: StockItem[] = Object.entries(foods).map(([id, [name, , unit]]) => ({ id, name, unit }))
+  for (const [id, { name, unit }] of Object.entries(s.ownFoods || {})) items.push({ id, name, unit })
   const ids = new Set(items.map((x) => x.id))
   const fixed = new Set(
     [...Object.keys(s.manual), ...Object.keys(s.pantry).filter((k) => s.pantry[k] > 0)].map((k) =>
@@ -185,7 +187,7 @@ export function applyStock(s: Data, opening: Data, w: string, edits: StockEdit[]
     if (amount !== undefined && (!Number.isFinite(amount) || amount < 0 || amount > 1000000))
       return { error: 'Tjek mængden af ' + name + '.' }
     const remove = edit.amount === 0
-    const label = remove || (amount && Object.hasOwn(foods, id)) ? undefined : { name, unit }
+    const label = remove || (amount && foodFor(s, id)) ? undefined : { name, unit }
     const next = { key, amount: remove ? undefined : amount, label }
     if (!same(next, old)) {
       before.push(old)
@@ -216,7 +218,10 @@ export function stockGroups(s: Data, w: string, catalog: StockItem[], outstandin
     .filter((k) => s.pantry[k] > 0 || s.pantryLabels?.[k])
     .sort((a, b) => b.slice(0, 10).localeCompare(a.slice(0, 10)))
   const favourites = Object.entries(s.likes).flatMap(([k, liked]) =>
-    liked ? Object.keys((recipes[Number(k)] ?? s.custom?.[k])?.ingredients || {}) : [],
+    !liked
+      ? []
+      : (s.written?.[k]?.lines.map((l) => l.key) ??
+        Object.keys((recipes[Number(k)] ?? s.custom?.[k])?.ingredients || {})),
   )
   return [
     { title: 'Mangler til madplanen', items: take(outstanding) },

@@ -35,6 +35,9 @@ import {
 import { EasyOptions, EasyReview } from './easy'
 import { type EasyChoice, type ReplacedDinner, easyMeal, undoEasy } from '../lib/easy'
 import { NewRecipe, RecipePicker, Sources } from './recipe-picker'
+import { Cookbook, RecipeEditor } from './recipe-editor'
+import { type RecipeTarget, favouriteRecipe } from '../lib/recipe-edit'
+import { foodFor, dietLabel } from '../lib/written'
 import { batchDishes } from '../lib/suggestions'
 import { photo, foods } from '../lib/recipes'
 import {
@@ -112,6 +115,9 @@ type Panel =
   | 'exchange'
   | 'remove'
   | 'create'
+  | 'aiRecipe'
+  | 'editRecipe'
+  | 'cookbook'
   | 'roles'
   | 'recipe'
   | 'meal'
@@ -141,6 +147,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
       ? base.personId
       : ''
   const [calendarFilter, filterCalendar] = useState('')
+  const [target, setTarget] = useState<RecipeTarget>({})
   useEffect(() => filterCalendar(''), [me])
   const [shoppingLink] = useState(() => linkedShopping(location.search))
   const [trip, rememberTrip] = useShoppingTrip(base.id, base.handle, shoppingLink)
@@ -193,6 +200,10 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
     stack([...panels, v])
   }
   const close = () => stack([])
+  function editRecipe(target: RecipeTarget) {
+    setTarget(target)
+    open('editRecipe')
+  }
   const back = () => stack((p) => p.slice(0, -1))
   const save = (data: Data) => {
     const parsed = schema.safeParse(data)
@@ -263,7 +274,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
     tell('')
   }
   function toggle() {
-    save({ ...s, likes: { ...s.likes, [m.recipe]: !fav } })
+    save(favouriteRecipe(s, m.recipe))
     tell(fav ? 'Fjernet fra favoritter' : 'Gemt som favorit · Lav igen')
   }
   function start() {
@@ -421,8 +432,8 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
   const ingredientRows = (amounts: Record<string, number>) =>
     Object.entries(amounts).map(([k, n]) => (
       <div key={k} className="spread ingredientLine">
-        <span>{foods[k][0]}</span>
-        <b>{quantity(n, foods[k][2])}</b>
+        <span>{foodFor(s, k)[0]}</span>
+        <b>{quantity(n, foodFor(s, k)[2])}</b>
       </div>
     ))
   const ingredients = (
@@ -532,10 +543,10 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
               <button className="dishTitle" onClick={() => open('recipe')}>
                 {r.title}
               </button>
-              <p className="description">{r.description}</p>
+              {r.description && <p className="description">{r.description}</p>}
               <div className="dishFacts">
-                {info.time} min. · {m.from ? 'Rester' : r.vegan ? 'Vegansk' : 'Vegetarisk'} ·{' '}
-                {m.people.length} {m.people.length === 1 ? 'person' : 'personer'}
+                {info.time} min. · {m.from ? 'Rester' : dietLabel(s, r)} · {m.people.length}{' '}
+                {m.people.length === 1 ? 'person' : 'personer'}
                 {m.left && ' · Ekstra til i morgen'}
               </div>
               {m.party && (
@@ -583,6 +594,10 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
     planned.length > 0 && planned.every((a) => a.people.length === planned[0].people.length)
   const weekMore = (
     <>
+      <button className="row wide" onClick={() => open('cookbook')}>
+        <BookOpen /> Egne opskrifter <span className="grow" />
+        <ChevronRight />
+      </button>
       <button className="row wide" onClick={() => open('prep')}>
         <ListChecks /> Ugens forberedelse <span className="grow" />
         <ChevronRight />
@@ -610,11 +625,9 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
           <button className="primary planBtn" onClick={() => open('plan')}>
             Planlæg ugen
           </button>
-          {base.ai && (
-            <button className="outline createShortcut" onClick={() => open('create')}>
-              <Plus /> Ny opskrift
-            </button>
-          )}
+          <button className="outline createShortcut" onClick={() => open('create')}>
+            <Plus /> Ny opskrift
+          </button>
         </div>
       </div>
       <div className="weekTools spread">
@@ -933,7 +946,10 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
     exchange: 'Byt med en anden dag',
     remove: 'Fjern middag?',
     swap: s.meals[d] ? 'Vælg en anden ret' : 'Tilføj en ret',
-    create: 'Ny opskrift med AI',
+    create: 'Ny opskrift',
+    aiRecipe: 'Ny opskrift med AI',
+    editRecipe: target.id === undefined ? 'Skriv opskrift' : 'Redigér opskrift',
+    cookbook: 'Egne opskrifter',
     roles: 'Fordel opgaver',
     weekMore: 'Flere valg',
     adjust: day(d) + ' ' + date(d),
@@ -1133,7 +1149,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
             ))}
           {panel === 'extras' && (
             <>
-              <p>Alle får den vegetariske ret. Servér tilvalg i separate skåle.</p>
+              <p>Alle får den samme hovedret. Servér tilvalg i separate skåle.</p>
               {m.people
                 .filter((k) => !m.skip.includes(k))
                 .map((k) => (
@@ -1164,7 +1180,49 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
               </button>
             </>
           )}
-          {panel === 'create' && base.ai && (
+          {panel === 'create' && (
+            <>
+              <button className="row wide bookEntry" onClick={() => editRecipe({})}>
+                <Pencil />
+                <span className="grow">
+                  Skriv selv<small>Ingredienser, portioner og trin</small>
+                </span>
+                <ChevronRight />
+              </button>
+              {base.ai && (
+                <button className="row wide bookEntry" onClick={() => open('aiRecipe')}>
+                  <Sparkles />
+                  <span className="grow">
+                    Lav med AI<small>Brug en idé, et link eller et billede</small>
+                  </span>
+                  <ChevronRight />
+                </button>
+              )}
+              <button className="row wide bookEntry" onClick={() => open('cookbook')}>
+                <BookOpen />
+                <span className="grow">
+                  Egne opskrifter<small>Find og redigér familiens opskrifter</small>
+                </span>
+                <ChevronRight />
+              </button>
+            </>
+          )}
+          {panel === 'cookbook' && <Cookbook s={s} edit={(id) => editRecipe({ id })} />}
+          {panel === 'editRecipe' && (
+            <RecipeEditor
+              s={s}
+              target={target}
+              cancel={back}
+              commit={(next, message) => {
+                if (!save(next)) return false
+                if (target.date) back()
+                else stack(['cookbook'])
+                tell(message)
+                return true
+              }}
+            />
+          )}
+          {panel === 'aiRecipe' && base.ai && (
             <NewRecipe
               s={s}
               d={now}
@@ -1179,7 +1237,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
                     likes: { ...s.likes, [id]: true },
                   })
                 ) {
-                  back()
+                  close()
                   tell('Gemt i Favoritter · Vælg retten, når I planlægger')
                 }
               }}
@@ -1212,27 +1270,37 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
           {panel === 'recipe' && (
             <>
               <img className="cover" src={photo(m.recipe)} alt="" />
-              <p>
-                {info.time} min. i alt · {info.active} min. aktiv tid
-              </p>
+              <div className="spread editRecipeLink">
+                <small>
+                  {info.time} min. i alt · {info.active} min. aktiv tid
+                </small>
+                {!cooking && s.meals[d] && (
+                  <button className="line" onClick={() => editRecipe({ id: m.recipe, date: d })}>
+                    <Pencil />
+                    Redigér opskrift
+                  </button>
+                )}
+              </div>
               {rating}
               <Notices s={s} m={m} full />
               {ingredients}
               <h2>Sådan gør du</h2>
               {info.steps.map(([t, v], j) => (
                 <p key={j}>
-                  <b>
-                    {j + 1}. {t}
-                  </b>
+                  <b>{/^Trin \d+$/.test(t) ? 'Trin ' + (j + 1) : j + 1 + '. ' + t}</b>
                   <br />
                   {v}
                 </p>
               ))}
               <p>{storage}</p>
               <small>
-                {s.custom?.[m.recipe]
-                  ? 'AI-opskrift · Tjek altid allergener, mængder og tilberedning.'
-                  : 'Opskrift fra Nemt · Portionsbillede til inspiration'}
+                {s.written?.[m.recipe]
+                  ? s.written[m.recipe].saved
+                    ? 'Egen opskrift'
+                    : 'Tilpasset middag'
+                  : s.custom?.[m.recipe]
+                    ? 'AI-opskrift · Tjek altid allergener, mængder og tilberedning.'
+                    : 'Opskrift fra Nemt · Portionsbillede til inspiration'}
               </small>
               <Sources sources={r.sources} />
               <a
@@ -1315,10 +1383,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
               <button
                 className="primary wide"
                 onClick={() => {
-                  change(
-                    { step: 0, timer: undefined },
-                    { ...s, likes: { ...s.likes, [m.recipe]: true } },
-                  )
+                  change({ step: 0, timer: undefined }, fav ? s : favouriteRecipe(s, m.recipe))
                   close()
                   cook(false)
                 }}

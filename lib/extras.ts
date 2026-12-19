@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { type Data, type Item, today, toBase, uid } from './model'
-import { foods } from './recipes'
+import { foodFor } from './written'
 
 export const units = [
   'stk.',
@@ -87,7 +87,7 @@ export function addExtras(s: Data, week: string, rows: Extra[]): Data {
     const existing = Object.keys(manual).find(
       (k) =>
         k.startsWith(week + ':') &&
-        !foods[k.slice(11)] &&
+        !foodFor(s, k.slice(11)) &&
         normal(manual[k].name) === normal(row.name) &&
         manual[k].unit === unit,
     )

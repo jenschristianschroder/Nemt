@@ -47,6 +47,7 @@ const kit = process.argv[2] === 'webkit'
     const today = Object.keys(initial.meals).find((k) => initial.meals[k].recipe === 0)
     await click('Madplan')
     await p.locator('.createShortcut').click()
+    await p.getByRole('button', { name: /Lav med AI/ }).click()
     await checkWidth()
     await shot('create')
     const prompt = p.locator('textarea')

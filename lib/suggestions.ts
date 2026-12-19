@@ -1,4 +1,4 @@
-import { foods } from './recipes'
+import { foodFor } from './written'
 import { dinnerNeeds } from './calendar'
 import {
   type Data,
@@ -130,7 +130,7 @@ export function reasonFor(s: Data, d: string, m: Meal, meals: Data['meals']) {
   if (shared && date)
     return (
       'Deler ' +
-      foods[shared][0].split(',')[0].replace(' med vegetabilsk osteløbe', '').toLowerCase() +
+      foodFor(s, shared)[0].split(',')[0].replace(' med vegetabilsk osteløbe', '').toLowerCase() +
       ' med ' +
       day(date).toLowerCase() +
       'ens ret'

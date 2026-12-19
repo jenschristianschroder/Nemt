@@ -39,8 +39,8 @@ const planInput = z
         z.object({
           id: z.number().int().min(customStart),
           title: word,
-          time: z.number().int().min(1).max(90),
-          keys: z.array(ingredientKey).max(18),
+          time: z.number().int().min(1).max(720),
+          keys: z.array(ingredientKey).max(60),
         }),
       )
       .max(56)
