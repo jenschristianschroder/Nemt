@@ -8,21 +8,29 @@ export function DinnerConsent({
   request,
   handle,
   shopping,
+  reply,
+  profile,
   offline,
 }: {
   request: string
   handle: string
   shopping: boolean
+  reply: boolean
+  profile?: { id: string; name: string }
   offline: boolean
 }) {
   const [busy, wait] = useState(false)
   const [error, warn] = useState('')
+  const [enabled, setEnabled] = useState(false)
   async function respond(action: 'approve' | 'deny') {
     if (busy) return
     wait(true)
     warn('')
     try {
-      const result = await post({ action, handle, request }, 'dot')
+      const result = await post(
+        { action, handle, request, replyAs: action === 'approve' && enabled ? profile?.id : undefined },
+        'dot',
+      )
       location.replace(result.redirect)
     } catch (e) {
       if ((e as { status: number }).status === 401) return location.reload()
@@ -46,7 +54,7 @@ export function DinnerConsent({
           </p>
           <div className="dotAccess">
             <strong className="line">
-              <ShieldCheck /> Kun læseadgang
+              <ShieldCheck /> {enabled ? 'Læseadgang' : 'Kun læseadgang'}
             </strong>
             <p>
               ChatGPT og din Dot kan se retten, spisetiden, dine opgaver og hvilke middage der skal
@@ -60,6 +68,29 @@ export function DinnerConsent({
             )}
             <small>Ekstra varer, kalenderaftaler, allergier og familiens profiler deles ikke.</small>
           </div>
+          {reply &&
+            (profile ? (
+              <label className="replyConsent">
+                <input
+                  type="checkbox"
+                  checked={enabled}
+                  disabled={busy}
+                  onChange={(e) => setEnabled(e.target.checked)}
+                />
+                <span>
+                  <b>Tillad mine middagssvar som {profile.name}</b>
+                  <small>
+                    ChatGPT og Dot kan vise dit svar, antal deltagere og portioner og gemme dit eget
+                    svar efter din bekræftelse. Familien kan se svaret. Madplan og indkøb skal stadig
+                    ændres i Nemt.
+                  </small>
+                </span>
+              </label>
+            ) : (
+              <small>
+                Vil du svare via ChatGPT eller Dot? Vælg først din profil i Nemt, og forbind igen.
+              </small>
+            ))}
           <p>
             Adgangen gælder i {offline ? '90 dage' : 'én time'} og erstatter en tidligere forbindelse.
             Du kan afbryde den under Husstand og gæster.
@@ -73,7 +104,7 @@ export function DinnerConsent({
             </p>
           )}
           <button className="primary wide" disabled={busy} onClick={() => respond('approve')}>
-            {busy ? 'Vent et øjeblik …' : 'Tillad læseadgang'}
+            {busy ? 'Vent et øjeblik …' : enabled ? 'Tillad læsning og mine svar' : 'Tillad læseadgang'}
           </button>
           <button className="wide" disabled={busy} onClick={() => respond('deny')}>
             Annuller

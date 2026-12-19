@@ -4,14 +4,20 @@ import {
   authorizeRequest,
   checkChatGPT,
   requestsShopping,
+  requestsReply,
   returnToChatGPT,
 } from '../../../lib/dinner-oauth'
 import { allow, db, fail, hash, identity, json, random, trusted } from '../../../lib/server'
 
 const handle = z.string().max(80)
 const command = z.union([
-  z.strictObject({ action: z.enum(['status', 'revoke']), handle }),
-  z.strictObject({ action: z.enum(['approve', 'deny']), handle, request: z.string().max(6000) }),
+  z.strictObject({ action: z.enum(['status', 'revoke', 'stopReplies']), handle }),
+  z.strictObject({
+    action: z.enum(['approve', 'deny']),
+    handle,
+    request: z.string().max(6000),
+    replyAs: z.string().min(1).max(60).optional(),
+  }),
 ])
 
 // Only a signed-in Nemt user can consent or manage their own connection.
@@ -30,23 +36,35 @@ export async function POST(request: Request) {
       await db.query('delete from dinner_access where account=$1 and household=$2', ids)
       return json({ active: false })
     }
+    if (cmd.action === 'stopReplies') {
+      await db.query(
+        'update dinner_access set reply_person=null,reply_digest=null,reply_expires=null where account=$1 and household=$2',
+        ids,
+      )
+    }
     if ('request' in cmd) {
       const auth = authorizeRequest(origin, cmd.request)
       if (!auth) return fail('Ugyldig anmodning. Start igen i ChatGPT.', 400)
       if (cmd.action === 'deny') return json({ redirect: returnToChatGPT(origin, auth.state) })
+      if (cmd.replyAs && !requestsReply(auth.scope))
+        return fail('Adgang til svar er ikke anmodet.', 400)
       if (!(await allow('dot-consent:' + user.id, 12, 3600)))
         return fail('Vent lidt, før du prøver igen.', 429)
       if (!(await checkChatGPT())) return fail('Kunne ikke bekræfte ChatGPT. Prøv igen senere.')
       const code = 'nemt_code_' + random()
       // One row per login. Reconnecting invalidates the previous grant and
       // revocation also cancels a code that has not yet been exchanged.
-      await db.query(
-        `insert into dinner_access(account,household,digest,expires,resource,code_challenge,offline,shopping)
-         values($1,$2,$3,now()+interval '2 minutes',$4,$5,$6,$7)
+      const approved = await db.query(
+        `insert into dinner_access(account,household,digest,expires,resource,code_challenge,offline,shopping,reply_person)
+         select a.id,h.id,$3,now()+interval '2 minutes',$4,$5,$6,$7,$8
+         from accounts a join households h on h.id=a.household
+         where a.id=$1 and h.id=$2 and ($8::text is null or
+           (a.person_id=$8 and h.data->'people'->a.person_id->>'type' in ('home','guest')))
          on conflict(account) do update set digest=excluded.digest,household=excluded.household,
            expires=excluded.expires,resource=excluded.resource,code_challenge=excluded.code_challenge,
            shopping=excluded.shopping,offline=excluded.offline,access_expires=null,refresh_digest=null,previous_refresh=null,
-           last_read=null,last_change_check=null`,
+           last_read=null,last_change_check=null,reply_person=excluded.reply_person,
+           reply_digest=null,reply_expires=null,last_reply=null`,
         [
           ...ids,
           hash(code),
@@ -54,13 +72,20 @@ export async function POST(request: Request) {
           auth.code_challenge,
           auth.scope.includes('offline_access'),
           requestsShopping(auth.scope),
+          cmd.replyAs ?? null,
         ],
       )
+      if (!approved.rowCount) return fail('Din profil er ændret. Genindlæs siden, og prøv igen.', 409)
       return json({ redirect: returnToChatGPT(origin, auth.state, code) })
     }
     const result = await db.query(
-      `select expires,shopping,last_read as "lastRead",last_change_check as "lastChangeCheck",code_challenge is not null as pending
-       from dinner_access where account=$1 and household=$2 and resource=$3 and expires>now()`,
+      `select expires,shopping,last_read as "lastRead",last_change_check as "lastChangeCheck",code_challenge is not null as pending,
+        reply_person is not null as replies,last_reply as "lastReply",
+        case when a.person_id=k.reply_person and h.data->'people'->a.person_id->>'type' in ('home','guest')
+          then h.data->'people'->a.person_id->>'name' end as "replyName"
+       from dinner_access k join accounts a on a.id=k.account and a.household=k.household
+       join households h on h.id=k.household
+       where k.account=$1 and k.household=$2 and resource=$3 and expires>now()`,
       [...ids, origin + '/api/mcp'],
     )
     return json(result.rowCount ? { active: true, ...result.rows[0] } : { active: false })

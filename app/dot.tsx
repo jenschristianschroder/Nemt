@@ -50,6 +50,9 @@ type Access = {
   lastChangeCheck?: string
   pending?: boolean
   shopping?: boolean
+  replies?: boolean
+  replyName?: string | null
+  lastReply?: string | null
 }
 const stamp = (time: string) =>
   new Date(time).toLocaleString('da-DK', {
@@ -72,7 +75,7 @@ export function DotSettings({ s, person, handle }: Omit<CopyProps, 'd'> & { hand
           <p>Kopiér én middag uden at forbinde en konto.</p>
           <DateField label="Middag" value={d} change={select} />
           {dinnerDate.safeParse(d).success && <DinnerCopy s={s} person={person} d={d} />}
-          <Connection handle={handle} />
+          <Connection key={person} handle={handle} />
         </>
       )}
     </details>
@@ -103,7 +106,7 @@ function Connection({ handle }: { handle: string }) {
       current = false
     }
   }, [handle])
-  async function perform(action: 'status' | 'revoke') {
+  async function perform(action: 'status' | 'revoke' | 'stopReplies') {
     wait(true)
     warn('')
     show('')
@@ -112,6 +115,7 @@ function Connection({ handle }: { handle: string }) {
     try {
       const data = await post({ action, handle }, 'dot')
       set(data)
+      if (action === 'stopReplies') show('Middagssvar er slået fra. Læseadgangen fortsætter.')
     } catch (e) {
       set(undefined)
       warn(
@@ -148,10 +152,38 @@ function Connection({ handle }: { handle: string }) {
           <p>
             {access.pending
               ? 'Afslut forbindelsen i ChatGPT.'
-              : access.shopping
-                ? 'Kun læseadgang til madplanen og indkøb til de gemte middage.'
-                : 'Kun læseadgang til madplanen.'}
+              : (access.replyName ? 'Læseadgang' : 'Kun læseadgang') +
+                (access.shopping
+                  ? ' til madplanen og indkøb til de gemte middage.'
+                  : ' til madplanen.')}
           </p>
+          {!access.pending && (
+            <details className="replyAccess">
+              <summary>
+                {access.replyName ? 'Middagssvar som ' + access.replyName : 'Svar på aftensmad'}
+              </summary>
+              {access.replyName ? (
+                <>
+                  <p>
+                    Prøv “Jeg kommer sent i morgen”. Tjek forslaget, og bekræft dit svar. Madplan og
+                    indkøb ændres kun i Nemt.
+                  </p>
+                  {access.lastReply && <small>Seneste svar · {stamp(access.lastReply)}</small>}
+                </>
+              ) : (
+                <p>
+                  {access.replies ? 'Din profil er ændret. ' : ''}
+                  Vælg din profil i Nemt, opdatér Nemt under Plugins i ChatGPT, og forbind igen. Sæt
+                  flueben ved dine egne middagssvar.
+                </p>
+              )}
+              {access.replies && (
+                <button className="row wide" disabled={busy} onClick={() => perform('stopReplies')}>
+                  Slå middagssvar fra
+                </button>
+              )}
+            </details>
+          )}
           {!access.pending && !access.shopping && (
             <>
               <small>
@@ -204,7 +236,10 @@ function Connection({ handle }: { handle: string }) {
       ) : (
         access && (
           <>
-            <p>Spørg ChatGPT eller din Dot, hvad I skal spise, og hvad I mangler at købe.</p>
+            <p>
+              Spørg ChatGPT eller din Dot, hvad I skal spise, og hvad I mangler at købe. Du kan også
+              vælge at svare for din egen profil.
+            </p>
             <ol>
               <li>Kopiér serveradressen nedenfor.</li>
               <li>
@@ -254,8 +289,8 @@ function Connection({ handle }: { handle: string }) {
       ) : confirmation ? (
         <>
           <p>
-            ChatGPT og din Dot kan ikke længere hente madplan eller indkøb. Det, de allerede har set,
-            kan stadig være gemt.
+            ChatGPT og din Dot kan ikke længere hente madplan, se indkøb eller svare for dig. Det, de
+            allerede har set, kan stadig være gemt.
           </p>
           <div className="spread">
             <button onClick={() => confirm(false)}>Annuller</button>

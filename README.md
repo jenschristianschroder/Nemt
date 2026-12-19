@@ -48,7 +48,7 @@ Open **Indkøb → Det har jeg**. If your list spans weeks, choose one destinati
 * **Foto** accepts a whole fridge, spice rack or pantry shelf. Take or choose one photo and check the preview. Only **Scan foto** sends a resized JPEG without the original metadata to OpenAI. Nemt does not store the image. **Ser ud til** and the optional **Måske** suggestions start unchecked. A second photo can be added with **Nyt foto**. Skip or close at any point to discard the current scan. A request already sent may still incur a charge. If decoding or analysis fails, use the list or keyboard.
 * Review names and quantities. A new item saved without an amount is a weekly reminder of what you have. It creates no shopping demand and covers none. **I alt** sets the stock total, **Læg til** explicitly adds to it, and **Fjern fra lager** clears it. Purchased quantities stay separate. **Færdig** saves only selected items. **Fortryd lager** restores the previous values if nobody has changed those items.
 
-## Dinner and shopping lookups for ChatGPT and Dot
+## Dinner, personal replies and shopping with ChatGPT and Dot
 
 Open the avatar → **Husstand og gæster** → **ChatGPT og Dot**. To share once, choose a date and tap **Kopiér middagsplan**. Saved meals also have this option under **Ret middag** → **Flere valg**. The copied text reflects this device's plan and includes a link that opens the reader's own Nemt household after sign-in. Copying works without connecting ChatGPT.
 
@@ -58,7 +58,20 @@ For ongoing access, [Dot uses your ChatGPT plugin permissions](https://help.open
 2. Open [ChatGPT Plugins](https://chatgpt.com/plugins) → **+** → **Add custom MCP server**. Name the plugin **Nemt** and paste the server address ending in `/api/mcp`. Choose **OAuth** with **CIMD** (Client ID Metadata Document). Leave static credentials empty. Review the permissions and choose **Create as a plugin**.
 3. Sign in on the Nemt site when prompted. Check the login shown and approve **Tillad læseadgang** to give read access. Install the plugin in ChatGPT. Never paste passwords or tokens into chat.
 4. Ask “@Nemt Hvad skal vi spise i aften?” in ChatGPT. Try “Slå op i Nemt, hvad vi skal spise på søndag” with Dot. Check **Tjek status** in Nemt for the latest successful lookup. On mobile, check your Dot's profile → **Customize** → **Plugins** for available connections.
-5. Use **Afbryd adgang** in Nemt to stop future reads immediately. Dot can use approved tools proactively and remember earlier results. Revoking access cannot erase information already shared with OpenAI. Each family member should connect their own login.
+5. Use **Afbryd adgang** in Nemt to stop future reads and replies immediately. Dot can use approved tools proactively and remember earlier results. Revoking access cannot erase information already shared with OpenAI. Each family member should connect their own login.
+
+### Replying for yourself
+
+1. Select your profile under **Husstand og gæster**. Refresh the Nemt plugin in ChatGPT and reconnect. Check the name beside **Tillad mine middagssvar som …**. Tick the box and choose **Tillad læsning og mine svar**. Leaving the box empty keeps the connection read-only. A client must request the optional `dinner:reply` permission to show this option.
+2. Try “@Nemt Jeg kommer sent i morgen” or “Jeg kan lave mad på søndag”. You can also say you're eating at home or out, or ask to clear your own answer. Check the date, reply and suggested changes before confirming. The family can see your answer in Nemt.
+3. Use the date link to review the dinner in Nemt. Saving an answer leaves the dish, diners, duties, portions, pantry and purchases intact. The proposal reflects all current replies and calendar constraints. With shopping access, it also compares pack counts for that week's saved dinners, excluding manual extras. Check protected meals manually. Replies on skipped or unplanned dates leave those dates without a dinner.
+4. To keep lookups and stop replies, open **Husstand og gæster → ChatGPT og Dot → Middagssvar som … → Slå middagssvar fra**.
+
+The client calls `preview_dinner_reply(date, reply)` for one date from today onward in Denmark. Supported answers are `home`, `out`, `late`, `cook` and `clear`. It must show the preview and obtain an explicit confirmation before calling `set_dinner_reply(date, reply, previewId)`. Never use the save tool in scheduled checks. An unchanged answer needs no write. A failed or interrupted save should be checked in Nemt before retrying.
+
+Migration `007_dinner_replies.sql` leaves existing connections read-only. Each opt-in is tied to the selected profile. Neither tool accepts a household or person argument. A single-use preview expires after ten minutes. A newer preview, a household edit, token rotation or revocation invalidates it. The server verifies the grant, profile and household version again when saving. The client handles the conversation and confirmation. No other family data can be edited through these tools.
+
+### Lookups
 
 **Dinner** uses `get_dinner(date)` (YYYY-MM-DD in Europe/Copenhagen) with the `dinner:read` permission. Each call can read one date from any week in the signed-in household. It distinguishes planned, skipped and unplanned dinners. A failed read leaves the plan unknown. It shares the dish title (including custom titles), serving time, leftovers, assigned roles for this login, applicable preparation, a review flag and a date link. Keep personal notes out of dish titles. Custom preparation text stays private. No calendar entries, household roster, dietary records, shopping data or provider keys are included.
 

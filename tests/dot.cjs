@@ -34,14 +34,17 @@ const kit = process.argv[2] === 'webkit'
         path: process.env.SHOTS + label + (kit ? 'wk' : 'ch') + '.png',
         animations: 'disabled',
       })
-    assert(
-      await p
-        .locator(
-          'dialog,.dotAccess,.dotSettings,.dotConsent,.coverage,.itemLine,.dinnerAlerts,.dinnerAlerts button',
-        )
-        .evaluateAll((nodes) => nodes.every((el) => el.clientWidth + 2 >= el.scrollWidth)),
-      label + ' overflow',
-    )
+    const overflow = await p
+      .locator(
+        'dialog,.dotAccess,.dotSettings,.dotConsent,.replyConsent,.replyAccess,.coverage,.itemLine,.dinnerAlerts,.dinnerAlerts button',
+      )
+      .filter({ visible: true })
+      .evaluateAll((nodes) =>
+        nodes
+          .filter((el) => el.clientWidth + 2 < el.scrollWidth)
+          .map((el) => el.className || el.tagName),
+      )
+    assert.deepEqual(overflow, [], label + ' overflow ' + overflow.join(', '))
   }
   const read = async () => await (await p.request.get(origin + '/api/family')).json()
   try {
@@ -97,14 +100,18 @@ const kit = process.argv[2] === 'webkit'
     await open()
     await p.getByText(/Vil du også dele indkøb/).scrollIntoViewIfNeeded()
     await shot('upgrade')
-    const flow = await start('dinner:read shopping:read offline_access')
+    const all = 'dinner:read shopping:read dinner:reply offline_access'
+    const flow = await start(all)
     await p.goto(flow.url)
     await p.getByText(/pakkestørrelser/).waitFor()
+    await p.getByText(/Vælg først din profil/).waitFor()
+    assert.equal(await p.getByRole('checkbox').count(), 0)
     await shot('combined')
     await click('Tillad læseadgang')
     await p.getByText('Callback').waitFor()
     const code = flow.returned(intercepted.shift())
-    const { access_token: secret, refresh_token: refresh } = await flow.exchange(code)
+    const { access_token: secret, refresh_token: refresh, scope } = await flow.exchange(code)
+    assert.equal(scope, 'dinner:read shopping:read offline_access')
     await p.goto(origin)
     await open()
     await p.getByText('Forbundet med ChatGPT').waitFor()
@@ -124,9 +131,9 @@ const kit = process.argv[2] === 'webkit'
     )
     await shot('active')
     const shopping = { name: 'get_shopping_list', arguments: { start: days[5], end: days[6] } }
-    const lookup = (params = { name: 'get_dinner', arguments: { date: d } }) =>
+    const lookup = (params = { name: 'get_dinner', arguments: { date: d } }, key = secret) =>
       p.request.post(origin + '/api/mcp', {
-        headers: { authorization: 'Bearer ' + secret, accept: 'application/json, text/event-stream' },
+        headers: { authorization: 'Bearer ' + key, accept: 'application/json, text/event-stream' },
         data: {
           jsonrpc: '2.0',
           id: 1,
@@ -221,6 +228,7 @@ const kit = process.argv[2] === 'webkit'
     await p.addStyleTag({ content: 'html {font-size:20px}' })
     await shot('alert')
     await p.getByText('1 middag mere').click()
+    await shot('alert-expanded')
     await p.locator('.dinnerAlerts button').last().click()
     await p.getByRole('heading', { name: 'Ret middag' }).waitFor()
     await click('Luk')
@@ -238,6 +246,50 @@ const kit = process.argv[2] === 'webkit'
     assert.equal(fixed.data.meals[tomorrow].roles[0], 'a')
     assert.deepEqual(fixed.data.meals[later], snapshot.data.meals[later])
     assert.deepEqual(fixed.data.meals[now], plan[now])
+    const selectProfile = await p.request.post(origin + '/api/family', {
+      headers: { origin },
+      data: { action: 'profile', personId: 'b', handle: user.handle },
+    })
+    assert.equal(selectProfile.status(), 200)
+    const write = await start(all)
+    await p.goto(write.url)
+    const option = p.getByRole('checkbox', { name: /Tillad mine middagssvar som Mor/ })
+    await option.waitFor()
+    assert.equal(await option.isChecked(), false)
+    await button('Tillad læseadgang').waitFor()
+    await p.addStyleTag({ content: 'html {font-size:20px}' })
+    await option.check()
+    await p.locator('.replyConsent').scrollIntoViewIfNeeded()
+    await shot('reply-consent')
+    await click('Tillad læsning og mine svar')
+    await p.getByText('Callback').waitFor()
+    const enabled = await write.exchange(write.returned(intercepted.shift()))
+    assert.equal(enabled.scope, all)
+    const tool = async (name, args) =>
+      (await (await lookup({ name, arguments: args }, enabled.access_token)).json()).result
+    const args = { date: now, reply: 'out' }
+    const preview = (await tool('preview_dinner_reply', args)).structuredContent
+    assert.equal(preview.status, 'preview')
+    assert.deepEqual((await read()).data, fixed.data)
+    const saved = await tool('set_dinner_reply', { ...args, previewId: preview.previewId })
+    assert.equal(saved.structuredContent.status, 'saved')
+    await p.goto(saved.structuredContent.url)
+    await p.locator('.hero').waitFor()
+    assert.equal(await button('Jeg spiser ude').getAttribute('aria-pressed'), 'true')
+    await click('Tjek ændringer')
+    assert.match(await p.locator('dialog').innerText(), /3 → 2 portioner/)
+    await click('Behold som nu')
+    await open()
+    await p.getByText('Middagssvar som Mor').click()
+    await p.getByText(/Seneste svar ·/).waitFor()
+    await button('Slå middagssvar fra').scrollIntoViewIfNeeded()
+    await shot('reply-settings')
+    await click('Slå middagssvar fra')
+    await p.getByText(/Middagssvar er slået fra/).waitFor()
+    assert.equal((await tool('preview_dinner_reply', args)).isError, true)
+    assert.equal((await tool('get_dinner', { date: now })).structuredContent.status, 'planned')
+    assert.deepEqual((await read()).data, { ...fixed.data, attendance: { [now]: { b: 'out' } } })
+    console.log('Opt-in, profile, preview, reply link, review and turning off replies passed.')
     assert.deepEqual(errors, [])
     console.log(
       'Sign-in, denial, consent, copy fallback, lookup, change check status, revocation, linked dinner and shopping dates and next-day cook review passed.',
