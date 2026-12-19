@@ -49,8 +49,9 @@ const limit = (k: string) => {
   if (['stk.', 'fed'].includes(foods[k][2])) return 6
   return 500
 }
+// Source screenshots can inform the text, but cannot attach an unreviewed photo.
 export const generatedRecipe = z
-  .object({
+  .strictObject({
     title: text(90),
     description: text(300),
     time: minutes,

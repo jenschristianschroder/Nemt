@@ -26,6 +26,7 @@ const aliases: Record<string, string[]> = {
   rice: ['basmatiris', 'basmati'],
   kidney: ['kidneybønner'],
   pepper: ['røde peberfrugter'],
+  tomato: ['tomater'],
   curry: ['karrypulver'],
   pep: ['sort peberkorn'],
   soy: ['sojasovs'],

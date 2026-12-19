@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { readFile, readdir } from 'node:fs/promises'
 import { recipes, foods } from '../lib/recipes.ts'
+import { checkPhotos } from '../scripts/recipe-photos.mjs'
 
 export async function files(directory = new URL('./migrations/', import.meta.url)) {
   const names = (await readdir(directory)).filter((x) => x.endsWith('.sql')).sort()
@@ -19,6 +20,7 @@ export async function files(directory = new URL('./migrations/', import.meta.url
 
 // One physical connection for the entire transaction. Released on commit or disconnect.
 export async function migrate(client, migrations, catalogue = recipes) {
+  if (catalogue.length) checkPhotos(catalogue)
   const applied = []
   await client.query('BEGIN')
   try {

@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { ShieldCheck } from 'lucide-react'
 import { post } from '../../session'
+import { photo } from '../../../lib/recipes'
 
 export function DinnerConsent({
   request,
@@ -51,7 +52,7 @@ export function DinnerConsent({
   return (
     <main className="accountPage consentPage">
       <div className="accountCard">
-        <img className="accountPhoto" src="/food/0.webp" alt="" />
+        <img className="accountPhoto" src={photo(0)} alt="" />
         <div className="accountBody dotConsent">
           <div className="brand">
             <img src="/mark.svg" alt="" />

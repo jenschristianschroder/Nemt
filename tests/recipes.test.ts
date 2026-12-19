@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
-import { mainIds, recipes, photo, foods } from '../lib/recipes'
+import { mainIds, recipes, photo, foods, illustration } from '../lib/recipes'
 import { chefRequest } from '../lib/clientChef'
 import { chefInput, readResult, openAIRequest } from '../lib/chef'
 import { parseRecipe, nextRecipeId, publicLink } from '../lib/generated'
@@ -38,11 +38,23 @@ const example = {
   ],
 }
 const one = () => parseRecipe(example, ['broc'], 20)
-test('100 unique main meals have photos, computable ingredients and cooking steps', () => {
+test('import and generation accept text with the plate, never a supplied photo', () => {
+  const id = nextRecipeId()
+  assert.equal(photo(id), illustration)
+  const recipe = { ...one(), sources: [{ title: 'Kilde', url: 'https://example.com/opskrift' }] }
+  const state = seed(date)
+  assert(schema.safeParse({ ...state, custom: { [id]: recipe } }).success)
+  for (const k of ['photo', 'image', 'imageUrl']) {
+    const extra = { [k]: photo(47) }
+    assert.throws(() => parseRecipe({ ...example, ...extra }, [], 25))
+    assert(!schema.safeParse({ ...state, custom: { [id]: { ...recipe, ...extra } } }).success)
+  }
+})
+test('100 unique main meals have images, computable ingredients and cooking steps', () => {
   assert.equal(new Set(mainIds.map((id) => recipes[id].title)).size, 100)
   const s = seed(date)
   for (const id of mainIds) {
-    assert(existsSync('public' + photo(id)))
+    assert(existsSync('public' + photo(id).split('?')[0]))
     const r = details(s, date, dinner(s, id))
     assert(r.steps.length >= 2 && r.time >= r.active)
     assert(Object.entries(r.ingredients).every(([k, n]) => foods[k] && n > 0))

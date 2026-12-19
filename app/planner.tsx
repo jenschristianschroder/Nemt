@@ -418,6 +418,13 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
       Vælg din profil for at vurdere retten <ChevronRight />
     </button>
   )
+  const ingredientRows = (amounts: Record<string, number>) =>
+    Object.entries(amounts).map(([k, n]) => (
+      <div key={k} className="spread ingredientLine">
+        <span>{foods[k][0]}</span>
+        <b>{quantity(n, foods[k][2])}</b>
+      </div>
+    ))
   const ingredients = (
     <div>
       <h2>Ingredienser</h2>
@@ -425,12 +432,14 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
         {format(info.portionsMain)} portioner{m.left ? ' inkl. rester til i morgen' : ''}
       </p>
       {m.from && <p>Rester fra i går</p>}
-      {Object.entries(info.ingredients).map(([k, n]) => (
-        <div key={k} className="spread row">
-          <span>{foods[k][0]}</span>
-          <b>{quantity(n, foods[k][2])}</b>
-        </div>
-      ))}
+      {ingredientRows(info.ingredients)}
+      {!!Object.keys(info.optional).length && (
+        <>
+          <h3>Valgfrit</h3>
+          <small>Kommer ikke automatisk på indkøbslisten</small>
+          {ingredientRows(info.optional)}
+        </>
+      )}
     </div>
   )
   const removeButton = (className: string) =>
