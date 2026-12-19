@@ -50,6 +50,8 @@ type Access = {
   lastChangeCheck?: string
   pending?: boolean
   shopping?: boolean
+  shoppingWrite?: boolean
+  lastAddition?: string | null
   replies?: boolean
   replyName?: string | null
   lastReply?: string | null
@@ -106,7 +108,7 @@ function Connection({ handle }: { handle: string }) {
       current = false
     }
   }, [handle])
-  async function perform(action: 'status' | 'revoke' | 'stopReplies') {
+  async function perform(action: 'status' | 'revoke' | 'stopReplies' | 'stopShoppingWrite') {
     wait(true)
     warn('')
     show('')
@@ -116,6 +118,7 @@ function Connection({ handle }: { handle: string }) {
       const data = await post({ action, handle }, 'dot')
       set(data)
       if (action === 'stopReplies') show('Middagssvar er slået fra. Læseadgangen fortsætter.')
+      if (action === 'stopShoppingWrite') show('Tilføjelse af varer er slået fra.')
     } catch (e) {
       set(undefined)
       warn(
@@ -152,7 +155,7 @@ function Connection({ handle }: { handle: string }) {
           <p>
             {access.pending
               ? 'Afslut forbindelsen i ChatGPT.'
-              : (access.replyName ? 'Læseadgang' : 'Kun læseadgang') +
+              : (access.replyName || access.shoppingWrite ? 'Læseadgang' : 'Kun læseadgang') +
                 (access.shopping
                   ? ' til madplanen og indkøb til de gemte middage.'
                   : ' til madplanen.')}
@@ -164,10 +167,7 @@ function Connection({ handle }: { handle: string }) {
               </summary>
               {access.replyName ? (
                 <>
-                  <p>
-                    Prøv “Jeg kommer sent i morgen”. Tjek forslaget, og bekræft dit svar. Madplan og
-                    indkøb ændres kun i Nemt.
-                  </p>
+                  <p>Prøv “Jeg kommer sent i morgen”. Tjek forslaget, og bekræft dit svar.</p>
                   {access.lastReply && <small>Seneste svar · {stamp(access.lastReply)}</small>}
                 </>
               ) : (
@@ -181,6 +181,32 @@ function Connection({ handle }: { handle: string }) {
                 <button className="row wide" disabled={busy} onClick={() => perform('stopReplies')}>
                   Slå middagssvar fra
                 </button>
+              )}
+            </details>
+          )}
+          {!access.pending && (
+            <details className="replyAccess">
+              <summary>Tilføj varer · {access.shoppingWrite ? 'Til' : 'Fra'}</summary>
+              {access.shoppingWrite ? (
+                <>
+                  <p>
+                    Prøv “Tilføj tandpasta og to pakker servietter”. Bekræft varerne og ugen, før de
+                    gemmes.
+                  </p>
+                  {access.lastAddition && <small>Sidst tilføjet · {stamp(access.lastAddition)}</small>}
+                  <button
+                    className="row wide"
+                    disabled={busy}
+                    onClick={() => perform('stopShoppingWrite')}
+                  >
+                    Slå tilføjelse af varer fra
+                  </button>
+                </>
+              ) : (
+                <p>
+                  Opdatér Nemt under Plugins i ChatGPT, og forbind igen. Sæt flueben ved “Tillad at
+                  tilføje varer”.
+                </p>
               )}
             </details>
           )}
@@ -238,7 +264,7 @@ function Connection({ handle }: { handle: string }) {
           <>
             <p>
               Spørg ChatGPT eller din Dot, hvad I skal spise, og hvad I mangler at købe. Du kan også
-              vælge at svare for din egen profil.
+              vælge at svare for din egen profil og tilføje varer efter bekræftelse.
             </p>
             <ol>
               <li>Kopiér serveradressen nedenfor.</li>
@@ -289,8 +315,8 @@ function Connection({ handle }: { handle: string }) {
       ) : confirmation ? (
         <>
           <p>
-            ChatGPT og din Dot kan ikke længere hente madplan, se indkøb eller svare for dig. Det, de
-            allerede har set, kan stadig være gemt.
+            ChatGPT og din Dot kan ikke længere hente madplan, se indkøb, tilføje varer eller svare for
+            dig. Det, de allerede har set, kan stadig være gemt.
           </p>
           <div className="spread">
             <button onClick={() => confirm(false)}>Annuller</button>

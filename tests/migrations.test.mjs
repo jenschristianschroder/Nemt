@@ -58,6 +58,12 @@ test('existing dinner access survives upgrades without shopping or reply permiss
     assert.deepEqual(await migrate(client, m.slice(0, 5), []), ['005_shopping_read.sql'])
     assert.deepEqual(await migrate(client, m.slice(0, 6), []), ['006_dinner_changes.sql'])
     assert.deepEqual(await migrate(client, m.slice(0, 7), []), ['007_dinner_replies.sql'])
+    assert.deepEqual(await migrate(client, m.slice(0, 8), []), ['008_shopping_add.sql'])
+    assert.deepEqual(
+      (await pg.query('select shopping_write, shopping_digest from dinner_access')).rows,
+      [{ shopping_write: false, shopping_digest: null }],
+    )
+    assert.deepEqual((await pg.query('select reorders from accounts')).rows, [{ reorders: false }])
     const { rows } = await pg.query(
       'select digest,refresh_digest,offline,shopping,last_change_check,reply_person,reply_digest,last_reply from dinner_access',
     )

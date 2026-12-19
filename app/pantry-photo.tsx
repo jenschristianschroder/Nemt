@@ -2,17 +2,19 @@ import { useEffect, useRef, useState } from 'react'
 import { Camera, ImagePlus, ScanLine } from 'lucide-react'
 import { screenshot } from '../lib/image'
 import type { Scan } from '../lib/read-pantry'
+import type { Proposal } from '../lib/read-extras'
 import { sessionFetch } from './session'
 
-export function PantryPhoto({
-  ai,
-  review,
-  skip,
-}: {
-  ai: boolean
-  review: (result: Scan) => void
-  skip: () => void
-}) {
+export function PantryPhoto(
+  props: {
+    ai: boolean
+    skip: () => void
+  } & (
+    | { shopping: true; review: (result: Proposal[]) => void }
+    | { shopping?: false; review: (result: Scan) => void }
+  ),
+) {
+  const { ai, skip, shopping } = props
   const [image, setImage] = useState(''),
     [error, warn] = useState(''),
     [busy, setBusy] = useState('')
@@ -54,13 +56,13 @@ export function PantryPhoto({
       const response = await sessionFetch('/api/pantry', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ image }),
+        body: JSON.stringify({ image, shopping }),
         signal: AbortSignal.any([signal, AbortSignal.timeout(52000)]),
       })
       if (!response.ok) throw Error()
-      const result: Scan = await response.json()
+      const result = await response.json()
       if (signal.aborted) return
-      if (result.likely.length || result.maybe.length) review(result)
+      if (shopping ? result.length : result.likely.length || result.maybe.length) props.review(result)
       else warn('Ingen tydelige varer. Prøv et nærmere foto, eller skriv varerne.')
     } catch {
       if (!signal.aborted)
@@ -75,8 +77,12 @@ export function PantryPhoto({
   }
   return (
     <div className="pantryPhoto">
-      <h2>Køleskab, krydderier og køkkenskabe</h2>
-      <p>Tag ét foto ad gangen. Sørg for godt lys, og vend etiketterne frem.</p>
+      <h2>{shopping ? 'Varer eller huskeseddel' : 'Køleskab, krydderier og køkkenskabe'}</h2>
+      <p>
+        {shopping
+          ? 'Tag et billede af en eller flere varer eller en håndskrevet liste.'
+          : 'Tag ét foto ad gangen. Sørg for godt lys, og vend etiketterne frem.'}
+      </p>
       {!ai ? (
         <p className="hint">Foto kræver AI. Du kan stadig vælge fra listen eller skrive varerne.</p>
       ) : (
@@ -113,7 +119,10 @@ export function PantryPhoto({
           )}
           <small>
             Når du vælger <b>Scan foto</b>, sendes en kopi uden billedmetadata til OpenAI. Nemt gemmer
-            ikke fotoet. Du vælger selv, hvad der er på lager.
+            ikke fotoet.{' '}
+            {shopping
+              ? 'Du vælger selv, hvilke varer der skal på listen.'
+              : 'Du vælger selv, hvad der er på lager.'}
           </small>
           {error && (
             <p className="warn" role="alert">

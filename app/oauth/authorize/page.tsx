@@ -1,5 +1,11 @@
 import { headers } from 'next/headers'
-import { appOrigin, authorizeRequest, requestsReply, requestsShopping } from '../../../lib/dinner-oauth'
+import {
+  appOrigin,
+  authorizeRequest,
+  requestsReply,
+  requestsShopping,
+  requestsWrite,
+} from '../../../lib/dinner-oauth'
 import { db, identity } from '../../../lib/server'
 import { SignIn } from '../../sign-in'
 import { DinnerConsent } from './consent'
@@ -45,6 +51,7 @@ export default async function Authorize({
         request={request}
         handle={user.handle}
         shopping={requestsShopping(auth.scope)}
+        write={requestsWrite(auth.scope)}
         reply={reply}
         profile={profile}
         offline={auth.scope.includes('offline_access')}

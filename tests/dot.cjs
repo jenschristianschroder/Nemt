@@ -290,6 +290,40 @@ const kit = process.argv[2] === 'webkit'
     assert.equal((await tool('get_dinner', { date: now })).structuredContent.status, 'planned')
     assert.deepEqual((await read()).data, { ...fixed.data, attendance: { [now]: { b: 'out' } } })
     console.log('Opt-in, profile, preview, reply link, review and turning off replies passed.')
+    const addAccess = await start('dinner:read shopping:write offline_access')
+    await p.goto(addAccess.url)
+    const addOption = p.getByRole('checkbox', { name: /Tillad at tilføje varer/ })
+    assert.equal(await addOption.isChecked(), false)
+    await addOption.check()
+    await shot('shopping-consent')
+    await click('Tillad den valgte adgang')
+    await p.getByText('Callback').waitFor()
+    const issued = await addAccess.exchange(addAccess.returned(intercepted.shift()))
+    assert.equal(issued.scope, 'dinner:read shopping:write offline_access')
+    const propose = {
+      name: 'preview_shopping_items',
+      arguments: {
+        date: now,
+        items: [{ name: 'Tandpasta' }, { name: 'Servietter', amount: 2, unit: 'pk.' }],
+      },
+    }
+    const draft = (await (await lookup(propose, issued.access_token)).json()).result.structuredContent
+    const addition = {
+      name: 'add_shopping_items',
+      arguments: { ...propose.arguments, previewId: draft.previewId, confirmed: true },
+    }
+    const info = (await (await lookup(addition, issued.access_token)).json()).result.structuredContent
+    await p.goto(info.url)
+    await button('Købt · Tandpasta').waitFor()
+    await button('Købt · Servietter').waitFor()
+    await open()
+    await p.getByText('Tilføj varer · Til').click()
+    await click('Slå tilføjelse af varer fra')
+    await p.getByText('Tilføj varer · Fra').waitFor()
+    assert.equal((await (await lookup(propose, issued.access_token)).json()).result.isError, true)
+    console.log(
+      'Adding household items from ChatGPT, opening the linked list and turning off write access passed.',
+    )
     assert.deepEqual(errors, [])
     console.log(
       'Sign-in, denial, consent, copy fallback, lookup, change check status, revocation, linked dinner and shopping dates and next-day cook review passed.',

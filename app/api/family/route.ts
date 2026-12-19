@@ -10,7 +10,7 @@ async function snapshot(household: string, handle: string) {
   const {
     rows: [row],
   } = await db.query(
-    `select h.id,h.data,h.version,a.person_id as "personId"
+    `select h.id,h.data,h.version,a.person_id as "personId",a.reorders
   from households h join accounts a on a.household=h.id
   where h.id=$1 and a.handle=$2`,
     [household, handle],
@@ -121,6 +121,15 @@ export async function POST(r: Request) {
     }
     const u = await identity()
     if (!u) return fail('Log ind igen for at fortsætte.', 401)
+    if (b.action === 'reorders') {
+      if (b.handle !== u.handle || typeof b.enabled !== 'boolean') return fail('Tjek din konto.', 403)
+      await db.query('update accounts set reorders=$1 where id=$2 and household=$3', [
+        b.enabled,
+        u.id,
+        u.household,
+      ])
+      return json({ reorders: b.enabled })
+    }
     if (b.action === 'profile') {
       if (b.handle !== u.handle) return fail('Log ind igen.', 403)
       if (b.personId !== null && typeof b.personId !== 'string') return fail('Ugyldig profil.', 400)
@@ -158,6 +167,7 @@ export async function POST(r: Request) {
               select h.version, h.updated_at, h.dinner_changes, h.data->'people' as people,
               h.data->'calendar' as calendar, h.data->'matches' as matches,
               h.data->'pantryLabels' as labels, h.data->'purchasedFor' as purchases, h.data->'bought' as bought,
+              h.data->'purchaseLog' as history, h.data->'dismissed' as dismissed,
               h.data->'attendance' as attendance, h.data->'ratings' as ratings, a.person_id,
               h.data->'settings'->>'dinnerTime' as dinner_time, h.data->'meals' as meals
              from households h join accounts a on a.household=h.id
@@ -172,6 +182,12 @@ export async function POST(r: Request) {
         }
         // Keep fields that older clients omit when saving another part of the household.
         if (row.labels && !v.data.pantryLabels) v.data.pantryLabels = row.labels
+        if (row.history && !v.data.purchaseLog) {
+          v.data.purchaseLog = { ...row.history }
+          for (const key of Object.keys(row.history))
+            if (!v.data.bought[key]) delete v.data.purchaseLog![key]
+        }
+        if (row.dismissed && !v.data.dismissed) v.data.dismissed = row.dismissed
         if (row.calendar && !v.data.calendar) v.data.calendar = row.calendar
         if (row.purchases && !v.data.purchasedFor) {
           // A legacy client can still clear a purchase by changing the weekly total.
