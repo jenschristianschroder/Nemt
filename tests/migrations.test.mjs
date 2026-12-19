@@ -41,7 +41,7 @@ test('upgrade, no-op, checksum, rollback, and rerun', async () => {
   }
 })
 
-test('existing dinner access survives the shopping upgrade without new permissions', async () => {
+test('existing dinner access survives upgrades without shopping or reply permissions', async () => {
   const pg = new PGlite()
   const client = {
     query: (sql, params) => (params || !sql.includes(';') ? pg.query(sql, params) : pg.exec(sql)),
@@ -57,8 +57,9 @@ test('existing dinner access survives the shopping upgrade without new permissio
     `)
     assert.deepEqual(await migrate(client, m.slice(0, 5), []), ['005_shopping_read.sql'])
     assert.deepEqual(await migrate(client, m.slice(0, 6), []), ['006_dinner_changes.sql'])
+    assert.deepEqual(await migrate(client, m.slice(0, 7), []), ['007_dinner_replies.sql'])
     const { rows } = await pg.query(
-      'select digest,refresh_digest,offline,shopping,last_change_check from dinner_access',
+      'select digest,refresh_digest,offline,shopping,last_change_check,reply_person,reply_digest,last_reply from dinner_access',
     )
     assert.deepEqual(rows, [
       {
@@ -67,6 +68,9 @@ test('existing dinner access survives the shopping upgrade without new permissio
         offline: true,
         shopping: false,
         last_change_check: null,
+        reply_person: null,
+        reply_digest: null,
+        last_reply: null,
       },
     ])
   } finally {

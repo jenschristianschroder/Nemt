@@ -112,7 +112,7 @@ const match = z.object({
 })
 const rating = z.enum(['up', 'down'])
 export type Rating = z.infer<typeof rating>
-const reply = z.enum(['home', 'out', 'late', 'cook'])
+export const reply = z.enum(['home', 'out', 'late', 'cook'])
 export type Reply = z.infer<typeof reply>
 const mapKey = z
   .string()

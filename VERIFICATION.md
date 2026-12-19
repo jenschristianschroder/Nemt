@@ -48,6 +48,14 @@ Chromium and WebKit phone checks covered the one-time Dot test prompt, the separ
 
 The local client cannot verify scheduled access on a live Dot. After release, refresh the plugin and follow the one-time test in the README. Check that the scheduled client can also reuse the returned timestamp on its next call before enabling any recurring alert. A failed call must leave the previous successful timestamp intact.
 
+## Personal dinner replies
+
+The production build, 93 automated tests and two migration passes ran locally. The previous grant retained read access without gaining reply permission. With three synthetic logins across two households, the official MCP client checked opt-in, changing profiles, stale proposals, simultaneous confirmations, clearing a reply, scope reductions and revocation. A confirmed answer updated the caller's entry once and fed the dinner change check. Saved meals, other replies, stock and shopping stayed intact.
+
+Chromium and WebKit phone checks covered consent with and without a selected profile, the unchecked default, following a reply link, reviewing a change from three to two portions, keeping the dinner and turning off replies while retaining lookups. The Chromium multi-account sync checks passed.
+
+After release, test the actual ChatGPT and Dot clients using a disposable household. Refresh the Nemt plugin and follow the README. Ask for a preview, decline it, and verify that no answer was saved. Ask again, confirm and check that only your own reply appears. Open the link to review the meal. Confirm that turning off replies still allows a dinner lookup.
+
 ## Repeat locally
 
 Use an isolated database. The flow scripts create synthetic test households and only accept a loopback URL. Do not point them at production data.

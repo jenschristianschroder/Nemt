@@ -21,6 +21,8 @@ const body = (data, extra) => ({
 const post = (path, value, cookie = '') => fetch(origin + '/api/' + path, body(value, { cookie }))
 const clients = []
 const both = 'dinner:read shopping:read offline_access'
+const all = 'dinner:read shopping:read dinner:reply offline_access'
+const withReplies = 'dinner:read dinner:reply offline_access'
 const range = { start: date, end: plus(date, 2) }
 const shop = (read, args = range) => read(args, 'get_shopping_list')
 const changes = (read, args = {}) => read(args, 'get_dinner_changes')
@@ -73,11 +75,11 @@ async function account(recipe, person, invite) {
   const manage = (action, owner = handle) => post('dot', { action, handle: owner }, cookie)
   const before = await (await manage('status')).json()
   assert.equal(before.active, false)
-  const consent = (flow, action = 'approve') =>
-    post('dot', { action, handle, request: flow.request }, cookie)
-  const authorize = async (scope) => {
+  const consent = (flow, action = 'approve', replyAs) =>
+    post('dot', { action, handle, request: flow.request, replyAs }, cookie)
+  const authorize = async (scope, replyAs) => {
     const flow = await oauth.start(scope)
-    const result = await consent(flow)
+    const result = await consent(flow, 'approve', replyAs)
     assert.equal(result.status, 200)
     const { redirect } = await result.json()
     const code = flow.returned(redirect)
@@ -108,7 +110,13 @@ async function connect(key) {
   const { tools } = await client.listTools()
   assert.deepEqual(
     tools.map((t) => t.name),
-    ['get_dinner', 'get_shopping_list', 'get_dinner_changes'],
+    [
+      'get_dinner',
+      'get_shopping_list',
+      'get_dinner_changes',
+      'preview_dinner_reply',
+      'set_dinner_reply',
+    ],
   )
   assert.deepEqual(Object.keys(tools[0].inputSchema.properties), ['date'])
   assert.equal(tools[0].annotations.readOnlyHint, true)
@@ -121,6 +129,15 @@ async function connect(key) {
   assert.deepEqual(Object.keys(tools[2].inputSchema.properties), ['since'])
   assert.equal(tools[2].annotations.readOnlyHint, true)
   assert.deepEqual(tools[2]._meta.securitySchemes, [{ type: 'oauth2', scopes: ['dinner:read'] }])
+  assert.deepEqual(Object.keys(tools[3].inputSchema.properties), ['date', 'reply'])
+  assert.deepEqual(Object.keys(tools[4].inputSchema.properties), ['date', 'reply', 'previewId'])
+  assert.equal(tools[3].annotations.readOnlyHint, true)
+  assert.equal(tools[4].annotations.readOnlyHint, false)
+  assert.equal(tools[4].annotations.destructiveHint, true)
+  for (const t of tools.slice(3))
+    assert.deepEqual(t._meta.securitySchemes, [
+      { type: 'oauth2', scopes: ['dinner:read', 'dinner:reply'] },
+    ])
   return (args, name = 'get_dinner') => client.callTool({ name, arguments: args })
 }
 const rpc = (key, extra = {}, path = endpoint) =>
@@ -147,7 +164,7 @@ try {
   assert.equal(metadata, origin + '/.well-known/oauth-protected-resource/api/mcp')
   const resource = await (await fetch(metadata)).json()
   assert.equal(resource.resource, endpoint)
-  assert.deepEqual(resource.scopes_supported, both.split(' '))
+  assert.deepEqual(resource.scopes_supported, all.split(' '))
   assert.deepEqual(resource.authorization_servers, [origin])
   const server = await (await fetch(origin + '/.well-known/oauth-authorization-server')).json()
   assert.equal(server.issuer, origin)
@@ -182,10 +199,24 @@ try {
     'expires',
     'lastChangeCheck',
     'lastRead',
+    'lastReply',
     'pending',
+    'replies',
+    'replyName',
     'shopping',
   ])
   assert.equal(status.shopping, true)
+  assert.equal(status.replies, false)
+  const args = { date, reply: 'out' }
+  const preview = (client, input = args) => client(input, 'preview_dinner_reply')
+  const send = (client, previewId, input = args) => client({ ...input, previewId }, 'set_dinner_reply')
+  const refused = await preview(mine)
+  assert.equal(refused.isError, true)
+  assert.match(refused._meta['mcp/www_authenticate'][0], /insufficient_scope/)
+  assert.equal((await send(mine, 'x'.repeat(43))).isError, true)
+  assert.equal((await renew(owner.credentials.refresh_token, all)).status, 400)
+  assert.equal((await owner.consent(await oauth.start(both), 'approve', 'a')).status, 400)
+  assert.equal((await member.consent(await oauth.start(all), 'approve', 'b')).status, 409)
   assert.equal(owner.credentials.scope, both)
   assert.equal(member.credentials.scope, 'dinner:read offline_access')
   const [ours, otherList, blocked] = await Promise.all([shop(mine), shop(theirs), shop(shared)])
@@ -360,6 +391,116 @@ try {
   const pendingCode = pending.returned((await (await owner.consent(pending)).json()).redirect)
   await owner.manage('revoke')
   assert.equal((await token(pending.fields(pendingCode))).status, 400)
+  // An OAuth request for reply access is insufficient without the explicit
+  // checkbox bound to the current account profile.
+  const readonly = await member.authorize(all)
+  assert.equal(readonly.scope, both)
+  assert.equal((await preview(await connect(readonly.access_token))).isError, true)
+  const grant = await member.authorize(all, 'c')
+  assert.equal(grant.scope, all)
+  const writer = await connect(grant.access_token)
+  const outside = await other.authorize(withReplies, 'b')
+  const separate = await connect(outside.access_token)
+  const outsideBefore = await other.snapshot()
+  const initialFamily = await member.snapshot()
+  for (const bad of [
+    { ...args, person: 'a' },
+    { ...args, household: other.id },
+    { ...args, profile: 'c' },
+    { date, reply: 'yes' },
+    { ...args, date: plus(today(), -1) },
+  ]) {
+    assert.equal(
+      await preview(writer, bad).then(
+        (v) => v.isError,
+        (e) => e.code === -32602,
+      ),
+      true,
+    )
+  }
+  assert.equal(
+    await writer(args, 'set_dinner_reply').then(
+      (v) => v.isError,
+      (e) => e.code === -32602,
+    ),
+    true,
+  )
+  const firstPreview = await preview(writer)
+  assert(!firstPreview.isError, firstPreview.content[0].text)
+  const draft = firstPreview.structuredContent
+  assert.equal(draft.status, 'preview')
+  assert.equal(draft.savedPlan.diners, 3)
+  assert.equal(draft.suggestedPlan.diners, 1)
+  assert(Array.isArray(draft.suggestedWeeklyShopping))
+  assert.doesNotMatch(
+    JSON.stringify(firstPreview),
+    /Private|nemt_dinner_|people|calendar|allergy|diet|attendance|cookie|household|pantry|handle/i,
+  )
+  assert.deepEqual(await member.snapshot(), initialFamily)
+  assert.equal((await send(writer, draft.previewId, { date, reply: 'late' })).isError, true)
+  assert.equal((await send(writer, draft.previewId, { ...args, date: plus(date, 1) })).isError, true)
+  assert.equal((await send(separate, draft.previewId)).isError, true)
+  assert.equal((await preview(separate)).structuredContent.suggestedWeeklyShopping, null)
+  assert.deepEqual(await other.snapshot(), outsideBefore)
+  const otherMember = await connect((await owner.authorize(all, 'a')).access_token)
+  assert.equal((await send(otherMember, draft.previewId)).isError, true)
+  assert.deepEqual(await member.snapshot(), initialFamily)
+  await save((s) => {
+    s.people.a.name = 'Private new'
+  })
+  assert.equal((await send(writer, draft.previewId)).isError, true)
+  const superseded = (await preview(writer)).structuredContent
+  const usable = (await preview(writer)).structuredContent
+  assert.notEqual(superseded.previewId, usable.previewId)
+  assert.equal((await send(writer, superseded.previewId)).isError, true)
+  const checkpoint = (await changes(otherMember)).structuredContent.checkedAt
+  const snapshot = await member.snapshot()
+  const results = await Promise.all([send(writer, usable.previewId), send(writer, usable.previewId)])
+  assert.equal(
+    results.filter((v) => v.structuredContent?.status === 'saved').length,
+    1,
+    JSON.stringify(results.map((v) => v.content[0].text)),
+  )
+  assert.equal(results.filter((v) => v.isError).length, 1)
+  const answered = await member.snapshot()
+  assert.equal(answered.version, snapshot.version + 1)
+  assert.deepEqual(answered.data, { ...snapshot.data, attendance: { [date]: { a: 'out', c: 'out' } } })
+  assert.equal((await changes(otherMember, { since: checkpoint })).structuredContent.status, 'changes')
+  assert.equal((await preview(writer)).structuredContent.status, 'unchanged')
+  assert.deepEqual(await member.snapshot(), answered)
+  assert((await (await member.manage('status')).json()).lastReply)
+  const clearOwn = { date, reply: 'clear' }
+  const reset = (await preview(writer, clearOwn)).structuredContent
+  assert.equal((await send(writer, reset.previewId, clearOwn)).structuredContent.status, 'saved')
+  assert.deepEqual((await member.snapshot()).data, snapshot.data)
+  const stale = (await preview(writer)).structuredContent
+  const profile = (personId) =>
+    post('family', { action: 'profile', personId, handle: member.handle }, member.cookie)
+  assert.equal((await profile('b')).status, 200)
+  assert.equal((await send(writer, stale.previewId)).isError, true)
+  assert.equal((await preview(writer)).isError, true)
+  assert.equal((await (await member.manage('status')).json()).replyName, null)
+  assert.equal((await profile(null)).status, 200)
+  assert.equal((await preview(writer)).isError, true)
+  assert.equal((await profile('c')).status, 200)
+  const renewed = await (await renew(grant.refresh_token)).json()
+  assert.equal(renewed.scope, all)
+  const renewedClient = await connect(renewed.access_token)
+  assert.equal((await send(renewedClient, stale.previewId)).isError, true)
+  const previewBeforeStop = (await preview(renewedClient)).structuredContent
+  assert.equal((await (await member.manage('stopReplies')).json()).replies, false)
+  assert.equal((await send(renewedClient, previewBeforeStop.previewId)).isError, true)
+  assert.equal((await shop(renewedClient)).structuredContent.status, 'needed')
+  assert.equal((await renew(renewed.refresh_token, all)).status, 400)
+  const limited = await (await renew(outside.refresh_token, 'dinner:read offline_access')).json()
+  assert.equal(limited.scope, 'dinner:read offline_access')
+  assert.equal((await preview(await connect(limited.access_token))).isError, true)
+  assert.equal((await renew(limited.refresh_token, withReplies)).status, 400)
+  assert.deepEqual((await member.snapshot()).data, snapshot.data)
+  assert.deepEqual(await other.snapshot(), outsideBefore)
+  console.log(
+    'Own replies, opt-in, profile binding, review, concurrent confirmation, household isolation and revocation passed.',
+  )
   await Promise.all([owner, other, member].map((v) => v.manage('revoke')))
   console.log(
     'Official MCP client verified OAuth discovery, PKCE, shopping consent, dinner-only refresh, personal roles, repeated dinner checks, privacy, household isolation, dates, status, unchanged plans, rotation and revocation.',

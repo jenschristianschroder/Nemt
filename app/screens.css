@@ -1564,6 +1564,31 @@
 .dotConsent .dotAccess p {
   margin: 8px 0;
 }
+.replyConsent {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  background: var(--pale);
+  border-radius: 16px;
+  padding: 14px;
+  cursor: pointer;
+  line-height: 1.4;
+}
+.dotConsent .replyConsent input {
+  padding: 0;
+  width: 22px;
+  height: 22px;
+  min-height: 0;
+  margin: 1px 0;
+  flex-shrink: 0;
+  accent-color: var(--dark);
+}
+.dotAccess details:not([open]) > summary:after {
+  transform: none;
+}
+.replyAccess summary {
+  overflow-wrap: anywhere;
+}
 .dotConsent button {
   min-height: 46px;
 }

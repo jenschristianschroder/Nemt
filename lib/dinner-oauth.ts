@@ -7,13 +7,20 @@ export const clientId = 'https://chatgpt.com/oauth/client.json'
 export const callback = 'https://chatgpt.com/connector_platform_oauth_redirect'
 export const scope = 'dinner:read'
 export const shoppingScope = 'shopping:read'
-export const scopes = [scope, shoppingScope, 'offline_access']
+export const replyScope = 'dinner:reply'
+export const scopes = [scope, shoppingScope, replyScope, 'offline_access']
 
-export function grantedScopes(shopping: boolean, offline: boolean) {
-  return [scope, ...(shopping ? [shoppingScope] : []), ...(offline ? ['offline_access'] : [])].join(' ')
+export function grantedScopes(shopping: boolean, offline: boolean, reply: boolean) {
+  return [
+    scope,
+    ...(shopping ? [shoppingScope] : []),
+    ...(reply ? [replyScope] : []),
+    ...(offline ? ['offline_access'] : []),
+  ].join(' ')
 }
 
 export const requestsShopping = (value: string) => value.split(' ').includes(shoppingScope)
+export const requestsReply = (value: string) => value.split(' ').includes(replyScope)
 
 export function appOrigin(host: string | null) {
   if (process.env.VERCEL_ENV === 'preview' && process.env.VERCEL_URL)
@@ -41,6 +48,13 @@ export function shoppingChallenge(origin: string) {
   return (
     challenge(origin) +
     ', error="insufficient_scope", error_description="Reconnect Nemt to allow read-only shopping lists"'
+  )
+}
+
+export function replyChallenge(origin: string) {
+  return (
+    challenge(origin) +
+    ', error="insufficient_scope", error_description="Reconnect Nemt and opt in to personal dinner replies"'
   )
 }
 

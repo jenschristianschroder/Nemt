@@ -1,6 +1,6 @@
 import { headers } from 'next/headers'
-import { appOrigin, authorizeRequest, requestsShopping } from '../../../lib/dinner-oauth'
-import { identity } from '../../../lib/server'
+import { appOrigin, authorizeRequest, requestsReply, requestsShopping } from '../../../lib/dinner-oauth'
+import { db, identity } from '../../../lib/server'
 import { SignIn } from '../../sign-in'
 import { DinnerConsent } from './consent'
 
@@ -29,11 +29,24 @@ export default async function Authorize({
   try {
     const user = await identity()
     if (!user) return <SignIn authorize />
+    const reply = requestsReply(auth.scope)
+    const profile = reply
+      ? (
+          await db.query(
+            `select a.person_id as id,h.data->'people'->a.person_id->>'name' as name
+       from accounts a join households h on h.id=a.household
+       where a.id=$1 and h.id=$2 and h.data->'people'->a.person_id->>'type' in ('home','guest')`,
+            [user.id, user.household],
+          )
+        ).rows[0]
+      : undefined
     return (
       <DinnerConsent
         request={request}
         handle={user.handle}
         shopping={requestsShopping(auth.scope)}
+        reply={reply}
+        profile={profile}
         offline={auth.scope.includes('offline_access')}
       />
     )
