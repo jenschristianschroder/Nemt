@@ -50,9 +50,10 @@ const kit = process.argv[2] === 'webkit'
     await click(name)
     assert.equal((await response).status(), 200)
   }
-  async function pick(name, replace) {
+  async function pick(name, replace, optional = false) {
     await click(replace ? 'Erstat ' + replace : 'Tilføj ingrediens')
     await field('Søg efter ingrediens').fill(name)
+    if (optional) await field('Valgfri ingrediens').check()
     await p.locator('.findIngredient .row').filter({ hasText: name }).first().click()
     await field('Mængde for ' + name).waitFor()
   }
@@ -60,6 +61,7 @@ const kit = process.argv[2] === 'webkit'
     await p.goto(origin)
     await register(p)
     const row = await api()
+    if (row.ai && process.env.MOCK_RESPONSES !== '1') throw Error('Run only with the mock AI server')
     const [mon, tue, wed] = Object.keys(row.data.meals).sort()
     const meal = { ...row.data.meals[mon], recipe: 1, people: ['a', 'b'], roles: ['a', 'b', ''] }
     const data = {
@@ -102,7 +104,7 @@ const kit = process.argv[2] === 'webkit'
     await field('Enhed for Kokosmælk').selectOption('dl')
     await amount('Kokosmælk', 1)
     await shot('curry')
-    await click('Næste')
+    await click(row.ai ? 'Uden AI' : 'Næste')
     await field('Trin 3').fill('Tilsæt fintskåret rødkål, gulerødder og lime. Servér med ris.')
     await p.locator('.editScope').scrollIntoViewIfNeeded()
     await shot('scope')
@@ -155,6 +157,7 @@ const kit = process.argv[2] === 'webkit'
     await p.goto(origin + '/?indkoeb=' + wed + '&til=' + wed)
     await btn('Købt · Kartofler').waitFor()
     await btn('Købt · Mælk').waitFor()
+    assert.deepEqual(calls, [])
     console.log('Create, reopen, edit, plan, halve the quantities and shop without AI passed')
     await p.goto(origin + '/?middag=' + tue)
     await click('Se opskrift')
@@ -165,20 +168,107 @@ const kit = process.argv[2] === 'webkit'
     await click(/^Opret “Pastinak”/)
     await click('Brug råvaren')
     await amount('Pastinak', 30)
-    await click('Næste')
-    await field('Trin 1').fill('Skræl pastinakken, og skær den i små tern. Dræn kikærterne.')
+    if (row.ai) {
+      await pick('Gulerødder')
+      await amount('Gulerødder', 45)
+      await shot('added')
+      assert.deepEqual(calls, [])
+      await click('Tilpas trin med AI')
+      await btn('Fortryd').waitFor()
+      assert.equal(calls.length, 1)
+      assert.equal(await p.locator('.stepUpdated').count(), 2)
+      assert.match(await field('Trin 1').inputValue(), /^Skræl pastinak og gulerødder/)
+      assert.match(await field('Trin 2').inputValue(), /Svits pastinak og gulerødder/)
+      assert.equal((await api()).data.meals[tue].recipe, 1)
+      await shot('updated')
+      await click('1 · Ingredienser')
+      await click('Næste')
+      await click('Fortryd')
+      assert.equal(calls.length, 1)
+      assert.doesNotMatch(await field('Trin 1').inputValue(), /pastinak|gulerødder/)
+      await click('1 · Ingredienser')
+      await p.route('**/api/chef', (route) => route.fulfill({ status: 503, json: { error: 'Test' } }), {
+        times: 1,
+      })
+      await click('2 · Trin med AI')
+      await btn('Prøv igen').waitFor()
+      assert.doesNotMatch(await field('Trin 2').inputValue(), /pastinak|gulerødder/)
+      await click('Prøv igen')
+      await btn('Fortryd').waitFor()
+      assert.equal(calls.length, 3)
+      console.log('One request for both additions, review, undo, failure and retry passed')
+    } else {
+      await click('Næste')
+      await field('Trin 1').fill('Skræl pastinakken, og skær den i små tern. Dræn kikærterne.')
+    }
     await p.getByRole('radio', { name: /Gem som egen opskrift/ }).check()
     await sync('Gem ændringer')
     const saved = (await api()).data
     const id = saved.meals[tue].recipe
     assert.equal(saved.written[id].saved, true)
     assert.equal(saved.likes[id], true)
+    if (row.ai) {
+      assert.match(saved.written[id].steps[1].body, /Svits pastinak og gulerødder/)
+      assert.equal(saved.written[id].steps[1].minutes, 9)
+    }
     assert.equal(saved.meals[mon].recipe, state.meals[mon].recipe)
     await p.goto(origin + '/?indkoeb=' + tue + '&til=' + tue)
     await btn('Købt · Pastinak').waitFor()
-    assert.deepEqual(errors, [])
-    assert.deepEqual(calls, [])
     console.log('Saving a reusable version and shopping for a new ingredient passed')
+    if (row.ai) {
+      await click('Madplan')
+      await click(/^Flere valg/)
+      await click('Egne opskrifter')
+      await click(/^Karry med pastinak/)
+      await pick('Broccoli')
+      await click('Fjern Broccoli')
+      await btn('Næste').waitFor()
+      await pick('Persille', undefined, true)
+      let release
+      const delay = new Promise((resolve) => {
+        release = resolve
+      })
+      await p.route(
+        '**/api/chef',
+        async (route) => {
+          const response = await route.fetch()
+          await delay
+          await route.fulfill({ response })
+        },
+        { times: 1 },
+      )
+      const late = p.waitForResponse('**/api/chef')
+      await click('Tilpas trin med AI')
+      await click('Fortsæt uden AI')
+      const original = await field('Trin 3').inputValue()
+      const manual = original + ' Smag til.'
+      await field('Trin 3').fill(manual)
+      release()
+      await (await late).finished()
+      await click('1 · Ingredienser')
+      await click('Næste')
+      assert.equal(await field('Trin 3').inputValue(), manual)
+      assert.equal(calls.length, 4)
+      await click('1 · Ingredienser')
+      await click('Fjern Persille')
+      await pick('Persille', undefined, true)
+      await click('Tilpas trin med AI')
+      await btn('Fortryd').waitFor()
+      assert.equal(await field('Trin 3').inputValue(), manual + ' Drys evt. med hakket persille.')
+      await field('Trin 1').fill('Først skal du vaske hænder. ' + (await field('Trin 1').inputValue()))
+      await sync('Gem opskrift')
+      const after = (await api()).data
+      assert.equal(after.meals[tue].recipe, id)
+      assert.deepEqual(after.written[id].steps, saved.written[id].steps)
+      const updated = Object.values(after.written).find(
+        (r) => r.saved && r.title === 'Karry med pastinak',
+      )
+      assert.match(updated.steps[0].body, /vaske hænder/)
+      assert.match(updated.steps[2].body, /Smag til. Drys evt. med hakket persille/)
+      assert.equal(calls.length, 5)
+      console.log('Cookbook, cancelled request, manual edits and optional ingredient passed')
+    } else assert.deepEqual(calls, [])
+    assert.deepEqual(errors, [])
   } catch (e) {
     console.error(
       errors,

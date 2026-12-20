@@ -6,6 +6,27 @@ import { same } from './sync'
 import { type Unit, type WrittenRecipe, writtenRecipe, foodFor } from './written'
 
 export type RecipeTarget = { id?: number; date?: string }
+
+// Only this recipe goes to the chef. Resolve household ingredients here so
+// neither internal keys nor the household's other foods have to be sent.
+export function stepRequest(s: Data, draft: WrittenRecipe, added: string[]) {
+  const { title, portions, time, lines, steps } = draft
+  return {
+    action: 'steps' as const,
+    title,
+    portions,
+    time,
+    ingredients: lines.map(({ key, amount, unit, optional }) => ({
+      name: foodFor(s, key)[0],
+      amount,
+      unit,
+      optional: !!optional,
+      added: added.includes(key),
+    })),
+    steps,
+  }
+}
+
 export function cookingDates(s: Data, date?: string) {
   if (!date) return []
   const cook = s.meals[date]?.from ? plus(date, -1) : date

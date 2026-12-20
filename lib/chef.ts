@@ -12,6 +12,7 @@ import {
 } from './generated'
 import { isVegan } from './collection'
 import { foodConflicts } from './model'
+import { stepInput, stepOutput, stepBrief, insertInstructions } from './recipe-steps'
 
 const word = z.string().max(250)
 const attendees = z
@@ -94,7 +95,7 @@ const search = z
   })
   .refine((v) => v.query.length > 0)
 export const chefInput = z
-  .union([planInput, creation, search])
+  .union([planInput, creation, search, stepInput])
   .refine((v) => JSON.stringify({ ...v, images: [] }).length < 30000)
 type RequestData = z.infer<typeof chefInput>
 const selection = z.strictObject({ ids: z.array(z.number().int()), answer: z.string() })
@@ -113,6 +114,21 @@ function allowedKeys(data: z.infer<typeof creation>) {
   )
 }
 export function openAIRequest(data: RequestData) {
+  if (data.action === 'steps')
+    return {
+      max_output_tokens: 1600,
+      text: format(stepOutput),
+      instructions:
+        base +
+        ' Tilpas en eksisterende opskrift med korte, konkrete danske sætninger om de nye råvarer. ' +
+        'Beskriv hvordan de klargøres, hvornår de tilsættes og tilberedes sikkert. Brug kun råvarerne på listen. ' +
+        'Indsæt tekst på position lige før den angivne sætning i before. Tom before betyder sidst i trinnet. ' +
+        'Brug kun én indsættelse pr. valgt position. Gentag ikke eksisterende tekst. Respektér rækkefølge og timere. ' +
+        'Brug hver ny råvares marker ordret i stedet for navnet, fx "Skyl {3}, og skær dem i tern." ' +
+        'Nemt erstatter markøren med navnet. Alle markører skal bruges, og hver indsættelse skal indeholde mindst én. ' +
+        'Skriv "evt." ved valgfrie råvarer. Undlad faste mængder, links, markdown og HTML.',
+      input: JSON.stringify(stepBrief(data)),
+    }
   if (data.action === 'search')
     return {
       max_output_tokens: 700,
@@ -221,6 +237,7 @@ export function readResult(data: RequestData, output: unknown) {
     }
   }
   const value = JSON.parse(block.text)
+  if (data.action === 'steps') return insertInstructions(data, value)
   if (data.action === 'recipe') {
     const recipe = parseRecipe(value, data.required, data.maxTime)
     const keys = allowedKeys(data)

@@ -106,4 +106,8 @@ Run the browser tests in another terminal.
 export URL=http://127.0.0.1:3213 MOCK_RESPONSES=1
 node tests/inspiration.cjs
 node tests/inspiration.cjs webkit
+node tests/recipe-edit.cjs
+node tests/recipe-edit.cjs webkit
 ```
+
+The recipe editor checks cover a custom ingredient and a catalogue item in one AI request, optional garnishes, undo, retry, late responses, preserving timers and manual edits, and saving a dinner separately from a cookbook version. Repeat the two recipe editor commands against an isolated server with `OPENAI_DISABLED=1` for the manual path. Vercel previews disable AI. Use the local mock to exercise the suggestions without sending data to OpenAI.
