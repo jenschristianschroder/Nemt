@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { PGlite } from '@electric-sql/pglite'
 import { files, migrate } from '../db/runner.mjs'
 import { recipes } from '../lib/recipes.ts'
@@ -85,6 +86,136 @@ test('existing dinner access survives upgrades without shopping or reply permiss
         last_reply: null,
       },
     ])
+  } finally {
+    await pg.close()
+  }
+})
+
+async function householdAudit(pg) {
+  const sql = await readFile(new URL('../db/household-audit.sql', import.meta.url), 'utf8')
+  await pg.exec('begin read only')
+  try {
+    return (await pg.query(sql)).rows
+  } finally {
+    await pg.exec('rollback')
+  }
+}
+
+test('household audit counts available residents without assuming a profile ID or double-counting conflicts', async () => {
+  const pg = new PGlite()
+  const client = {
+    query: (sql, params) => (params || !sql.includes(';') ? pg.query(sql, params) : pg.exec(sql)),
+  }
+  try {
+    await migrate(client, (await files()).slice(0, 9), [])
+    const add = async (people, links) => {
+      const { rows } = await pg.query('insert into households(data) values ($1) returning id', [
+        { people },
+      ])
+      const id = rows[0].id
+      for (const [index, person] of links.entries())
+        await pg.query('insert into accounts(handle,hash,household,person_id) values ($1,$2,$3,$4)', [
+          id + '-' + index,
+          'hash',
+          id,
+          person,
+        ])
+      return id
+    }
+    const home = { type: 'home' },
+      guest = { type: 'guest' }
+    const noResident = await add({ g: guest }, ['g'])
+    const ready = await add({ b: home, g: guest }, ['b', 'g'])
+    const shared = await add({ b: home, g: guest, t: { type: 'once' } }, ['g', 'g', 't', 't'])
+    const rows = await householdAudit(pg)
+    assert.equal(rows.length, 3)
+    const byId = new Map(rows.map((row) => [row.household, row]))
+    assert.deepEqual(byId.get(noResident), {
+      household: noResident,
+      logins: 1,
+      unassigned: 0,
+      conflicting: 0,
+      invalid: 0,
+      residents: 0,
+      residents_needed: 1,
+    })
+    assert.equal(byId.get(ready).residents_needed, 0)
+    assert.deepEqual(byId.get(shared), {
+      household: shared,
+      logins: 4,
+      unassigned: 0,
+      conflicting: 4,
+      invalid: 2,
+      residents: 1,
+      residents_needed: 3,
+    })
+  } finally {
+    await pg.close()
+  }
+})
+
+test('role preparation preserves legacy links and still accepts old registration and invite SQL', async () => {
+  const pg = new PGlite()
+  const client = {
+    query: (sql, params) => (params || !sql.includes(';') ? pg.query(sql, params) : pg.exec(sql)),
+  }
+  try {
+    const m = (await files()).slice(0, 10)
+    await migrate(client, m.slice(0, 9), [])
+    const data = {
+      people: { b: { type: 'home' } },
+      meals: { day: 1 },
+      calendar: { event: 2 },
+      attendance: { day: { b: 'yes' } },
+      ratings: { 1: { b: 4 } },
+    }
+    const household = async () =>
+      (await pg.query('insert into households(data) values ($1) returning id', [data])).rows[0].id
+    const single = await household(),
+      multi = await household()
+    await pg.query(
+      `insert into accounts(handle,hash,household,person_id,reorders,carryover) values
+      ('solo','hash',$1,'b',true,true), ('first','hash',$2,'b',false,false), ('second','hash',$2,'b',false,false),
+      ('third','hash',$2,'gone',false,false),('fourth','hash',$2,null,false,false)`,
+      [single, multi],
+    )
+    const expected = [
+      {
+        household: multi,
+        logins: 4,
+        unassigned: 1,
+        conflicting: 2,
+        invalid: 1,
+        residents: 1,
+        residents_needed: 3,
+      },
+    ]
+    assert.deepEqual(await householdAudit(pg), expected)
+    assert.deepEqual(await migrate(client, m, []), ['010_households.sql'])
+    assert.deepEqual(await migrate(client, m, []), [])
+    assert.deepEqual(await householdAudit(pg), expected)
+    assert.deepEqual(
+      (await pg.query('select handle,person_id,reorders,carryover from accounts where is_owner')).rows,
+      [{ handle: 'solo', person_id: 'b', reorders: true, carryover: true }],
+    )
+    await pg.query("insert into invitations values($1,$2,now()+interval '48 hours')", [
+      'legacy',
+      single,
+    ])
+    const redeemed = await pg.query(
+      'delete from invitations where digest=$1 and expires>now() returning household as id',
+      ['legacy'],
+    )
+    await pg.query(
+      'insert into accounts(handle,hash,household) values($1,$2,$3) returning id,household',
+      ['later', 'hash', redeemed.rows[0].id],
+    )
+    await pg.query("update accounts set person_id='b' where handle='later'")
+    // Recheck at cutover. A previously healthy household can now need a second profile.
+    const late = (await householdAudit(pg)).find((row) => row.household === single)
+    assert.equal(late.conflicting, 2)
+    assert.equal(late.residents_needed, 1)
+    assert.deepEqual((await pg.query('select data from households')).rows, [{ data }, { data }])
   } finally {
     await pg.close()
   }
