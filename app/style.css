@@ -934,7 +934,7 @@ details[open] summary:after {
   text-align: center;
 }
 .freeNight > svg {
-  color: var(--dark);
+  color: var(--ink);
   background: var(--pale);
   padding: 14px;
   border-radius: 50%;
@@ -1610,6 +1610,93 @@ dialog:has(.mealPlanner) {
 }
 .accountBody input {
   padding-inline: 14px;
+}
+.signupChoices {
+  display: grid;
+  gap: 12px;
+}
+.signupChoices button {
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 16px 14px;
+  gap: 12px;
+}
+.signupChoices button:first-child {
+  background: var(--pale);
+}
+@media (hover: hover) {
+  .signupChoices button:hover {
+    border-color: var(--soft);
+  }
+}
+.signupChoices button > svg {
+  width: 18px;
+  color: var(--soft);
+}
+.signupIcon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--pale);
+}
+.signupChoices button:first-child .signupIcon {
+  background: var(--dark);
+  color: #fff;
+}
+.accountBody > .planLink {
+  margin-bottom: 6px;
+}
+.setupHousehold details {
+  margin-top: 16px;
+  padding: 10px 0;
+  border-block: 1px solid var(--line);
+}
+.setupHousehold summary {
+  cursor: pointer;
+  min-height: 36px;
+  font-weight: 600;
+}
+.setupHousehold summary::after {
+  content: '+';
+  margin-left: auto;
+  font-size: 1.3rem;
+}
+.setupHousehold details[open] summary::after {
+  content: '−';
+}
+.setupHousehold h3 {
+  margin-bottom: 6px;
+}
+.setupHousehold fieldset {
+  min-width: 0;
+  position: relative;
+  background: var(--pale);
+  border: 0;
+  padding: 16px;
+  border-radius: 16px;
+  margin: 16px 0 0;
+}
+.setupHousehold legend {
+  float: left;
+  font-weight: 650;
+  padding: 0 0 4px;
+}
+.setupHousehold fieldset label {
+  clear: both;
+}
+.setupHousehold .icon {
+  position: absolute;
+  right: 8px;
+  top: 6px;
+}
+.setupHousehold .planLink {
+  margin-top: 8px;
+}
+.accountBody .setupHousehold .primary {
+  margin-top: 12px;
 }
 .passwordField {
   position: relative;

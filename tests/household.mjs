@@ -33,7 +33,16 @@ async function expect(u, body, status = 200, path) {
   return data
 }
 const join = (u, invite, status) =>
-  expect(u, { action: 'register', password: u.password, invite }, status)
+  expect(
+    u,
+    {
+      action: 'register',
+      registration: invite ? 'join' : 'sample',
+      password: u.password,
+      ...(invite ? { invite } : { personId: 'a' }),
+    },
+    status,
+  )
 const invite = (u, personId, owner = false, status) =>
   expect(u, { action: 'invite', personId, owner }, status)
 const save = async (u, change, status) => {

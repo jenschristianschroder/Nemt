@@ -2,6 +2,14 @@
 
 The checked build ran locally in the cloud workspace. No paid credentials or external carts were used.
 
+## Household onboarding
+
+Use synthetic accounts on a disposable migrated loopback server. Set `URL` to that server and `TEST_PG_PORT` to the disposable database port.
+
+- Run `node tests/onboarding.cjs chromium` to create a household, edit the draft, check initial diners, join a reserved profile from another device and dismiss the welcome panel independently. The final account explicitly selects a sample week. Set `WEBKIT_EXE` and use `webkit` to run the same checks there.
+- Run `node tests/household.cjs chromium` to exercise first-owner agreement and unlinked accounts after an upgrade. Use `node tests/household.mjs` to check invalid, cancelled, expired and concurrently redeemed invitations.
+- `npm test` covers single-person households, generated profile IDs, empty plans, limits, invitation and setup separation, and compatibility with earlier sample and plan submissions.
+
 ## Password recovery
 
 Run `npm test` and use a production build on a disposable, migrated PGlite database. Set `URL` to the loopback app and `TEST_PG_PORT` to the matching database port. Use synthetic logins only.

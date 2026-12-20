@@ -138,14 +138,12 @@ const kit = process.argv[2] === 'webkit'
       for (const p of [a, m]) {
         await p.reload()
         await click(p, 'Vælg husstandens første ejer')
-        await p.locator('dialog').getByRole('button', { name: 'Vælg husstandens første ejer' }).click()
         await shot(p, 'owners')
         await p.locator('.firstOwner button').filter({ hasText: initial.handle }).click()
         await p.getByText('Dit valg er gemt').waitFor()
       }
       await a.reload()
-      await click(a, 'Indstillinger')
-      await click(a, 'Medlemmer og gæster')
+      await click(a, 'Tilknyt profiler')
       await click(a, /^anders/)
       await select(a, 'Min profil', 'a')
       await click(a, 'Tilknyt profil')

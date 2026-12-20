@@ -36,10 +36,11 @@ const ids = z
   .array(id)
   .max(60)
   .refine((a) => a.length === new Set(a).size)
+export const diets = ['Uafklaret', 'Vegetar', 'Spiser kød og fisk', 'Veganer', 'Pescetar'] as const
 const personSchema = z.object({
   name: z.string().trim().min(1).max(52),
   type: z.enum(['home', 'guest', 'once', 'archived']),
-  diet: z.enum(['Uafklaret', 'Vegetar', 'Spiser kød og fisk', 'Veganer', 'Pescetar']),
+  diet: z.enum(diets),
   allergy: word,
   avoid: word,
   likes: word,
@@ -289,16 +290,9 @@ export function dinner(s: Data, recipe: number): Meal {
     step: 0,
   }
 }
-export function seed(now: string): Data {
-  const s: Data = {
-    people: {
-      a: profile('Far', 'home', 'Vegetar'),
-      b: profile('Mor', 'home', 'Spiser kød og fisk'),
-      c: profile('Datter', 'home', 'Spiser kød og fisk'),
-      d: profile('Ældste datter'),
-      e: profile('Ældste datters kæreste'),
-      f: profile('Yngste datters kæreste'),
-    },
+export function emptyHousehold(people: Data['people']): Data {
+  return {
+    people,
     meals: {},
     pantry: {},
     bought: {},
@@ -308,6 +302,16 @@ export function seed(now: string): Data {
     suggest: {},
     settings: { store: stores[0], mode: 'I butik' },
   }
+}
+export function seed(now: string): Data {
+  const s = emptyHousehold({
+    a: profile('Far', 'home', 'Vegetar'),
+    b: profile('Mor', 'home', 'Spiser kød og fisk'),
+    c: profile('Datter', 'home', 'Spiser kød og fisk'),
+    d: profile('Ældste datter'),
+    e: profile('Ældste datters kæreste'),
+    f: profile('Yngste datters kæreste'),
+  })
   const dates = week(now),
     order = [1, 3, 6, 0, 2, 4, 5]
   const index = dates.indexOf(now)

@@ -81,6 +81,7 @@ export function allowedChanges(
 }
 
 export const preferences = z.strictObject({
+  welcome: z.boolean().optional(),
   store: z.enum(['', ...stores]).optional(),
   mode: z.enum(['', ...shoppingModes]).optional(),
   favourites: z.record(z.string().regex(/^(0|[1-9]\d{0,15})$/), z.literal(true)).optional(),

@@ -31,7 +31,16 @@ async function check(user, fields, status = 200, path) {
 }
 const family = (user, fields, status) => check(user, fields, status, 'family')
 const login = (user, action = 'login', status, invite) =>
-  family(user, { action, password: user.password, invite }, status)
+  family(
+    user,
+    {
+      action,
+      password: user.password,
+      invite,
+      ...(action === 'register' && !invite && { registration: 'sample', personId: 'a' }),
+    },
+    status,
+  )
 async function read(user, status = 200) {
   const response = await fetch(origin + '/api/family', { headers: { cookie: user.cookie } })
   assert.equal(response.status, status)
