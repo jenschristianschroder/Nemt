@@ -1,13 +1,11 @@
-import { scrypt, timingSafeEqual } from 'node:crypto'
-import { promisify } from 'node:util'
 import { cookies } from 'next/headers'
+import { encodePassword, matchesPassword, handleSchema, passwordSchema } from '../../../lib/password'
 import { schema, seed, today, residents } from '../../../lib/model'
 import { onlyMyReplies } from '../../../lib/attendance'
 import { trackChanges } from '../../../lib/dinner-changes'
 import { snapshot, manage, accounts, lockHousehold, redeem } from '../../../lib/household-server'
 import { allowedChanges } from '../../../lib/household'
 import { identity, hash, random, db, json, fail, allow, trusted } from '../../../lib/server'
-const derive = promisify(scrypt)
 export async function GET() {
   try {
     const u = await identity()
@@ -31,19 +29,13 @@ export async function POST(r: Request) {
       return json({})
     }
     if (['login', 'register'].includes(b.action)) {
-      const handle = String(b.handle || '')
-        .trim()
-        .toLowerCase()
-      if (
-        !/^[a-z0-9æøå@._+-]{3,80}$/.test(handle) ||
-        typeof b.password !== 'string' ||
-        b.password.length < 10 ||
-        b.password.length > 150
-      )
+      const username = handleSchema.safeParse(b.handle)
+      if (!username.success || !passwordSchema.safeParse(b.password).success)
         return fail(
           'Brug mindst 3 tegn uden mellemrum i brugernavnet og mindst 10 tegn i adgangskoden.',
           400,
         )
+      const handle = username.data
       if (
         !(await allow('login' + handle, 12, 900)) ||
         !(await allow('ip' + r.headers.get('x-real-ip'), 60, 900))
@@ -57,9 +49,8 @@ export async function POST(r: Request) {
       const known = registration
         ? null
         : (await db.query('select id,household,hash from accounts where handle=$1', [handle])).rows[0]
-      const [salt, value] = known?.hash.split(':') || [random(), '']
-      const key = (await derive(b.password, salt, 64)) as Buffer
-      if (!registration && (!known || !timingSafeEqual(key, Buffer.from(value, 'hex'))))
+      const encoded = registration ? await encodePassword(b.password) : undefined
+      if (!registration && !(await matchesPassword(b.password, known?.hash)))
         return fail('Forkert brugernavn eller adgangskode.', 401)
       if (!registration && !known.household && !b.invite)
         return fail('Du har ikke længere adgang. Brug en ny invitationskode for at deltage igen.', 403)
@@ -90,21 +81,22 @@ export async function POST(r: Request) {
             ? (
                 await c.query(
                   'insert into accounts(household,person_id,is_owner,handle,hash) values($1,$2,$3,$4,$5) returning id,household',
-                  [...values, handle, salt + ':' + key.toString('hex')],
+                  [...values, handle, encoded],
                 )
               ).rows[0]
             : (
                 await c.query(
-                  'update accounts set household=$1,person_id=$2,is_owner=$3 where id=$4 and household is null returning id,household',
-                  [...values, known.id],
+                  'update accounts set household=$1,person_id=$2,is_owner=$3 where id=$4 and household is null and hash=$5 returning id,household',
+                  [...values, known.id, known.hash],
                 )
               ).rows[0]
         } else {
+          // A password reset may have completed while scrypt was running.
           account = (
-            await c.query('select id,household from accounts where id=$1 and household=$2 for update', [
-              known.id,
-              known.household,
-            ])
+            await c.query(
+              'select id,household from accounts where id=$1 and household=$2 and hash=$3 for update',
+              [known.id, known.household, known.hash],
+            )
           ).rows[0]
         }
         if (!account) return fail('Dit login er ændret. Prøv igen.', 409)

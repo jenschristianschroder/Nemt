@@ -79,10 +79,12 @@ export async function POST(req: Request) {
       const accepted = await db.query(
         `insert into connections(account,client_id,state_hash,verifier,expires)
         select a.id,$2,$3,$4,now()+interval '10 minutes' from accounts a join households h on a.household=h.id
-        where a.id=$1 and h.id=$5 and (h.data->'settings'->>'allowConnections') is distinct from 'false'
-        for share of h,a
+        join sessions s on s.account=a.id
+        where a.id=$1 and h.id=$5 and s.digest=$6 and s.expires>now()
+        and (h.data->'settings'->>'allowConnections') is distinct from 'false'
+        for share of h,a,s
         on conflict(account) do update set token=null,client_id=excluded.client_id,state_hash=excluded.state_hash,verifier=excluded.verifier,expires=excluded.expires`,
-        [u.id, client_id, hash(state), verifier, u.household],
+        [u.id, client_id, hash(state), verifier, u.household, u.sessionDigest],
       )
       if (!accepted.rowCount) return fail('Tjek din adgang til husstanden.', 403)
       return json({

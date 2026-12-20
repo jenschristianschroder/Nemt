@@ -2,6 +2,14 @@
 
 The checked build ran locally in the cloud workspace. No paid credentials or external carts were used.
 
+## Password recovery
+
+Run `npm test` and use a production build on a disposable, migrated PGlite database. Set `URL` to the loopback app and `TEST_PG_PORT` to the matching database port. Use synthetic logins only.
+
+- `node tests/password.mjs` exercises confirmation of the current password, isolation between accounts, replacing and revoking codes, concurrent use of one code, all-device sign-out, connection cleanup, cancelled invitations, preferences and removed accounts.
+- `node tests/password.cjs chromium` uses two mobile browser contexts. It checks that the code is shown once, stays out of browser storage and works from another device. It also checks a signed-in password change and the next login. Use `webkit` with `WEBKIT_EXE` for WebKit.
+- Rerun `node tests/auth.cjs chromium`, `node tests/household.mjs` and the local mocked ChatGPT and Dot tests below. Do not copy passwords or recovery codes into logs or screenshots.
+
 ## Household roles and settings
 
 Use synthetic accounts on a disposable loopback database. The HTTP and browser fixtures simulate account conflicts by updating their own test household. Set `URL` to the local Next server, `TEST_PG_PORT` to its local PGlite port and `WEBKIT_EXE` to the WebKit executable. Run `node tests/household.mjs`, `node tests/household.cjs chromium`, `node tests/household.cjs webkit` and `node --import tsx tests/dot.mjs`.

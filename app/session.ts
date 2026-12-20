@@ -6,6 +6,7 @@ import { canEditProfile, type Membership, type Preferences } from '../lib/househ
 import { clearSnapshot, notifyTabs } from './sign-in'
 type Snapshot = Membership & {
   preferences: Preferences
+  recoveryEnabled: boolean
   aiConfigured: boolean
   data: Data
   id: string
@@ -65,7 +66,8 @@ export function useFamily(expiresAt: number) {
     [status, message] = useState(''),
     [slow, showWaiting] = useState(false),
     [conflict, ask] = useState<Snapshot>(),
-    [locked, setLocked] = useState(false)
+    [locked, setLocked] = useState(false),
+    [passwordChanged, setPasswordChanged] = useState(false)
   const blocked = useRef(false),
     stopped = useRef(false)
   function lock() {
@@ -261,6 +263,7 @@ export function useFamily(expiresAt: number) {
   return {
     local,
     locked,
+    passwordChanged,
     status: status === waiting && !slow ? '' : status,
     update,
     conflict,
@@ -307,6 +310,31 @@ export function useFamily(expiresAt: number) {
           save({ ...latest, base: { ...row, version: latest.base.version, data: latest.base.data } })
         return code as string | undefined
       }
+    },
+    async password(
+      action: 'issue' | 'replace' | 'revoke' | 'change',
+      current: string,
+      password?: string,
+    ) {
+      const local = ref.current
+      if (!local) return
+      if (action === 'change' && (blocked.current || !same(local.s, local.base.data)))
+        throw Object.assign(Error('Synkronisér dine ændringer før du skifter adgangskode.'), {
+          status: 409,
+        })
+      const { handle, membershipId } = local.base
+      const result = await post({ action, handle, current, password }, 'password')
+      const latest = ref.current
+      if (!latest || latest.base.membershipId !== membershipId) return
+      if (action === 'change') {
+        setPasswordChanged(true)
+        lock()
+        notifyTabs()
+        return
+      }
+      // Only the status may enter the offline snapshot. Display the code once in the form.
+      save({ ...latest, base: { ...latest.base, recoveryEnabled: result.recoveryEnabled } })
+      return result.code as string | undefined
     },
     async logout() {
       if (!same(ref.current?.s, ref.current?.base.data))

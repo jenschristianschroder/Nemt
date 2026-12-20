@@ -1,6 +1,7 @@
 import { same } from '../lib/sync'
 import { DotSettings } from './dot'
 import { ProfileActions } from './profile-actions'
+import { PasswordSettings } from './password'
 import { useEffect, useState } from 'react'
 import {
   ChevronRight,
@@ -14,6 +15,7 @@ import {
   UserRound,
   Check,
   ShieldCheck,
+  KeyRound,
 } from 'lucide-react'
 import {
   type Data,
@@ -148,6 +150,7 @@ const pages = [
   ['house', 'Husstandens indstillinger', House],
   ['members', 'Medlemmer og gæster', Users],
   ['connections', 'Forbindelser', Link2],
+  ['password', 'Adgangskode og gendannelse', KeyRound],
 ] as const
 type Page = (typeof pages)[number][0] | 'menu' | 'invite' | 'edit' | 'member' | 'person'
 const role = (owner: boolean) => (owner ? 'Ejer' : 'Medlem')
@@ -496,6 +499,13 @@ export function Settings({
             Log ud
           </button>
         </>
+      )}
+      {page === 'password' && (
+        <PasswordSettings
+          handle={base.handle}
+          enabled={base.recoveryEnabled}
+          submit={family.password}
+        />
       )}
       {page === 'profile' && (
         <>

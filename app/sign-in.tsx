@@ -5,6 +5,7 @@ import { linkedShopping, shoppingPath } from '../lib/shopping-link'
 import { linkedDinner } from '../lib/dinner-link'
 import { photo } from '../lib/recipes'
 import { ArrowRight, Eye, EyeOff, RefreshCw } from 'lucide-react'
+import { PasswordReset } from './password'
 
 export const authChange = 'nemt-auth-change'
 export function clearSnapshot(membershipId?: string) {
@@ -61,13 +62,17 @@ export function SignIn({
   unavailable = false,
   expired = false,
   authorize = false,
+  passwordChanged = false,
 }: {
   invalidCookie?: boolean
   unavailable?: boolean
   expired?: boolean
   authorize?: boolean
+  passwordChanged?: boolean
 }) {
   const [register, create] = useState(false)
+  const [reset, recover] = useState(false)
+  const [changed, report] = useState(passwordChanged)
   const [invited, setInvited] = useState(false)
   const [rejoin, allowRejoin] = useState(false)
   const [visible, reveal] = useState(false)
@@ -96,17 +101,26 @@ export function SignIn({
                 Prøv igen
               </button>
             </>
+          ) : reset ? (
+            <PasswordReset
+              onClose={(done) => {
+                recover(false)
+                report(done)
+              }}
+            />
           ) : (
             <>
               <h1>{register ? 'Opret login' : 'Log ind'}</h1>
-              <p>
-                {register
-                  ? 'Brug en invitation, eller opret din egen husstand.'
-                  : expired
-                    ? 'Din session er udløbet. Log ind igen for at fortsætte.'
-                    : authorize
-                      ? 'Log ind i Nemt for at vælge, om ChatGPT og din Dot må se madplanen.'
-                      : 'Se familiens madplan, opskrifter og indkøb.'}
+              <p role={changed ? 'status' : undefined}>
+                {changed
+                  ? 'Adgangskoden er ændret. Log ind med din nye adgangskode, og opret en ny gendannelseskode i Indstillinger.'
+                  : register
+                    ? 'Brug en invitation, eller opret din egen husstand.'
+                    : expired
+                      ? 'Din session er udløbet. Log ind igen for at fortsætte.'
+                      : authorize
+                        ? 'Log ind i Nemt for at vælge, om ChatGPT og din Dot må se madplanen.'
+                        : 'Se familiens madplan, opskrifter og indkøb.'}
               </p>
               <form
                 method="post"
@@ -212,12 +226,27 @@ export function SignIn({
                   <ArrowRight />
                 </button>
               </form>
+              {!register && (
+                <button
+                  className="planLink forgotPassword"
+                  disabled={busy}
+                  onClick={() => {
+                    say('')
+                    allowRejoin(false)
+                    reveal(false)
+                    recover(true)
+                  }}
+                >
+                  Glemt adgangskoden?
+                </button>
+              )}
               <div className="accountSwitch">
                 {register ? 'Har du allerede et login?' : 'Ny i Nemt?'}{' '}
                 <button
                   disabled={busy}
                   onClick={() => {
                     create(!register)
+                    report(false)
                     setInvited(false)
                     allowRejoin(false)
                     reveal(false)

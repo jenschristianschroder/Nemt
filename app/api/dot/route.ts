@@ -68,11 +68,12 @@ export async function POST(request: Request) {
       const approved = await db.query(
         `insert into dinner_access(account,household,digest,expires,resource,code_challenge,offline,shopping,reply_person,shopping_write)
          select a.id,h.id,$3,now()+interval '2 minutes',$4,$5,$6,$7,$8,$9
-         from accounts a join households h on h.id=a.household
-         where a.id=$1 and h.id=$2 and (h.data->'settings'->>'allowConnections') is distinct from 'false'
+         from accounts a join households h on h.id=a.household join sessions s on s.account=a.id
+         where a.id=$1 and h.id=$2 and s.digest=$10 and s.expires>now()
+         and (h.data->'settings'->>'allowConnections') is distinct from 'false'
          and ($8::text is null or
            (a.person_id=$8 and h.data->'people'->a.person_id->>'type' in ('home','guest')))
-         for share of h,a
+         for share of h,a,s
          on conflict(account) do update set digest=excluded.digest,household=excluded.household,
            expires=excluded.expires,resource=excluded.resource,code_challenge=excluded.code_challenge,
            shopping=excluded.shopping,offline=excluded.offline,access_expires=null,refresh_digest=null,previous_refresh=null,
@@ -88,6 +89,7 @@ export async function POST(request: Request) {
           requestsShopping(auth.scope),
           cmd.replyAs ?? null,
           cmd.shoppingWrite === true,
+          user.sessionDigest,
         ],
       )
       if (!approved.rowCount) return fail('Din profil er ændret. Genindlæs siden, og prøv igen.', 409)
