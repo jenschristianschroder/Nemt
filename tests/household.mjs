@@ -100,6 +100,78 @@ try {
     [b.id, row.id, randomUUID()],
   )
   await db.query("insert into connections(account,expires) values($1,now()+interval '1 day')", [b.id])
+  await db.query(
+    "update dinner_access set reply_person='b',reply_digest='pending',reply_expires=now()+interval '1 minute',shopping=true where account=$1",
+    [b.id],
+  )
+  const admin = async (input, status, actor = a) => {
+    const { version, membershipId } = await read(actor)
+    return expect(actor, { version, membershipId, ...input }, status)
+  }
+  const changeType = (personId, type, linkedAccount = null) => ({
+    action: 'profileType',
+    personId,
+    type,
+    linkedAccount,
+  })
+  const relink = (from, personId, swapWith = null) => ({
+    action: 'relink',
+    account: b.id,
+    from,
+    personId,
+    swapWith,
+  })
+  const start = await read(a)
+  // Two devices can submit different decisions from the same snapshot.
+  const race = await Promise.all(
+    ['guest', 'archived'].map((type) =>
+      post(a, { ...changeType('c', type), version: start.version, membershipId: start.membershipId }),
+    ),
+  )
+  assert.deepEqual(race.map((response) => response.status).sort(), [200, 409])
+  await admin(changeType('c', 'home'))
+  await admin(changeType('d', 'home'), 403, b)
+  await admin(relink('b', 'c'), 403, b)
+  await admin(changeType('b', 'archived', b.id), 409)
+  await admin(changeType('b', 'guest'), 409)
+  await admin(changeType('b', 'guest', b.id))
+  assert.equal((await read(b)).personId, 'b')
+  await admin(changeType('b', 'home', b.id))
+  await admin(changeType('d', 'home'))
+  const reserved = await invite(a, 'd')
+  await admin(changeType('d', 'archived'), 409)
+  await admin(relink('b', 'd'), 409)
+  await expect(a, { action: 'cancelInvite', id: reserved.invitations[0].id })
+  await admin(changeType('d', 'archived'))
+  await admin(relink('b', 'd'), 409)
+  await save(a, (d) => (d.people.d.type = 'guest'), 403)
+  await admin(changeType('d', 'guest'))
+  await admin({ ...relink('b', 'c'), version: start.version }, 409)
+  await admin(relink('b', 'a'), 409)
+  await admin(relink('b', 'a', outside.id), 409)
+  const swapped = await admin(relink('b', 'a', a.id))
+  assert.equal(swapped.personId, 'b')
+  assert.equal((await read(b)).personId, 'a')
+  assert.equal(swapped.owner, true)
+  assert.deepEqual(swapped.data, start.data)
+  assert.deepEqual((await read(b)).preferences.favourites, { 2: true })
+  assert.deepEqual(
+    (
+      await db.query(
+        'select reply_person,reply_digest,reply_expires,shopping from dinner_access where account=$1',
+        [b.id],
+      )
+    ).rows,
+    [{ reply_person: null, reply_digest: null, reply_expires: null, shopping: true }],
+  )
+  await admin(relink('b', 'c'), 409)
+  await admin(relink('a', 'b', a.id))
+  await admin(relink('b', 'c'))
+  assert.equal((await read(b)).personId, 'c')
+  await admin(relink('c', 'b'))
+  console.log(
+    'Resident and guest changes, reserved profiles, archive, swap and corrected reply consent passed',
+  )
   await save(a, (d) => {
     d.settings.allowAI = false
     d.settings.allowConnections = false
@@ -192,6 +264,16 @@ try {
   )
   await expect(extra, { action: 'profile', personId: previous.personId }, 401)
   console.log('Removal, all-device logout, connector revocation and invited rejoin passed')
+  const removeAndArchive = { action: 'remove', account: member.id, archiveId: previous.personId }
+  await admin({ ...removeAndArchive, archiveId: 'c' }, 409, owner)
+  assert.equal((await read(member)).personId, previous.personId)
+  const after = await admin(removeAndArchive, 200, owner)
+  assert.equal(after.data.people[previous.personId].type, 'archived')
+  assert.deepEqual(after.data.meals, previous.data.meals)
+  await expect(member, { action: 'profile', personId: previous.personId }, 401)
+  await admin(changeType(previous.personId, 'home'), 200, owner)
+  assert.deepEqual((await read(owner)).data.people, previous.data.people)
+  console.log('Removing access with an optional archive is atomic and keeps dinner history')
 } finally {
   await db.end()
 }

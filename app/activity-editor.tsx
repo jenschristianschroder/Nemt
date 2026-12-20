@@ -8,7 +8,7 @@ import {
   sharingLabels,
   redact,
 } from '../lib/activity'
-import { day, date, profile, residents, uid, type Data } from '../lib/model'
+import { day, date, profile, residents, selectablePerson, uid, type Data } from '../lib/model'
 import { Avatar, tick } from './ui'
 
 export function PersonChoices({
@@ -30,7 +30,7 @@ export function PersonChoices({
         Alle hjemmeboende
       </button>
       {Object.entries(s.people)
-        .filter(([k, p]) => p.type !== 'once' || value.includes(k))
+        .filter(([k, p]) => selectablePerson(p) || value.includes(k))
         .map(([k, p]) => (
           <button
             key={k}

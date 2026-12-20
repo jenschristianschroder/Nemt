@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { type Data, stores, shoppingModes } from './model'
+import { type Data, residents, schema, stores, shoppingModes } from './model'
 import { same } from './sync'
 
 export type Member = {
@@ -24,6 +24,19 @@ export function canEditProfile(base: Membership, id: string) {
   return account ? account.id === base.accountId : base.owner
 }
 
+export const profileTypes = z.enum(['home', 'guest', 'archived'])
+export type ProfileType = z.infer<typeof profileTypes>
+
+// Keep references to this person in saved dinners, activities, replies and ratings.
+// The household lock protects the account and reservation checks in the caller.
+export function changeProfileType(data: Data, id: string, type: ProfileType) {
+  const person = data.people[id]
+  if (!person || person.type === 'once' || person.type === type) return
+  if (person.type === 'home' && residents(data).length === 1) return
+  const next = { ...data, people: { ...data.people, [id]: { ...person, type } } }
+  if (JSON.stringify(next).length <= 480000 && schema.safeParse(next).success) return next
+}
+
 // The shared JSON snapshot is also accepted from older clients. Authorize the
 // actual field changes, independent of which screen or client submitted them.
 export function allowedChanges(
@@ -44,6 +57,11 @@ export function allowedChanges(
   })) {
     const old = before.people[id],
       next = after.people[id]
+    // Archive and restore are explicit administrative actions, never ordinary edits.
+    if (old?.type === 'archived' || next?.type === 'archived') {
+      if (!same(old, next) || before.suggest[id] !== after.suggest[id]) return false
+      continue
+    }
     const own = id === me.personId
     const managed = me.owner && !occupied.has(id)
     if (before.suggest[id] !== after.suggest[id] && !(own || (managed && next?.type === 'home')))

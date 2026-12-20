@@ -178,6 +178,7 @@ export function useFamily(expiresAt: number) {
           const old = base.data.people[id]
           if (
             canEditProfile(row, id) &&
+            row.data.people[id]?.type !== 'archived' &&
             !(id === base.personId && row.personId !== base.personId) &&
             (!old ||
               old.type === s.people[id]?.type ||
@@ -275,11 +276,35 @@ export function useFamily(expiresAt: number) {
       const current = ref.current
       if (!current) return
       const { handle, id } = current.base
-      const result = await post({ ...command, handle, membershipId: current.base.membershipId })
+      const changesPlan =
+        command.action === 'profileType' || command.action === 'relink' || !!command.archiveId
+      if (changesPlan && (blocked.current || !same(current.s, current.base.data)))
+        throw Object.assign(Error('Synkronisér dine ændringer, og prøv igen.'), { status: 409 })
+      const result = await post({
+        ...command,
+        handle,
+        membershipId: current.base.membershipId,
+        ...(changesPlan && { version: current.base.version }),
+      })
       const latest = ref.current
-      if (latest && latest.base.handle === handle && latest.base.id === id) {
+      if (
+        latest &&
+        latest.base.handle === handle &&
+        latest.base.id === id &&
+        latest.base.membershipId === result.membershipId
+      ) {
         const { code, ...row } = result
-        save({ ...latest, base: { ...row, version: latest.base.version, data: latest.base.data } })
+        if (changesPlan || latest.base.personId !== row.personId) {
+          // Don't relabel a pending offline draft with a different person's ID.
+          if (
+            latest.base.version <= row.version &&
+            !blocked.current &&
+            same(latest.s, latest.base.data)
+          )
+            save({ base: row, s: row.data })
+          else void sync()
+        } else if (latest.base.version <= row.version)
+          save({ ...latest, base: { ...row, version: latest.base.version, data: latest.base.data } })
         return code as string | undefined
       }
     },

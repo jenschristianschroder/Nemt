@@ -38,7 +38,7 @@ const ids = z
   .refine((a) => a.length === new Set(a).size)
 const personSchema = z.object({
   name: z.string().trim().min(1).max(52),
-  type: z.enum(['home', 'guest', 'once']),
+  type: z.enum(['home', 'guest', 'once', 'archived']),
   diet: z.enum(['Uafklaret', 'Vegetar', 'Spiser kød og fisk', 'Veganer', 'Pescetar']),
   allergy: word,
   avoid: word,
@@ -47,6 +47,7 @@ const personSchema = z.object({
   confidence: word,
 })
 export type Person = z.infer<typeof personSchema>
+export const selectablePerson = (p?: Person) => p?.type === 'home' || p?.type === 'guest'
 export const profile = (
   name: string,
   type: Person['type'] = 'guest',
@@ -438,6 +439,9 @@ export function votesFor(s: Data, m: Meal, recipe: number) {
   return { up, down }
 }
 
+export const activeSuggestions = (s: Data) =>
+  Object.entries(s.suggest).filter(([id, value]) => value.trim() && selectablePerson(s.people[id]))
+
 export function rank(
   s: Data,
   m: Meal,
@@ -447,6 +451,7 @@ export function rank(
   adjustment?: (recipe: number, time: number) => number,
 ) {
   const ppl = m.people.filter((k) => !m.skip.includes(k)).map((k) => s.people[k])
+  const suggestions = activeSuggestions(s).map(([, value]) => value.trim().toLowerCase())
   const w = monday(d),
     history = recent(s, d)
   // Rotate equally suitable meals across calendar dates, including a family's very first week.
@@ -462,9 +467,7 @@ export function rank(
       let score =
         Math.min(up, 2) * 9 -
         Math.min(down, 2) * 32 +
-        (Object.values(s.suggest).some((x) => x.trim() && text.includes(x.trim().toLowerCase()))
-          ? 9
-          : 0) +
+        (suggestions.some((x) => text.includes(x)) ? 9 : 0) +
         (s.likes[id] ? 8 : 0) -
         (s.feedback?.[id] || 0) * 5 +
         Math.sin(dayNumber * 3.731 + id * 7.93) -
