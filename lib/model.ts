@@ -105,6 +105,14 @@ export const stores = [
   'ABC Lavpris',
   'Wolt Market',
 ]
+export const shoppingModes = ['I butik', 'Afhentning', 'Levering'] as const
+export const planningGoals = [
+  'Lidt af hvert',
+  'Mindre forberedelse',
+  'Gør det billigere',
+  'Brug det, vi har',
+  'Lav energi',
+] as const
 const item = z.object({
   name: word,
   unit: word,
@@ -185,10 +193,19 @@ export const schema = z
     ratings: z.record(z.string().regex(/^(0|[1-9]\d{0,15})$/), z.record(id, rating)).optional(),
     feedback: z.record(id, z.number().int().min(0).max(8)).optional(),
     suggest: z.record(id, word),
-    settings: z.object({ store: word, mode: word, dinnerTime: timeOfDay.optional() }),
+    settings: z.object({
+      store: word,
+      mode: word,
+      dinnerTime: timeOfDay.optional(),
+      name: z.string().max(52).optional(),
+      goal: z.enum(planningGoals).optional(),
+      allowAI: z.boolean().optional(),
+      allowConnections: z.boolean().optional(),
+    }),
   })
   .superRefine((s, c) => {
-    if (s.people.a?.type !== 'home') c.addIssue({ code: 'custom', message: 'Husstand mangler' })
+    if (!Object.values(s.people).some((p) => p.type === 'home'))
+      c.addIssue({ code: 'custom', message: 'Husstand mangler' })
     for (const key of Object.keys(s.carry || {})) {
       if (s.pantry[key] !== undefined || s.pantryLabels?.[key])
         c.addIssue({ code: 'custom', message: 'Tjek overført lager' })

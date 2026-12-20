@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { type Data, schema } from '../lib/model'
+import { onlyMyReplies } from '../lib/attendance'
 import { reconcile, same } from '../lib/sync'
-import { notifyTabs } from './sign-in'
-type Snapshot = {
+import { canEditProfile, type Membership, type Preferences } from '../lib/household'
+import { clearSnapshot, notifyTabs } from './sign-in'
+type Snapshot = Membership & {
+  preferences: Preferences
+  aiConfigured: boolean
   data: Data
   id: string
   version: number
@@ -46,6 +50,7 @@ function pending(row: Snapshot): Saved | undefined {
     if (
       previous?.base?.id === row.id &&
       previous.base.handle === row.handle &&
+      previous.base.membershipId === row.membershipId &&
       schema.safeParse(previous.s).success &&
       schema.safeParse(previous.base.data).success &&
       !same(previous.s, previous.base.data)
@@ -64,6 +69,9 @@ export function useFamily(expiresAt: number) {
   const blocked = useRef(false),
     stopped = useRef(false)
   function lock() {
+    if (stopped.current) return
+    const base = ref.current?.base
+    if (base) clearSnapshot(base.membershipId)
     stopped.current = true
     ref.current = undefined
     set(undefined)
@@ -95,6 +103,7 @@ export function useFamily(expiresAt: number) {
     if (Date.now() >= expiresAt) return lock()
     if (busy.current || document.hidden) return
     busy.current = true
+    let denied = false
     try {
       const current = ref.current
       if (current && !blocked.current && !same(current.base.data, current.s)) {
@@ -104,6 +113,7 @@ export function useFamily(expiresAt: number) {
             action: 'save',
             id: base.id,
             version: base.version,
+            membershipId: base.membershipId,
             personId: base.personId ?? null,
             data: s,
           })
@@ -113,8 +123,9 @@ export function useFamily(expiresAt: number) {
           return
         } catch (e) {
           const status = (e as { status: number }).status
-          if (status === 401 || status === 403) return lock()
-          if (status !== 409) throw e
+          if (status === 401) return lock()
+          denied = status === 403
+          if (!denied && status !== 409) throw e
         }
       }
       const res = await sessionFetch('/api/family', {
@@ -125,10 +136,16 @@ export function useFamily(expiresAt: number) {
       const row: Snapshot = await res.json()
       if (stopped.current) return
       if (!row.id || !row.handle || !row.data || Date.now() >= expiresAt) return lock()
-      if (current && (row.id !== current.base.id || row.handle !== current.base.handle)) return lock()
+      if (
+        current &&
+        (row.id !== current.base.id ||
+          row.handle !== current.base.handle ||
+          row.membershipId !== current.base.membershipId)
+      )
+        return lock()
       if (blocked.current || ref.current?.base !== current?.base) return
       let previous = ref.current ?? pending(row)
-      // A different device may have switched profiles while this one was offline.
+      // An owner may have connected a different profile during setup.
       // Keep shared edits, but never replay another person's pending answers.
       const changedProfile =
         previous && previous.base.personId !== row.personId && personalEdits(previous)
@@ -143,17 +160,60 @@ export function useFamily(expiresAt: number) {
         }
       }
       if (previous) {
+        // Keep shared offline work if a profile was claimed or an owner was demoted.
+        const { s, base } = previous
+        const safe = { ...s, people: { ...s.people }, suggest: { ...s.suggest } }
+        if (!row.owner) safe.settings = base.data.settings
+        safe.dismissed = base.data.dismissed
+        if (!onlyMyReplies(base.data.attendance, s.attendance, row.personId ?? null))
+          safe.attendance = base.data.attendance
+        if (!onlyMyReplies(base.data.ratings, s.ratings, row.personId ?? null))
+          safe.ratings = base.data.ratings
+        for (const id of Object.keys({
+          ...s.people,
+          ...base.data.people,
+          ...s.suggest,
+          ...base.data.suggest,
+        })) {
+          const old = base.data.people[id]
+          if (
+            canEditProfile(row, id) &&
+            !(id === base.personId && row.personId !== base.personId) &&
+            (!old ||
+              old.type === s.people[id]?.type ||
+              (row.owner && old.type === 'once' && s.people[id]?.type === 'guest'))
+          )
+            continue
+          if (base.data.people[id]) safe.people[id] = base.data.people[id]
+          else if (s.people[id]?.type !== 'once') delete safe.people[id]
+          if (base.data.suggest[id] === undefined) delete safe.suggest[id]
+          else safe.suggest[id] = base.data.suggest[id]
+        }
+        if (!same(s, safe)) denied = true
+        previous = { s: safe, base }
+      }
+      if (previous) {
         const { data, conflict } = reconcile(previous.base.data, previous.s, row.data)
         if (conflict) {
           blocked.current = true
-          if (!ref.current || changedProfile) save(previous)
+          if (!ref.current || changedProfile || denied)
+            save({
+              ...previous,
+              base: { ...row, data: previous.base.data, version: previous.base.version },
+            })
           ask(row)
           message('Samtidige ændringer')
           return
         }
         save({ s: data, base: row })
       } else save({ s: row.data, base: row })
-      message(changedProfile ? 'Profilen er ændret. Dine svar blev ikke delt. Tjek Min profil.' : '')
+      message(
+        denied
+          ? 'Din adgang er ændret. Tjek familiens indstillinger.'
+          : changedProfile
+            ? 'Profilen er ændret. Dine svar blev ikke delt. Tjek Min profil.'
+            : '',
+      )
     } catch (e) {
       if (stopped.current) return
       message((e as { status?: number }).status ? (e as Error).message : 'Offline · Gemt på enheden')
@@ -211,27 +271,23 @@ export function useFamily(expiresAt: number) {
       if (latest?.base.handle === handle)
         save({ ...latest, base: { ...latest.base, [action]: enabled } })
     },
-    async chooseProfile(personId: string | null) {
+    async manage(command: Record<string, unknown>) {
       const current = ref.current
       if (!current) return
-      if (personalEdits(current))
-        throw Object.assign(Error('Vent, til dine svar er synkroniseret, før du skifter profil.'), {
-          status: 409,
-        })
-      await post({ action: 'profile', handle: current.base.handle, personId })
+      const { handle, id } = current.base
+      const result = await post({ ...command, handle, membershipId: current.base.membershipId })
       const latest = ref.current
-      if (latest && latest.base.handle === current.base.handle)
-        save({ ...latest, base: { ...latest.base, personId } })
+      if (latest && latest.base.handle === handle && latest.base.id === id) {
+        const { code, ...row } = result
+        save({ ...latest, base: { ...row, version: latest.base.version, data: latest.base.data } })
+        return code as string | undefined
+      }
     },
     async logout() {
       if (!same(ref.current?.s, ref.current?.base.data))
         throw Object.assign(Error('Synkronisér dine ændringer før du logger ud.'), { status: 409 })
       await post({ action: 'logout' })
       lock()
-      try {
-        localStorage.removeItem('nemt-v1')
-        localStorage.removeItem('aftensmad-v1')
-      } catch {}
       notifyTabs()
       location.replace('/')
     },

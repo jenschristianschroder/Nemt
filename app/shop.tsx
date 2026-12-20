@@ -28,6 +28,7 @@ import {
   toBase,
   today,
 } from '../lib/model'
+import type { Preferences } from '../lib/household'
 import { aisles, drainedPulses, foods, shoppingLabel } from '../lib/recipes'
 import { foodFor } from '../lib/written'
 import { same } from '../lib/sync'
@@ -52,20 +53,26 @@ import { Sheet, tick, WeekNav, Num, shortDate } from './ui'
 import { post, sessionFetch } from './session'
 const productName = (v: TripItem) => (v.product?.name ? shoppingLabel(v.k, v.product.name) : v.name)
 export function Shop({
+  accountId,
+  preferences,
+  dismiss,
   reorders,
   setReorders,
   carryover,
   setCarryover,
-  s,
+  s: shared,
   w,
   setWeek,
   trip,
   selectTrip,
-  save,
+  save: persist,
   online,
   ai,
   tell,
 }: {
+  accountId: string
+  preferences: Preferences
+  dismiss: (key: string, last: string) => Promise<void>
   reorders: boolean
   setReorders: (enabled: boolean) => Promise<void>
   carryover: boolean
@@ -85,7 +92,13 @@ export function Shop({
     [filter, show] = useState(''),
     [undo, remember] = useState<UndoPurchase>(),
     [goma, connect] = useState(false)
-  const store = s.settings.store
+  const [current, update] = useState<{ key: string; store?: string; mode?: string }>(() => {
+    try {
+      return JSON.parse(sessionStorage.getItem('nemt-store:' + accountId) || '{}') || {}
+    } catch {
+      return { key: '' }
+    }
+  })
   const [review, setReview] = useState(false)
   useEffect(() => {
     if (online)
@@ -95,10 +108,23 @@ export function Shop({
         .catch(() => {})
   }, [online])
   const dates = week(w)
-  const parties = dates.filter((d) => s.meals[d]?.party)
+  const parties = dates.filter((d) => shared.meals[d]?.party)
   const actual = !trip && parties.includes(filter) ? filter : ''
   const scope =
     trip || (actual ? { start: actual, end: actual, omit: [], manual: false } : wholeWeek(w))
+  const key = JSON.stringify([today(), scope])
+  const choice: typeof current = current.key === key ? current : { key }
+  function changeTrip(next: typeof choice) {
+    update(next)
+    try {
+      sessionStorage.setItem('nemt-store:' + accountId, JSON.stringify(next))
+    } catch {}
+  }
+  const store = choice.store || preferences.store || shared.settings.store
+  const mode = choice.mode || preferences.mode || shared.settings.mode
+  const s = { ...shared, settings: { ...shared.settings, store, mode } }
+  // Only the product lookup uses personal defaults. Never write them to the family.
+  const save = (data: Data) => persist({ ...data, settings: shared.settings })
   const weeks = tripWeeks(scope)
   const dinners = dinnersIn(s, scope)
   const items = tripItems(s, scope),
@@ -226,6 +252,8 @@ export function Shop({
           items={items}
           ai={ai}
           enabled={reorders}
+          dismissed={preferences.dismissed}
+          dismiss={dismiss}
           save={save}
           added={(message) => {
             if (trip && !trip.manual) apply({ ...trip, manual: true })
@@ -503,16 +531,16 @@ export function Shop({
               save={(v) => {
                 if (save(v)) open('')
               }}
-              goma={goma}
+              goma={online && goma}
             />
           )}
           {modal === 'store' && (
             <>
               <label>
-                Foretrukken butik
+                Butik på denne tur
                 <select
                   value={store}
-                  onChange={(e) => save({ ...s, settings: { ...s.settings, store: e.target.value } })}
+                  onChange={(e) => changeTrip({ ...choice, store: e.target.value })}
                 >
                   {stores.map((v) => (
                     <option key={v}>{v}</option>
@@ -523,48 +551,59 @@ export function Shop({
                 Indkøbsform
                 <select
                   value={s.settings.mode}
-                  onChange={(e) => save({ ...s, settings: { ...s.settings, mode: e.target.value } })}
+                  onChange={(e) => changeTrip({ ...choice, mode: e.target.value })}
                 >
                   {['I butik', 'Afhentning', 'Levering'].map((v) => (
                     <option key={v}>{v}</option>
                   ))}
                 </select>
               </label>
-              <p>Indkøbsformen er et ønske. Tjek muligheder, lager og gebyrer hos butikken.</p>
+              <small>
+                Kun denne indkøbstur i denne fane. Vælg din faste butik under Mine indstillinger.
+              </small>
+              {(choice.store || choice.mode) && (
+                <button className="planLink" onClick={() => changeTrip({ key })}>
+                  Brug standardvalg
+                </button>
+              )}
               <ShoppingSwitch label="Foreslå genkøb" enabled={reorders} update={setReorders} />
               <small>
                 Kun for din konto. Efter mindst tre regelmæssige køb i familien kan du få forslag på
                 listen. Du vælger selv, hvad du tilføjer.
               </small>
               {prices}
-              <h2>Goma</h2>
-              <p>
-                {goma
-                  ? 'Forbundet. Åbn en vare for at slå den op.'
-                  : 'Ikke forbundet. Du kan selv gemme produktnavn, pakke og pris på hver vare.'}
-              </p>
-              {online && !goma && (
-                <button
-                  className="outline wide"
-                  onClick={async () => {
-                    try {
-                      const v = await post({ action: 'connect' }, 'goma')
-                      location.assign(v.url)
-                    } catch {
-                      connect(false)
-                      open('')
-                      tell('Goma er utilgængelig. Listen virker stadig.')
-                    }
-                  }}
-                >
-                  Forbind med Goma
-                  <ExternalLink />
-                </button>
+              {online && (
+                <>
+                  <h2>Goma</h2>
+                  <p>
+                    {goma
+                      ? 'Forbundet. Åbn en vare for at slå den op.'
+                      : 'Ikke forbundet. Du kan selv gemme produktnavn, pakke og pris på hver vare.'}
+                  </p>
+                  {online && !goma && (
+                    <button
+                      className="outline wide"
+                      onClick={async () => {
+                        try {
+                          const v = await post({ action: 'connect' }, 'goma')
+                          location.assign(v.url)
+                        } catch {
+                          connect(false)
+                          open('')
+                          tell('Goma er utilgængelig. Listen virker stadig.')
+                        }
+                      }}
+                    >
+                      Forbind med Goma
+                      <ExternalLink />
+                    </button>
+                  )}
+                  <p>
+                    Goma er en uafhængig tjeneste. Ingen automatisk kurvoverførsel. Tjek selv alle varer
+                    før køb.
+                  </p>
+                </>
               )}
-              <p>
-                Goma er en uafhængig tjeneste. Ingen automatisk kurvoverførsel. Tjek selv alle varer før
-                køb.
-              </p>
               <button className="primary wide" onClick={() => open('review')}>
                 Gennemgå indkøb
               </button>
@@ -626,7 +665,7 @@ export function Shop({
                 <ExternalLink />
               </a>
               <p>Vælg selv varerne i butikken. Der sendes ingen varer automatisk.</p>
-              {outstanding.length > 0 && (
+              {online && outstanding.length > 0 && (
                 <details>
                   <summary>Brug Goma i ChatGPT</summary>
                   <p>

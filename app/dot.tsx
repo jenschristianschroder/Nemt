@@ -173,8 +173,8 @@ function Connection({ handle }: { handle: string }) {
               ) : (
                 <p>
                   {access.replies ? 'Din profil er ændret. ' : ''}
-                  Vælg din profil i Nemt, opdatér Nemt under Plugins i ChatGPT, og forbind igen. Sæt
-                  flueben ved dine egne middagssvar.
+                  Tjek din tilknytning under Min profil i Nemt, opdatér Nemt under Plugins i ChatGPT, og
+                  forbind igen. Sæt flueben ved dine egne middagssvar.
                 </p>
               )}
               {access.replies && (

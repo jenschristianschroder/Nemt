@@ -35,6 +35,14 @@ export default async function Authorize({
   try {
     const user = await identity()
     if (!user) return <SignIn authorize />
+    if (!user.connections)
+      return (
+        <main className="accountPage">
+          <p>
+            Forbindelser er slået fra for husstanden. <a href="/">Åbn Nemt</a>
+          </p>
+        </main>
+      )
     const reply = requestsReply(auth.scope)
     const profile = reply
       ? (

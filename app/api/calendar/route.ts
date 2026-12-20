@@ -8,7 +8,7 @@ export async function POST(r: Request) {
   try {
     const u = await identity()
     if (!u) return fail('Log ind først.', 401)
-    if (!aiReady()) return fail('AI er ikke aktiveret.')
+    if (!u.ai || !aiReady()) return fail('AI er ikke aktiveret.')
     const parsed = calendarInput.safeParse(await r.json())
     if (!parsed.success) return fail('Tjek teksten eller filformatet.', 400)
     const v = parsed.data

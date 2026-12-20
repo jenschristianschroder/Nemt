@@ -2,6 +2,17 @@
 
 The checked build ran locally in the cloud workspace. No paid credentials or external carts were used.
 
+## Household roles and settings
+
+Use synthetic accounts on a disposable loopback database. The HTTP and browser fixtures simulate account conflicts by updating their own test household. Set `URL` to the local Next server, `TEST_PG_PORT` to its local PGlite port and `WEBKIT_EXE` to the WebKit executable. Run `node tests/household.mjs`, `node tests/household.cjs chromium`, `node tests/household.cjs webkit` and `node --import tsx tests/dot.mjs`.
+
+- Migration tests cover the old registration and invitation statements after expansion, late registrations, duplicate and absent profiles, sole owners, retained household data, permission cleanup and repeat runs.
+- HTTP tests cover protected profile edits, opt-ins and private favourites, invitation expiration, cancellation, rollback, simultaneous redemption, owner agreement, simultaneous demotions, disabled connections and session revocation followed by a fresh invitation.
+- Mobile checks cover owner and member controls, changing defaults, adding a resident without changing existing dinners, agreeing on the owner, assigning separate profiles, promoting an owner and discarding an offline purchase when a revoked login reconnects.
+- The ChatGPT and Dot tests use a local MCP client and simulated consent. AI workflow checks use mocked responses. Real devices and paid services remain outside these tests.
+
+## Other checks
+
 | Check | Result |
 | --- | --- |
 | Next.js production build and TypeScript | Passed with Node 24 and Next 16.5.2 |

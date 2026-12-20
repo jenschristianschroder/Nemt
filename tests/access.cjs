@@ -25,6 +25,7 @@ const assert = require('node:assert/strict')
     await p.screenshot({ path: '../scratch/large' + i + '.png' })
   }
   await p.locator('.profile').click()
+  await p.getByText('Medlemmer og gæster', { exact: true }).click()
   await p.getByText('Tilføj fast gæst', { exact: true }).click()
   await p.getByLabel('Navn', { exact: true }).fill('Test')
   await p.keyboard.press('Tab')

@@ -110,7 +110,10 @@ if (!origin.startsWith('http://127.0.0.1:')) throw Error('Run against the local 
     await p.route('**/api/family', async (route) => {
       if (route.request().method() !== 'GET') return route.continue()
       const response = await route.fetch()
-      await route.fulfill({ response, json: { ...(await response.json()), ai: true } })
+      await route.fulfill({
+        response,
+        json: { ...(await response.json()), ai: true, aiConfigured: true },
+      })
     })
     await p.reload()
     await click('Madplan')

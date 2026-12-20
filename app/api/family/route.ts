@@ -1,26 +1,17 @@
 import { scrypt, timingSafeEqual } from 'node:crypto'
 import { promisify } from 'node:util'
 import { cookies } from 'next/headers'
-import { schema, seed, today } from '../../../lib/model'
+import { schema, seed, today, residents } from '../../../lib/model'
 import { onlyMyReplies } from '../../../lib/attendance'
 import { trackChanges } from '../../../lib/dinner-changes'
-import { identity, hash, random, db, json, fail, allow, trusted, aiReady } from '../../../lib/server'
+import { snapshot, manage, accounts, lockHousehold, redeem } from '../../../lib/household-server'
+import { allowedChanges } from '../../../lib/household'
+import { identity, hash, random, db, json, fail, allow, trusted } from '../../../lib/server'
 const derive = promisify(scrypt)
-async function snapshot(household: string, handle: string) {
-  const {
-    rows: [row],
-  } = await db.query(
-    `select h.id,h.data,h.version,a.person_id as "personId",a.reorders,a.carryover
-  from households h join accounts a on a.household=h.id
-  where h.id=$1 and a.handle=$2`,
-    [household, handle],
-  )
-  return json({ ...row, handle, ai: aiReady() })
-}
 export async function GET() {
   try {
     const u = await identity()
-    return u ? await snapshot(u.household, u.handle) : fail('Log ind først.', 401)
+    return u ? await snapshot(u.household, u.id) : fail('Log ind først.', 401)
   } catch {
     return fail()
   }
@@ -58,57 +49,79 @@ export async function POST(r: Request) {
         !(await allow('ip' + r.headers.get('x-real-ip'), 60, 900))
       )
         return fail('For mange forsøg. Vent 15 minutter.', 429)
-      let account
-      if (b.action === 'register') {
-        // Older signed-out installations can still supply their draft on registration.
-        const validated = schema.safeParse(b.data ?? seed(today()))
-        if (!validated.success || JSON.stringify(validated.data).length > 480000)
-          return fail('Tjek oplysningerne i din madplan.', 400)
-        const salt = random(),
-          password = salt + ':' + ((await derive(b.password, salt, 64)) as Buffer).toString('hex')
-        const c = await db.connect()
-        try {
-          await c.query('begin')
-          const result = b.invite
-            ? await c.query(
-                'delete from invitations where digest=$1 and expires>now() returning household as id',
-                [hash(String(b.invite).trim())],
-              )
-            : await c.query('insert into households(data,dinner_changes) values($1,$2) returning id', [
-                validated.data,
-                trackChanges(undefined, validated.data, {}, new Date(), today()),
-              ])
-          if (!result.rowCount) {
-            await c.query('rollback')
-            return fail('Koden er brugt eller udløbet.', 400)
-          }
-          account = (
-            await c.query(
-              'insert into accounts(handle,hash,household) values($1,$2,$3) returning id,household',
-              [handle, password, result.rows[0].id],
-            )
-          ).rows[0]
-          await c.query('commit')
-        } catch (e) {
-          await c.query('rollback')
-          if ((e as { code: string }).code === '23505') return fail('Vælg et andet brugernavn.', 409)
-          throw e
-        } finally {
-          c.release()
-        }
-      } else {
-        account = (await db.query('select id,household,hash from accounts where handle=$1', [handle]))
-          .rows[0]
-        const [salt, value] = account?.hash.split(':') || [random(), '']
-        const key = (await derive(b.password, salt, 64)) as Buffer
-        if (!account || !timingSafeEqual(key, Buffer.from(value, 'hex')))
-          return fail('Forkert brugernavn eller adgangskode.', 401)
-      }
       const token = random()
-      await db.query("insert into sessions values($1,$2,now()+interval '30 days')", [
-        hash(token),
-        account.id,
-      ])
+      const registration = b.action === 'register'
+      const validated = registration ? schema.safeParse(b.data ?? seed(today())) : undefined
+      if (validated && (!validated.success || JSON.stringify(validated.data).length > 480000))
+        return fail('Tjek oplysningerne i din madplan.', 400)
+      const known = registration
+        ? null
+        : (await db.query('select id,household,hash from accounts where handle=$1', [handle])).rows[0]
+      const [salt, value] = known?.hash.split(':') || [random(), '']
+      const key = (await derive(b.password, salt, 64)) as Buffer
+      if (!registration && (!known || !timingSafeEqual(key, Buffer.from(value, 'hex'))))
+        return fail('Forkert brugernavn eller adgangskode.', 401)
+      if (!registration && !known.household && !b.invite)
+        return fail('Du har ikke længere adgang. Brug en ny invitationskode for at deltage igen.', 403)
+      let account = known
+      const c = await db.connect()
+      let committed = false
+      try {
+        await c.query('begin')
+        if (registration || !known.household) {
+          const join = b.invite ? await redeem(c, String(b.invite)) : undefined
+          if (b.invite && !join) return fail('Koden er brugt, annulleret eller udløbet.', 400)
+          const household =
+            join?.id ??
+            (
+              await c.query('insert into households(data,dinner_changes) values($1,$2) returning id', [
+                validated!.data,
+                trackChanges(undefined, validated!.data!, {}, new Date(), today()),
+              ])
+            ).rows[0].id
+          const personId = join?.person_id ?? b.personId ?? residents(validated!.data!)[0]
+          if (
+            !join &&
+            (typeof personId !== 'string' || validated!.data!.people[personId]?.type !== 'home')
+          )
+            return fail('Vælg din profil i den nye husstand.', 400)
+          const values = [household, personId, !join]
+          account = registration
+            ? (
+                await c.query(
+                  'insert into accounts(household,person_id,is_owner,handle,hash) values($1,$2,$3,$4,$5) returning id,household',
+                  [...values, handle, salt + ':' + key.toString('hex')],
+                )
+              ).rows[0]
+            : (
+                await c.query(
+                  'update accounts set household=$1,person_id=$2,is_owner=$3 where id=$4 and household is null returning id,household',
+                  [...values, known.id],
+                )
+              ).rows[0]
+        } else {
+          account = (
+            await c.query('select id,household from accounts where id=$1 and household=$2 for update', [
+              known.id,
+              known.household,
+            ])
+          ).rows[0]
+        }
+        if (!account) return fail('Dit login er ændret. Prøv igen.', 409)
+        await c.query("insert into sessions values($1,$2,now()+interval '30 days')", [
+          hash(token),
+          account.id,
+        ])
+        await c.query('commit')
+        committed = true
+      } catch (e) {
+        if ((e as { code: string }).code === '23505')
+          return fail('Vælg et andet brugernavn, eller log ind med din eksisterende konto.', 409)
+        throw e
+      } finally {
+        if (!committed) await c.query('rollback').catch(() => {})
+        c.release()
+      }
       jar.delete('aftensmad')
       jar.set('nemt', token, {
         httpOnly: true,
@@ -117,7 +130,7 @@ export async function POST(r: Request) {
         path: '/',
         maxAge: 2592000,
       })
-      return await snapshot(account.household, handle)
+      return await snapshot(account.household, account.id)
     }
     const u = await identity()
     if (!u) return fail('Log ind igen for at fortsætte.', 401)
@@ -131,28 +144,6 @@ export async function POST(r: Request) {
       )
       return json({ [b.action]: b.enabled })
     }
-    if (b.action === 'profile') {
-      if (b.handle !== u.handle) return fail('Log ind igen.', 403)
-      if (b.personId !== null && typeof b.personId !== 'string') return fail('Ugyldig profil.', 400)
-      const result = await db.query(
-        `update accounts a set person_id=$1
-          from households h where a.id=$2 and h.id=a.household
-            and ($1::text is null or h.data->'people'->$1::text->>'type' in ('home','guest'))`,
-        [b.personId, u.id],
-      )
-      if (!result.rowCount) return fail('Profilen er ikke gemt endnu. Prøv igen om lidt.', 409)
-      return json({ personId: b.personId })
-    }
-    if (b.action === 'invite') {
-      if (!(await allow('invite' + u.id, 10, 3600)))
-        return fail('Vent en time, før du laver flere koder.', 429)
-      const code = random()
-      await db.query("insert into invitations values($1,$2,now()+interval '48 hours')", [
-        hash(code),
-        u.household,
-      ])
-      return json({ code })
-    }
     if (b.action === 'save' && b.id === u.household) {
       const v = schema.safeParse(b.data)
       if (!v.success || JSON.stringify(v.data).length > 480000)
@@ -160,6 +151,13 @@ export async function POST(r: Request) {
       const c = await db.connect()
       try {
         await c.query('begin')
+        const previous = await lockHousehold(c, u.household)
+        const members = await accounts(c, u.household)
+        const me = members.find((m) => m.id === u.id)
+        if (!previous || !me) {
+          await c.query('rollback')
+          return fail('Log ind igen.', 401)
+        }
         // Take the clock after acquiring the write lock. A check that finished
         // earlier in the same millisecond must still see this save next time.
         const row = (
@@ -178,6 +176,10 @@ export async function POST(r: Request) {
             [u.household, u.id],
           )
         ).rows[0]
+        if (b.membershipId && b.membershipId !== me.membershipId) {
+          await c.query('rollback')
+          return fail('Medlemskabet er ændret. Hent planen igen.', 409)
+        }
         if (b.version !== row.version || (b.personId !== undefined && b.personId !== row.person_id)) {
           await c.query('rollback')
           return fail('Planen er ændret.', 409)
@@ -207,8 +209,25 @@ export async function POST(r: Request) {
         }
         if (row.ratings && !v.data.ratings) v.data.ratings = row.ratings
         if (row.attendance && !v.data.attendance) v.data.attendance = row.attendance
-        if (row.dinner_time && v.data.settings.dinnerTime === undefined)
-          v.data.settings.dinnerTime = row.dinner_time
+        // Carry forward fields omitted by clients predating household settings.
+        const settings = previous.settings
+        v.data.settings = { ...settings, ...v.data.settings }
+        const reserved = (
+          await c.query('select person_id from invitations where household=$1 and expires>now()', [
+            u.household,
+          ])
+        ).rows.map((r) => r.person_id)
+        if (!allowedChanges(previous, v.data, me, members, reserved)) {
+          await c.query('rollback')
+          return fail('Du kan ikke ændre disse indstillinger eller profiler.', 403)
+        }
+        if (settings.allowConnections !== false && v.data.settings.allowConnections === false) {
+          await c.query('delete from dinner_access where household=$1', [u.household])
+          await c.query(
+            'delete from connections where account in (select id from accounts where household=$1)',
+            [u.household],
+          )
+        }
         for (const [d, meal] of Object.entries(v.data.meals)) {
           if (meal.serveAt === undefined && row.meals[d]?.serveAt) meal.serveAt = row.meals[d].serveAt
         }
@@ -252,7 +271,8 @@ export async function POST(r: Request) {
         c.release()
       }
     }
-    return fail('Ingen adgang.', 403)
+    if (b.action === 'save') return fail('Ingen adgang.', 403)
+    return await manage(u, b)
   } catch {
     return fail()
   }

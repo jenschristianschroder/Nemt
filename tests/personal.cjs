@@ -1,3 +1,4 @@
+const { inviteFor } = require('./account.cjs')
 const { chromium, webkit, devices } = require('playwright')
 const { register } = require('./account.cjs')
 const assert = require('node:assert/strict')
@@ -48,21 +49,18 @@ const kit = process.argv[2] === 'webkit'
     p.on('pageerror', (err) => errors.push(err.message))
     await p.goto(origin)
     await register(p, invite)
-    assert.equal(await p.locator('.quickReply').count(), 0)
-    await click(p, 'Vælg din profil for at svare')
-    await p.getByLabel('Min profil', { exact: true }).selectOption(id)
-    await p.waitForFunction((k) => JSON.parse(localStorage['nemt-v1']).base.personId === k, id)
-    await click(p, 'Luk')
+    assert.equal((await get(p)).personId, id)
     await p.locator('.quickReply').waitFor()
     return p
   }
   try {
     const a = await account('a')
-    await click(a, 'Husstand og gæster')
+    await click(a, 'Indstillinger')
+    await click(a, 'Husstandens indstillinger')
     await a.locator('dialog input[type=time]').fill('18:15')
+    await click(a, 'Gem for husstanden')
     await synced(a)
-    await click(a, 'Invitér til husstanden')
-    const invite = await a.locator('[readonly]').inputValue()
+    const invite = await inviteFor(a)
     await click(a, 'Luk')
     assert.match(await a.locator('.nightRows').innerText(), /Du laver mad · kl.\s18.15/)
     await click(a, 'Ret middag')
@@ -178,13 +176,11 @@ const kit = process.argv[2] === 'webkit'
       headers: { origin },
       data: { action: 'profile', handle: snapshot.handle, personId: 'c' },
     })
-    assert.equal(switched.status(), 200)
-    await click(m, 'Jeg spiser ude')
-    await m.getByText(/Profilen er ændret/).waitFor()
+    assert.equal(switched.status(), 403)
+    assert.equal((await get(m)).personId, 'b')
     assert.deepEqual((await get(m)).data.attendance, snapshot.data.attendance)
-    assert.equal(await button(m, 'Jeg spiser ude').getAttribute('aria-pressed'), 'false')
     assert.deepEqual(errors, [])
-    console.log('Changing profile on another device prevented a stale reply')
+    console.log('Another device cannot switch an invited profile')
   } finally {
     await b.close()
   }

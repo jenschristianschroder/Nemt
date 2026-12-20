@@ -72,7 +72,7 @@ const kit = process.argv[2] === 'webkit'
     await other.goto(origin)
     await other.locator('.hero').waitFor()
     await p.bringToFront()
-    await click('Husstand og gæster')
+    await click('Indstillinger')
     await click('Log ud')
     await signedOut(p)
     await other.bringToFront()

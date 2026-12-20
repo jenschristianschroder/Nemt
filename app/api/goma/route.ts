@@ -23,6 +23,7 @@ export async function GET(req: Request) {
   try {
     const u = await identity()
     if (!u) return fail('Log ind først.', 401)
+    if (!u.connections) return fail('Forbindelser er slået fra for husstanden.', 403)
     if (!app()) return json({ connected: false })
     const row = (await db.query('select * from connections where account=$1 and expires>now()', [u.id]))
       .rows[0]
@@ -55,6 +56,7 @@ export async function POST(req: Request) {
   try {
     const u = await identity()
     if (!u) return fail('Log ind først.', 401)
+    if (!u.connections) return fail('Forbindelser er slået fra for husstanden.', 403)
     const v = await req.json()
     if (!app() || app() !== req.headers.get('origin')) return fail('Goma er ikke sat op.')
     if (v.action === 'connect') {
@@ -74,10 +76,15 @@ export async function POST(req: Request) {
       if (!client_id) throw Error()
       const state = random(),
         verifier = random()
-      await db.query(
-        "insert into connections(account,client_id,state_hash,verifier,expires) values($1,$2,$3,$4,now()+interval '10 minutes') on conflict(account) do update set token=null,client_id=excluded.client_id,state_hash=excluded.state_hash,verifier=excluded.verifier,expires=excluded.expires",
-        [u.id, client_id, hash(state), verifier],
+      const accepted = await db.query(
+        `insert into connections(account,client_id,state_hash,verifier,expires)
+        select a.id,$2,$3,$4,now()+interval '10 minutes' from accounts a join households h on a.household=h.id
+        where a.id=$1 and h.id=$5 and (h.data->'settings'->>'allowConnections') is distinct from 'false'
+        for share of h,a
+        on conflict(account) do update set token=null,client_id=excluded.client_id,state_hash=excluded.state_hash,verifier=excluded.verifier,expires=excluded.expires`,
+        [u.id, client_id, hash(state), verifier, u.household],
       )
+      if (!accepted.rowCount) return fail('Tjek din adgang til husstanden.', 403)
       return json({
         url:
           issuer +

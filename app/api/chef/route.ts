@@ -7,7 +7,7 @@ export async function POST(r: Request) {
   try {
     const u = await identity()
     if (!u) return fail('Log ind først.', 401)
-    if (!aiReady()) return fail('AI er ikke aktiveret.')
+    if (!u.ai || !aiReady()) return fail('AI er ikke aktiveret.')
     const parsed = chefInput.safeParse(await r.json())
     if (!parsed.success) return fail('Tjek oplysningerne.', 400)
     action = parsed.data.action
@@ -49,8 +49,7 @@ export async function POST(r: Request) {
       return fail(
         'Ingen brugbare kilder fundet. Prøv en beskrivelse, et skærmbillede eller teksten fra opslaget.',
       )
-    if (action === 'steps')
-      return fail('Kunne ikke tilpasse trinene. Prøv igen, eller ret dem selv.')
+    if (action === 'steps') return fail('Kunne ikke tilpasse trinene. Prøv igen, eller ret dem selv.')
     if (action === 'recipe')
       return fail(
         'Kunne ikke lave en opskrift, der opfylder kravene. Tjek råvarer og kost, eller prøv igen.',

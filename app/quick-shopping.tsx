@@ -4,7 +4,6 @@ import { type Data } from '../lib/model'
 import {
   addExtras,
   describeExtra,
-  dismiss,
   extras,
   parseLines,
   parseLine,
@@ -26,6 +25,8 @@ export function QuickShopping({
   items,
   ai,
   enabled,
+  dismiss,
+  dismissed,
   save,
   added,
 }: {
@@ -34,6 +35,8 @@ export function QuickShopping({
   items: TripItem[]
   ai: boolean
   enabled: boolean
+  dismissed?: Data['dismissed']
+  dismiss: (key: string, last: string) => Promise<void>
   save: (s: Data) => boolean
   added: (message: string) => void
 }) {
@@ -45,7 +48,10 @@ export function QuickShopping({
   const [error, warn] = useState('')
   const request = useRef(0)
   const offers = enabled
-    ? suggestions(s, scope.manual ? items : tripItems(s, { ...scope, manual: true }))
+    ? suggestions(
+        { ...s, dismissed: { ...s.dismissed, ...dismissed } },
+        scope.manual ? items : tripItems(s, { ...scope, manual: true }),
+      )
     : []
   function close() {
     request.current++
@@ -167,7 +173,13 @@ export function QuickShopping({
                   </small>
                 </span>
                 <button onClick={() => add([{ name: v.name }])}>Tilføj</button>
-                <button onClick={() => save(dismiss(s, v))}>Afvis</button>
+                <button
+                  onClick={() =>
+                    dismiss(v.key, v.last).catch(() => warn('Kunne ikke skjule forslaget. Prøv igen.'))
+                  }
+                >
+                  Afvis
+                </button>
               </div>
             )
           })}

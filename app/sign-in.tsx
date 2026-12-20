@@ -7,6 +7,18 @@ import { photo } from '../lib/recipes'
 import { ArrowRight, Eye, EyeOff, RefreshCw } from 'lucide-react'
 
 export const authChange = 'nemt-auth-change'
+export function clearSnapshot(membershipId?: string) {
+  try {
+    const cached = JSON.parse(localStorage.getItem('nemt-v1') || 'null')?.base
+    if (membershipId && membershipId !== cached?.membershipId) return
+    localStorage.removeItem('nemt-v1')
+    localStorage.removeItem('aftensmad-v1')
+    if (cached) {
+      sessionStorage.removeItem('nemt-store:' + cached.accountId)
+      sessionStorage.removeItem('nemt-shopping:' + cached.id + ':' + cached.handle)
+    }
+  } catch {}
+}
 export function notifyTabs() {
   try {
     localStorage.setItem(authChange, crypto.randomUUID())
@@ -45,18 +57,26 @@ export function Setup() {
 }
 
 export function SignIn({
+  invalidCookie = false,
   unavailable = false,
   expired = false,
   authorize = false,
 }: {
+  invalidCookie?: boolean
   unavailable?: boolean
   expired?: boolean
   authorize?: boolean
 }) {
   const [register, create] = useState(false)
+  const [invited, setInvited] = useState(false)
+  const [rejoin, allowRejoin] = useState(false)
   const [visible, reveal] = useState(false)
   const [busy, wait] = useState(false)
   const [error, say] = useState('')
+  // A direct reload after revocation can skip the mounted app's 401 handler.
+  useEffect(() => {
+    if (invalidCookie) clearSnapshot()
+  }, [invalidCookie])
 
   return (
     <main className="accountPage">
@@ -106,6 +126,7 @@ export function SignIn({
                     })
                     const result = await response.json()
                     if (!response.ok || !result.id) {
+                      if (!register && response.status === 403) allowRejoin(true)
                       say(result.error || 'Login mislykkedes. Prøv igen.')
                       wait(false)
                       return
@@ -153,17 +174,32 @@ export function SignIn({
                     {visible ? <EyeOff /> : <Eye />}
                   </button>
                 </div>
-                {register && (
+                {(register || rejoin) && (
                   <label>
-                    Invitationskode (valgfri)
+                    {register ? 'Invitationskode (valgfri)' : 'Ny invitationskode'}
                     <input
                       name="invite"
+                      onChange={(e) => setInvited(!!e.target.value.trim())}
                       autoCapitalize="none"
                       autoCorrect="off"
                       autoComplete="off"
                       maxLength={100}
                     />
-                    <small>Uden kode starter du en ny husstand.</small>
+                    {register && <small>Uden kode starter du en ny husstand.</small>}
+                  </label>
+                )}
+                {register && !invited && (
+                  <label>
+                    Min profil i den nye husstand
+                    <select name="personId" defaultValue="" required>
+                      <option value="" disabled>
+                        Vælg din profil
+                      </option>
+                      <option value="a">Far</option>
+                      <option value="b">Mor</option>
+                      <option value="c">Datter</option>
+                    </select>
+                    <small>Du kan ændre navn og kost under Min profil.</small>
                   </label>
                 )}
                 {error && (
@@ -182,6 +218,8 @@ export function SignIn({
                   disabled={busy}
                   onClick={() => {
                     create(!register)
+                    setInvited(false)
+                    allowRejoin(false)
                     reveal(false)
                     say('')
                   }}

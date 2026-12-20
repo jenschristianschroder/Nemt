@@ -30,6 +30,7 @@ export async function POST(request: Request) {
       return fail('Ingen adgang.', 403)
     const user = await identity()
     if (!user) return fail('Log ind først.', 401)
+    if (!user.connections) return fail('Forbindelser er slået fra for husstanden.', 403)
     const parsed = command.safeParse(await request.json().catch(() => null))
     if (!parsed.success || parsed.data.handle !== user.handle) return fail('Tjek dit login.', 403)
     const ids = [user.id, user.household]
@@ -68,8 +69,10 @@ export async function POST(request: Request) {
         `insert into dinner_access(account,household,digest,expires,resource,code_challenge,offline,shopping,reply_person,shopping_write)
          select a.id,h.id,$3,now()+interval '2 minutes',$4,$5,$6,$7,$8,$9
          from accounts a join households h on h.id=a.household
-         where a.id=$1 and h.id=$2 and ($8::text is null or
+         where a.id=$1 and h.id=$2 and (h.data->'settings'->>'allowConnections') is distinct from 'false'
+         and ($8::text is null or
            (a.person_id=$8 and h.data->'people'->a.person_id->>'type' in ('home','guest')))
+         for share of h,a
          on conflict(account) do update set digest=excluded.digest,household=excluded.household,
            expires=excluded.expires,resource=excluded.resource,code_challenge=excluded.code_challenge,
            shopping=excluded.shopping,offline=excluded.offline,access_expires=null,refresh_digest=null,previous_refresh=null,

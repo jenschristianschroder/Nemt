@@ -24,7 +24,8 @@ const kit = process.argv[2] === 'webkit'
   const click = (name) => button(name).click()
   const copy = () => p.evaluate(() => window.copied)
   const open = async () => {
-    await click('Husstand og gæster')
+    await click('Indstillinger')
+    await click('Forbindelser')
     await p.locator('.dotSettings summary').click()
   }
   const shot = async (label) => {
@@ -59,7 +60,7 @@ const kit = process.argv[2] === 'webkit'
       }),
     )
     await p.goto(origin)
-    const user = await register(p)
+    const user = await register(p, '', 'b')
     const before = await read()
     const plan = before.data.meals
     const days = Object.keys(plan).sort()
@@ -74,6 +75,7 @@ const kit = process.argv[2] === 'webkit'
     assert.equal(await copy(), origin + '/api/mcp')
     await button('Kopiér serveradresse').scrollIntoViewIfNeeded()
     await shot('create')
+    await click('Tilbage')
     await click('Log ud')
     await p.getByRole('heading', { name: 'Log ind' }).waitFor()
     const intercepted = []
@@ -104,8 +106,10 @@ const kit = process.argv[2] === 'webkit'
     const flow = await start(all)
     await p.goto(flow.url)
     await p.getByText(/pakkestørrelser/).waitFor()
-    await p.getByText(/Vælg først din profil/).waitFor()
-    assert.equal(await p.getByRole('checkbox').count(), 0)
+    assert.equal(
+      await p.getByRole('checkbox', { name: /Tillad mine middagssvar som Mor/ }).isChecked(),
+      false,
+    )
     await shot('combined')
     await click('Tillad læseadgang')
     await p.getByText('Callback').waitFor()
@@ -176,6 +180,7 @@ const kit = process.argv[2] === 'webkit'
     assert.equal((await lookup()).status(), 401)
     assert.equal((await lookup(shopping)).status(), 401)
     assert.equal((await lookup(changes)).status(), 401)
+    await click('Tilbage')
     await click('Log ud')
     await p.getByRole('heading', { name: 'Log ind' }).waitFor()
     await p.goto(link)
@@ -189,6 +194,7 @@ const kit = process.argv[2] === 'webkit'
     assert.equal(await p.locator('.dotCopy').inputValue(), text)
     await click('Luk')
     await open()
+    await click('Tilbage')
     await click('Log ud')
     await p.getByRole('heading', { name: 'Log ind' }).waitFor()
     await p.goto(list.url)

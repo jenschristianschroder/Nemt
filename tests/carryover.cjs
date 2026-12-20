@@ -74,7 +74,9 @@ const kit = process.argv[2] === 'webkit'
       meals: { [plus(6)]: meal, [next]: meal },
       pantry: { [mon + ':pasta']: 500, [mon + ':milk']: 250, [mon + ':egg']: 4 },
     }
-    const invite = await (await post({ action: 'invite' })).json()
+    const invite = await (
+      await post({ action: 'invite', personId: 'b', owner: false, handle: row.handle })
+    ).json()
     await family.goto(origin)
     const other = await register(family, invite.code)
     assert.equal((await post({ action: 'save', id: row.id, version: row.version, data })).status(), 200)

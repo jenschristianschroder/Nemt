@@ -57,6 +57,7 @@ async function account(recipe, person, invite) {
   }
   const response = await post('family', {
     action: 'register',
+    personId: person,
     handle,
     password: randomUUID(),
     data,
@@ -184,7 +185,13 @@ try {
   assert.equal(server.client_id_metadata_document_supported, true)
   const owner = await account(0, 'a')
   const other = await account(4, 'b')
-  const { code } = await (await post('family', { action: 'invite' }, owner.cookie)).json()
+  const { code } = await (
+    await post(
+      'family',
+      { action: 'invite', personId: 'c', owner: false, handle: owner.handle },
+      owner.cookie,
+    )
+  ).json()
   const member = await account(0, 'c', code)
   assert.equal(owner.id, member.id)
   assert.notEqual(owner.id, other.id)
@@ -491,13 +498,11 @@ try {
   const stale = (await preview(writer)).structuredContent
   const profile = (personId) =>
     post('family', { action: 'profile', personId, handle: member.handle }, member.cookie)
-  assert.equal((await profile('b')).status, 200)
-  assert.equal((await send(writer, stale.previewId)).isError, true)
-  assert.equal((await preview(writer)).isError, true)
-  assert.equal((await (await member.manage('status')).json()).replyName, null)
-  assert.equal((await profile(null)).status, 200)
-  assert.equal((await preview(writer)).isError, true)
+  assert.equal((await profile('b')).status, 403)
+  assert.equal((await profile(null)).status, 400)
   assert.equal((await profile('c')).status, 200)
+  assert.equal((await (await member.manage('status')).json()).replyName, 'Datter')
+  await preview(writer)
   const renewed = await (await renew(grant.refresh_token)).json()
   assert.equal(renewed.scope, all)
   const renewedClient = await connect(renewed.access_token)

@@ -11,7 +11,7 @@ export async function POST(r: Request) {
   try {
     const user = await identity()
     if (!user) return fail('Log ind først.', 401)
-    if (!aiReady()) return fail('Foto og tale kræver AI. Brug listen eller skriv varerne.')
+    if (!user.ai || !aiReady()) return fail('Foto og tale kræver AI. Brug listen eller skriv varerne.')
     const parsed = photoInput.or(shoppingInput).safeParse(await r.json().catch(() => null))
     if (!parsed.success) return fail('Tjek billedet eller teksten.', 400)
     const input = parsed.data

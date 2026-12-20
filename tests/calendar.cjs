@@ -46,7 +46,10 @@ const kit = process.argv[2] === 'webkit'
     assert.equal(await p.locator('.familyDay').count(), 7)
     await click('Tilføj plan lørdag')
     await press('Spiser ude')
-    await press('Far')
+    assert.equal(
+      await sheet.getByRole('button', { name: 'Far', exact: true }).getAttribute('aria-pressed'),
+      'true',
+    )
     await sheet.getByText(/Gentag hver uge/).click()
     await shot('editor')
     await press('Gem plan')
@@ -116,6 +119,7 @@ const kit = process.argv[2] === 'webkit'
     await p.setViewportSize({ width: 390, height: 844 })
     await click('Tilføj plan mandag')
     await press('Spiser ude')
+    await press('Far')
     await press('Mor')
     await sheet.getByLabel('Del med familien').selectOption('busy')
     await press('Gem plan')
