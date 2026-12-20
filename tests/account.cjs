@@ -3,7 +3,10 @@ const credentials = () => ({ handle: 'test' + randomUUID(), password: 'test-' + 
 const button = (p, name) => p.getByRole('button', { name, exact: true })
 async function signIn(p, { handle, password }, create = false, invite = '', person = 'a') {
   if (!p.url().startsWith('http://127.0.0.1:')) throw Error('Use a local test database')
-  if (create) await button(p, 'Opret login').click()
+  if (create) {
+    await button(p, 'Opret login').click()
+    await button(p, invite ? 'Brug en invitation' : 'Prøv en eksempeluge').click()
+  }
   await p.locator('[name=handle]').fill(handle)
   await p.locator('[name=password]').fill(password)
   if (create && !invite) await p.locator('[name=personId]').selectOption(person)

@@ -4,8 +4,10 @@ import { useEffect, useState } from 'react'
 import { linkedShopping, shoppingPath } from '../lib/shopping-link'
 import { linkedDinner } from '../lib/dinner-link'
 import { photo } from '../lib/recipes'
-import { ArrowRight, Eye, EyeOff, RefreshCw } from 'lucide-react'
+import { ArrowRight, ChevronLeft, Eye, EyeOff, RefreshCw } from 'lucide-react'
 import { PasswordReset } from './password'
+import { type AccessStep, SignupChoices, SetupHousehold } from './onboarding'
+import type { HouseholdSetup } from '../lib/onboarding'
 
 export const authChange = 'nemt-auth-change'
 export function clearSnapshot(membershipId?: string) {
@@ -70,14 +72,24 @@ export function SignIn({
   authorize?: boolean
   passwordChanged?: boolean
 }) {
-  const [register, create] = useState(false)
+  const [step, setStep] = useState<AccessStep>('login')
+  const [setup, remember] = useState<HouseholdSetup>()
+  const register = step !== 'login'
   const [reset, recover] = useState(false)
   const [changed, report] = useState(passwordChanged)
-  const [invited, setInvited] = useState(false)
   const [rejoin, allowRejoin] = useState(false)
   const [visible, reveal] = useState(false)
   const [busy, wait] = useState(false)
   const [error, say] = useState('')
+  function go(next: AccessStep) {
+    if (next !== 'new' && next !== 'setup') remember(undefined)
+    setStep(next)
+    report(false)
+    allowRejoin(false)
+    reveal(false)
+    say('')
+    document.querySelector('.accountPage')?.scrollTo(0, 0)
+  }
   // A direct reload after revocation can skip the mounted app's 401 handler.
   useEffect(() => {
     if (invalidCookie) clearSnapshot()
@@ -108,23 +120,52 @@ export function SignIn({
                 report(done)
               }}
             />
+          ) : step === 'choose' ? (
+            <SignupChoices go={go} />
+          ) : step === 'setup' ? (
+            <SetupHousehold
+              initial={setup}
+              back={() => go('choose')}
+              next={(details) => {
+                remember(details)
+                go('new')
+              }}
+            />
           ) : (
             <>
+              {register && (
+                <button
+                  className="line planLink"
+                  disabled={busy}
+                  onClick={() => go(step === 'new' ? 'setup' : 'choose')}
+                >
+                  <ChevronLeft /> {step === 'new' ? 'Ret husstand' : 'Tilbage'}
+                </button>
+              )}
               <h1>{register ? 'Opret login' : 'Log ind'}</h1>
               <p role={changed ? 'status' : undefined}>
-                {changed
-                  ? 'Adgangskoden er ændret. Log ind med din nye adgangskode, og opret en ny gendannelseskode i Indstillinger.'
-                  : register
-                    ? 'Brug en invitation, eller opret din egen husstand.'
-                    : expired
-                      ? 'Din session er udløbet. Log ind igen for at fortsætte.'
-                      : authorize
-                        ? 'Log ind i Nemt for at vælge, om ChatGPT og din Dot må se madplanen.'
-                        : 'Se familiens madplan, opskrifter og indkøb.'}
+                {changed ? (
+                  'Adgangskoden er ændret. Log ind med din nye adgangskode, og opret en ny gendannelseskode i Indstillinger.'
+                ) : step === 'new' && setup ? (
+                  <>
+                    {setup.owner.name} bliver ejer af <b>{setup.name || 'Min husstand'}</b>. Kun du får
+                    login nu.
+                  </>
+                ) : step === 'sample' ? (
+                  'Du opretter en husstand med en eksempeluge, som du selv kan ændre.'
+                ) : step === 'join' ? (
+                  'Brug koden fra en ejer. Du får den profil, der er valgt til dig.'
+                ) : expired ? (
+                  'Din session er udløbet. Log ind igen for at fortsætte.'
+                ) : authorize ? (
+                  'Log ind i Nemt for at vælge, om ChatGPT og din Dot må se madplanen.'
+                ) : (
+                  'Se familiens madplan, opskrifter og indkøb.'
+                )}
               </p>
               <form
                 method="post"
-                key={String(register)}
+                key={step}
                 onSubmit={async (e) => {
                   e.preventDefault()
                   if (busy) return
@@ -135,7 +176,16 @@ export function SignIn({
                     const response = await fetch('/api/family', {
                       method: 'POST',
                       headers: { 'Content-Type': 'application/json' },
-                      body: JSON.stringify({ ...fields, action: register ? 'register' : 'login' }),
+                      body: JSON.stringify(
+                        register
+                          ? {
+                              ...fields,
+                              action: 'register',
+                              registration: step,
+                              setup: step === 'new' ? setup : undefined,
+                            }
+                          : { ...fields, action: 'login' },
+                      ),
                       signal: AbortSignal.timeout(26000),
                     })
                     const result = await response.json()
@@ -188,23 +238,24 @@ export function SignIn({
                     {visible ? <EyeOff /> : <Eye />}
                   </button>
                 </div>
-                {(register || rejoin) && (
+                {(step === 'join' || rejoin) && (
                   <label>
-                    {register ? 'Invitationskode (valgfri)' : 'Ny invitationskode'}
+                    {register ? 'Invitationskode' : 'Ny invitationskode'}
                     <input
                       name="invite"
-                      onChange={(e) => setInvited(!!e.target.value.trim())}
+                      required={register}
+                      pattern=".*\S.*"
                       autoCapitalize="none"
                       autoCorrect="off"
                       autoComplete="off"
                       maxLength={100}
                     />
-                    {register && <small>Uden kode starter du en ny husstand.</small>}
+                    {register && <small>Koden kan bruges én gang inden for 48 timer.</small>}
                   </label>
                 )}
-                {register && !invited && (
+                {step === 'sample' && (
                   <label>
-                    Min profil i den nye husstand
+                    Min eksempelprofil
                     <select name="personId" defaultValue="" required>
                       <option value="" disabled>
                         Vælg din profil
@@ -242,17 +293,7 @@ export function SignIn({
               )}
               <div className="accountSwitch">
                 {register ? 'Har du allerede et login?' : 'Ny i Nemt?'}{' '}
-                <button
-                  disabled={busy}
-                  onClick={() => {
-                    create(!register)
-                    report(false)
-                    setInvited(false)
-                    allowRejoin(false)
-                    reveal(false)
-                    say('')
-                  }}
-                >
+                <button disabled={busy} onClick={() => go(register ? 'login' : 'choose')}>
                   {register ? 'Log ind' : 'Opret login'}
                 </button>
               </div>

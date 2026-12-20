@@ -81,7 +81,8 @@ import { Sheet, Avatar, tick, Notices, WeekNav, Num, Question } from './ui'
 import { SignIn } from './sign-in'
 import { useFamily } from './session'
 import { canEditProfile } from '../lib/household'
-import { AccountAvatar, Settings, ProfileForm } from './settings'
+import { AccountAvatar, Settings, ProfileForm, type SettingsStart } from './settings'
+import { HouseholdWelcome } from './onboarding'
 import { Proposal } from './planning'
 import {
   newRecipe,
@@ -176,6 +177,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
     [guestDraft, staged] = useState<Record<string, Person>>({})
   const area = useRef<HTMLElement>(null),
     scroll = useRef([0, 0, 0, 0])
+  const [settingsStart, startSettings] = useState<SettingsStart>('menu')
   useEffect(() => {
     if (linked || shoppingLink) history.replaceState(history.state, '', '/')
     const status = new URLSearchParams(location.search).get('goma')
@@ -198,8 +200,9 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
     conflicts = restrictions(s, m).blocks,
     dates = week(w)
   const baseline = useRef<Meal | undefined>(undefined)
-  const open = (v: Panel) => {
+  const open = (v: Panel, start: SettingsStart = 'menu') => {
     tell('')
+    if (v === 'settings') startSettings(start)
     if ((v === 'guest' && panel !== 'party') || v === 'party') baseline.current = s.meals[d]
     if (v === 'guest') {
       setDraft(draft && panel === 'party' ? draft : m)
@@ -436,8 +439,8 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
       })}
     </div>
   ) : (
-    <button className="planLink" onClick={() => open('settings')}>
-      Vælg din profil for at vurdere retten <ChevronRight />
+    <button className="planLink" onClick={() => open('settings', base.owner ? 'members' : 'profile')}>
+      Se, hvordan du får en profil <ChevronRight />
     </button>
   )
   const ingredientRows = (amounts: Record<string, number>) =>
@@ -475,17 +478,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
     select(dt)
     open('adjust')
   }
-  const reply =
-    d >= now &&
-    (me ? (
-      <MyReply s={s} d={d} me={me} save={save} />
-    ) : (
-      <button className="line wide profilePrompt" onClick={() => open('settings')}>
-        <Users />
-        <span className="grow">Vælg din profil for at svare</span>
-        <ChevronRight />
-      </button>
-    ))
+  const reply = d >= now && me && <MyReply s={s} d={d} me={me} save={save} />
   const agenda = (
     <Agenda
       s={s}
@@ -509,15 +502,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
         <h1>{d === now ? 'I aften' : day(d)}</h1>
         {dateNav}
       </div>
-      {!base.members.some((m) => m.owner) && (
-        <button className="line wide profilePrompt" onClick={() => open('settings')}>
-          <Users />
-          <span className="grow">
-            {base.ownerVote ? 'Se familiens valg af ejer' : 'Vælg husstandens første ejer'}
-          </span>
-          <ChevronRight />
-        </button>
-      )}
+      <HouseholdWelcome family={family} today={d === now} settings={(page) => open('settings', page)} />
       <DinnerAlerts
         s={s}
         d={d}
@@ -532,6 +517,11 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
           <section className="card freeNight">
             <CalendarDays />
             <h2>Ingen middag planlagt</h2>
+            {d === now && !Object.keys(s.meals).length && !s.skipped?.[d] && (
+              <button className="outline firstPlan" onClick={() => open('plan')}>
+                Planlæg ugen
+              </button>
+            )}
             {s.skipped?.[d] && <p>Dagen er sprunget over i madplanen.</p>}
             <button className="primary" onClick={() => open('swap')}>
               <Plus />
@@ -1092,7 +1082,9 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
       </main>
       {panel && (
         <Sheet key={panel} title={title[panel]} back={back} prev={panels.length > 1}>
-          {panel === 'settings' && <Settings family={family} save={save} tell={tell} />}
+          {panel === 'settings' && (
+            <Settings initial={settingsStart} family={family} save={save} tell={tell} />
+          )}
           {panel === 'weekMore' && weekMore}
           {panel === 'easy' && (
             <EasyOptions

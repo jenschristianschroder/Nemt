@@ -1,6 +1,7 @@
 import { cookies } from 'next/headers'
 import { encodePassword, matchesPassword, handleSchema, passwordSchema } from '../../../lib/password'
-import { schema, seed, today, residents } from '../../../lib/model'
+import { schema, today } from '../../../lib/model'
+import { registrationPlan } from '../../../lib/onboarding'
 import { onlyMyReplies } from '../../../lib/attendance'
 import { trackChanges } from '../../../lib/dinner-changes'
 import { snapshot, manage, accounts, lockHousehold, redeem } from '../../../lib/household-server'
@@ -43,16 +44,16 @@ export async function POST(r: Request) {
         return fail('For mange forsøg. Vent 15 minutter.', 429)
       const token = random()
       const registration = b.action === 'register'
-      const validated = registration ? schema.safeParse(b.data ?? seed(today())) : undefined
-      if (validated && (!validated.success || JSON.stringify(validated.data).length > 480000))
-        return fail('Tjek oplysningerne i din madplan.', 400)
+      const plan = registration ? registrationPlan(b, today()) : undefined
+      if (registration && !plan) return fail('Tjek husstanden, navnene eller invitationskoden.', 400)
+      const invite = registration ? (plan && 'invite' in plan ? plan.invite : '') : b.invite
       const known = registration
         ? null
         : (await db.query('select id,household,hash from accounts where handle=$1', [handle])).rows[0]
       const encoded = registration ? await encodePassword(b.password) : undefined
       if (!registration && !(await matchesPassword(b.password, known?.hash)))
         return fail('Forkert brugernavn eller adgangskode.', 401)
-      if (!registration && !known.household && !b.invite)
+      if (!registration && !known.household && !invite)
         return fail('Du har ikke længere adgang. Brug en ny invitationskode for at deltage igen.', 403)
       let account = known
       const c = await db.connect()
@@ -60,28 +61,23 @@ export async function POST(r: Request) {
       try {
         await c.query('begin')
         if (registration || !known.household) {
-          const join = b.invite ? await redeem(c, String(b.invite)) : undefined
-          if (b.invite && !join) return fail('Koden er brugt, annulleret eller udløbet.', 400)
-          const household =
-            join?.id ??
-            (
-              await c.query('insert into households(data,dinner_changes) values($1,$2) returning id', [
-                validated!.data,
-                trackChanges(undefined, validated!.data!, {}, new Date(), today()),
-              ])
-            ).rows[0].id
-          const personId = join?.person_id ?? b.personId ?? residents(validated!.data!)[0]
-          if (
-            !join &&
-            (typeof personId !== 'string' || validated!.data!.people[personId]?.type !== 'home')
-          )
-            return fail('Vælg din profil i den nye husstand.', 400)
-          const values = [household, personId, !join]
+          let values: [string, string, boolean]
+          if (plan && 'data' in plan) {
+            const result = await c.query(
+              'insert into households(data,dinner_changes) values($1,$2) returning id',
+              [plan.data, trackChanges(undefined, plan.data, {}, new Date(), today())],
+            )
+            values = [result.rows[0].id, plan.personId, true]
+          } else {
+            const join = await redeem(c, String(invite))
+            if (!join) return fail('Koden er brugt, annulleret eller udløbet.', 400)
+            values = [join.id, join.person_id, false]
+          }
           account = registration
             ? (
                 await c.query(
-                  'insert into accounts(household,person_id,is_owner,handle,hash) values($1,$2,$3,$4,$5) returning id,household',
-                  [...values, handle, encoded],
+                  'insert into accounts(household,person_id,is_owner,handle,hash,preferences) values($1,$2,$3,$4,$5,$6) returning id,household',
+                  [...values, handle, encoded, plan?.welcome ? { welcome: true } : {}],
                 )
               ).rows[0]
             : (

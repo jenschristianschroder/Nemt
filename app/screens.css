@@ -930,10 +930,35 @@
   font-weight: 650;
   cursor: pointer;
 }
-.nightRows .profilePrompt {
-  min-height: 46px;
-  justify-content: space-between;
+.householdPrompt,
+.householdWelcome {
+  margin-bottom: 18px;
+  padding: 16px 20px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--pale);
+  overflow-wrap: anywhere;
+}
+.householdWelcome h2 {
+  font-size: 1.35rem;
+}
+.householdWelcome .icon {
+  margin: -6px -8px -6px 0;
+}
+.welcomeLinks {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 22px;
+  margin: 10px 0 -6px;
+}
+.welcomeLinks button {
+  min-height: 44px;
   font-size: 0.92rem;
+}
+.freeNight .firstPlan {
+  display: flex;
+  margin: 16px auto 0;
+  min-width: 175px;
 }
 .nightRows .dayAgenda {
   overflow-wrap: anywhere;

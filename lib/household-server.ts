@@ -274,7 +274,7 @@ export async function manage(user: User, body: Record<string, unknown>) {
         )
           return fail('Adgangen er bevaret. Tjek profilen og de hjemmeboende.', 409)
         await c.query(
-          "update accounts set membership_id=gen_random_uuid(),household=null,person_id=null,is_owner=false,owner_vote=null,preferences=preferences-'favourites'-'dismissed' where id=$1",
+          "update accounts set membership_id=gen_random_uuid(),household=null,person_id=null,is_owner=false,owner_vote=null,preferences=preferences-'favourites'-'dismissed'-'welcome' where id=$1",
           [target.id],
         )
         for (const table of ['sessions', 'dinner_access', 'connections', 'shopping_receipts'])

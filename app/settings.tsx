@@ -20,6 +20,7 @@ import {
 import {
   type Data,
   type Person,
+  diets,
   profile,
   residents,
   uid,
@@ -60,7 +61,7 @@ export function ProfileForm({
       <label>
         Kost
         <select value={p.diet} onChange={(e) => set({ ...p, diet: e.target.value as Person['diet'] })}>
-          {['Uafklaret', 'Vegetar', 'Spiser kød og fisk', 'Veganer', 'Pescetar'].map((x) => (
+          {diets.map((x) => (
             <option key={x}>{x}</option>
           ))}
         </select>
@@ -153,6 +154,7 @@ const pages = [
   ['password', 'Adgangskode og gendannelse', KeyRound],
 ] as const
 type Page = (typeof pages)[number][0] | 'menu' | 'invite' | 'edit' | 'member' | 'person'
+export type SettingsStart = Extract<Page, 'menu' | 'profile' | 'members' | 'password' | 'house'>
 const role = (owner: boolean) => (owner ? 'Ejer' : 'Medlem')
 type Family = ReturnType<typeof useFamily>
 
@@ -278,17 +280,19 @@ function HouseholdForm({
 
 export function Settings({
   family,
+  initial = 'menu',
   save,
   tell,
 }: {
   family: Family
+  initial?: SettingsStart
   save: (v: Data) => boolean
   tell: (v: string) => void
 }) {
   const { s, base } = family.local!
   const { owner, personId: me, members, invitations, accountId, preferences: p } = base
   const owners = members.filter((m) => m.owner)
-  const [page, show] = useState<Page>('menu')
+  const [page, show] = useState<Page>(initial)
   const [id, select] = useState('')
   const [choice, choose] = useState('')
   const [theme, appearance] = useState('auto')
@@ -646,6 +650,12 @@ export function Settings({
               ))}
             </div>
           )}
+          {owner && members.some((m) => !m.personId) && (
+            <p className="hint">
+              Vælg hvert login uden profil, og tilknyt den rette hjemmeboende. Mangler personen, så brug
+              Tilføj medlem først.
+            </p>
+          )}
           {members.map(memberRow)}
           {owner && !free.length && <small>Tilføj et medlem for at invitere en ny person.</small>}
           {owner && (
@@ -853,8 +863,8 @@ export function Settings({
         ) : code ? (
           <>
             <p>
-              Del koden privat med {s.people[choice]?.name}. Vælg Opret login, og brug koden inden for
-              48 timer. Koden virker én gang.
+              Del koden privat med {s.people[choice]?.name}. Vælg Opret login → Brug en invitation inden
+              for 48 timer. Koden virker én gang.
             </p>
             <input
               aria-label="Invitationskode"
