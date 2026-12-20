@@ -6,6 +6,7 @@ import { challenge, replyChallenge } from '../../../lib/dinner-oauth'
 import { prepareReply, replyOutput, replyText, type ReplyRequest } from '../../../lib/dinner-reply'
 import { schema, today } from '../../../lib/model'
 import { db, hash, random } from '../../../lib/server'
+import { refreshReminders } from '../../../lib/reminder-queue'
 
 const error = (text: string, auth?: string): CallToolResult => ({
   isError: true,
@@ -21,6 +22,7 @@ async function apply(
   digest: string,
   input: ReplyRequest,
   confirmation?: string,
+  changed?: (household: string) => void,
 ): Promise<CallToolResult> {
   const { date, reply } = input
   const {
@@ -78,6 +80,7 @@ async function apply(
       [answered.attendance ?? {}, row.stamp, times, row.household, row.version],
     )
     if (!saved.rowCount) throw Error('Stale family version')
+    changed?.(row.household)
   } else {
     await c.query(
       `update dinner_access set last_read=clock_timestamp(),reply_digest=$2,
@@ -104,8 +107,12 @@ export async function dinnerReply(
   try {
     c = await db.connect()
     await c.query('begin')
-    const result = await apply(c, origin, digest, input, confirmation)
+    let updated: string | undefined
+    const result = await apply(c, origin, digest, input, confirmation, (id) => {
+      updated = id
+    })
     await c.query(result.isError ? 'rollback' : 'commit')
+    if (updated && !result.isError) refreshReminders(updated)
     return result
   } catch {
     await c?.query('rollback').catch(() => {})

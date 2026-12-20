@@ -6,6 +6,7 @@ import { onlyMyReplies } from '../../../lib/attendance'
 import { trackChanges } from '../../../lib/dinner-changes'
 import { snapshot, manage, accounts, lockHousehold, redeem } from '../../../lib/household-server'
 import { allowedChanges } from '../../../lib/household'
+import { refreshReminders } from '../../../lib/reminder-queue'
 import { identity, hash, random, db, json, fail, allow, trusted } from '../../../lib/server'
 export async function GET() {
   try {
@@ -96,6 +97,9 @@ export async function POST(r: Request) {
           ).rows[0]
         }
         if (!account) return fail('Dit login er ændret. Prøv igen.', 409)
+        const previousSession = jar.get('nemt')?.value ?? jar.get('aftensmad')?.value
+        if (previousSession)
+          await c.query('delete from push_devices where session_digest=$1', [hash(previousSession)])
         await c.query("insert into sessions values($1,$2,now()+interval '30 days')", [
           hash(token),
           account.id,
@@ -251,6 +255,7 @@ export async function POST(r: Request) {
           [v.data, u.household, row.stamp, changes],
         )
         await c.query('commit')
+        refreshReminders(u.household)
         return json({ version: row.version + 1 })
       } catch (e) {
         await c.query('rollback')

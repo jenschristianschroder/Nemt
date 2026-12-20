@@ -1,6 +1,59 @@
 // Never store a document, Next.js payload or API response. A new launch must
 // validate the HttpOnly session on the server before any household data is read.
 const name = 'nemt-v4'
+// Push payloads contain an opaque job ID. Never cache the notification
+// details or accept an arbitrary navigation URL from an incoming message.
+self.addEventListener('push', (event) => {
+  event.waitUntil(
+    (async () => {
+      let message, job
+      try {
+        job = event.data.json().job
+        if (/^[a-f0-9-]{36}$/.test(job)) {
+          const response = await fetch('/api/push?job=' + job, {
+            cache: 'no-store',
+            credentials: 'same-origin',
+            signal: AbortSignal.timeout(4500),
+          })
+          if (response.ok) message = await response.json()
+        }
+      } catch {}
+      // User-visible push must always display, even offline or after a switch.
+      const day = message?.day
+      const url = /^\d{4}-\d{2}-\d{2}$/.test(day)
+        ? message.shopping
+          ? '/?indkoeb=' + day + '&til=' + day
+          : '/?middag=' + day
+        : '/'
+      await self.registration.showNotification(message?.title || 'Nemt', {
+        body: message?.body || 'Åbn Nemt for at se din aktuelle madplan.',
+        icon: '/icon-192.png',
+        tag: 'nemt-' + job,
+        lang: 'da',
+        data: { url },
+      })
+    })(),
+  )
+})
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  event.waitUntil(
+    (async () => {
+      const url = new URL(event.notification.data?.url || '/', self.location.origin)
+      if (url.origin !== self.location.origin || url.pathname !== '/') return
+      const windows = await self.clients.matchAll({ type: 'window' })
+      if (windows.length) {
+        const target = await windows[0].navigate(url.href)
+        if (target) return target.focus()
+      }
+      return self.clients.openWindow(url.href)
+    })(),
+  )
+})
+self.addEventListener('message', (event) => {
+  if (event.data === 'clear-notifications')
+    event.waitUntil(self.registration.getNotifications().then((list) => list.forEach((n) => n.close())))
+})
 self.addEventListener('install', (event) => {
   event.waitUntil(
     (async () => {

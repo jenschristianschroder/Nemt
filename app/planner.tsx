@@ -103,6 +103,7 @@ import { linkedDinner } from '../lib/dinner-link'
 import { DinnerCopy } from './dot'
 import { type Trip, wholeWeek } from '../lib/trip'
 import { useShoppingTrip } from './trip'
+import { PersonalReminders } from './reminders'
 import { Shop } from './shop'
 import { same } from '../lib/sync'
 import { chef } from '../lib/clientChef'
@@ -512,6 +513,26 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
           open(target)
         }}
       />
+      {d === now && base.preferences.reminders && (
+        <PersonalReminders
+          family={family}
+          time={time}
+          show={(r) => {
+            if (r.kind === 'shopping') {
+              selectTrip({ start: r.day, end: r.day, omit: [], manual: false })
+              navigate(2, r.day)
+            } else {
+              navigate(0, r.day)
+              if (r.kind === 'cooking') open('recipe')
+              if (r.kind === 'tasks') open('roles')
+              if (r.kind === 'reply')
+                requestAnimationFrame(() =>
+                  area.current?.querySelector('.quickReply')?.scrollIntoView({ block: 'center' }),
+                )
+            }
+          }}
+        />
+      )}
       {!s.meals[d] ? (
         <>
           <section className="card freeNight">

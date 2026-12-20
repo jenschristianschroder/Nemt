@@ -140,3 +140,27 @@ node tests/recipe-edit.cjs webkit
 ```
 
 The recipe editor checks cover a custom ingredient and a catalogue item in one AI request, optional garnishes, undo, retry, late responses, preserving timers and manual edits, and saving a dinner separately from a cookbook version. Repeat the two recipe editor commands against an isolated server with `OPENAI_DISABLED=1` for the manual path. Vercel previews disable AI. Use the local mock to exercise the suggestions without sending data to OpenAI.
+
+## Personal reminders and push
+
+The extra checks below are local only. Use Node 24, a production build and disposable synthetic accounts. The preload intercepts the queue module before it can call Vercel. The worker test constructs a real encrypted request using synthetic keys and replaces network delivery.
+
+```sh
+node --import tsx tests/reminders.local.mjs
+npm run build
+export DATABASE_URL=postgres://postgres@127.0.0.1:5650/postgres
+export NEMT_LOCAL_PUSH=1 VERCEL_REGION=fra1
+node_modules/.bin/pglite-server -h 127.0.0.1 -p 5650 -m 8 --exit-after-run --run "npm run migrate && node --require ./tests/mock-reminders.cjs node_modules/.bin/next start -H 127.0.0.1 -p 3215"
+```
+
+In a second terminal, run the following against that server.
+
+```sh
+export DATABASE_URL=postgres://postgres@127.0.0.1:5650/postgres
+export URL=http://127.0.0.1:3215
+node --import tsx tests/push.mjs
+node tests/reminders.cjs chromium
+node tests/reminders.cjs webkit
+```
+
+The HTTP and database checks cover separate accounts, repeated jobs, permission changes, cancellation, provider errors, session removal and private lock-screen text. The browser checks use Chromium with a simulated permission prompt and PushManager, and narrow WebKit with iPhone installation guidance. Set WEBKIT_EXE to override the default binary. Live Vercel queue delivery and physical phone notifications require an opted-in production device.

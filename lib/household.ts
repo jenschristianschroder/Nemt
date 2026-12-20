@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { type Data, residents, schema, stores, shoppingModes } from './model'
 import { same } from './sync'
+import { reminderPreferences } from './reminders'
 
 export type Member = {
   id: string
@@ -84,6 +85,7 @@ export const preferences = z.strictObject({
   welcome: z.boolean().optional(),
   store: z.enum(['', ...stores]).optional(),
   mode: z.enum(['', ...shoppingModes]).optional(),
+  reminders: reminderPreferences.optional(),
   favourites: z.record(z.string().regex(/^(0|[1-9]\d{0,15})$/), z.literal(true)).optional(),
   dismissed: z.record(z.string().regex(/^[a-zA-Z0-9:-]{1,120}$/), z.iso.date()).optional(),
 })
