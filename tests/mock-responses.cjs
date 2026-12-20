@@ -91,6 +91,40 @@ global.fetch = async (url, options) => {
       events: [event, { ...event, title: 'Uklar aftale', people: ['Ukendt'], warning: 'Tjek navnet' }],
     })
   }
+  if (req.text?.format?.schema?.properties?.insertions) {
+    const { ingredients, steps } = JSON.parse(req.input)
+    if (req.store !== false || !req.text.format.strict || req.tools) return Response.error()
+    const added = ingredients.filter((i) => i.marker)
+    if (added.length === 1 && added[0].name === 'Persille')
+      return answer({
+        insertions: [
+          {
+            position: steps.at(-1).slots.at(-1).position,
+            text: 'Drys evt. med hakket ' + added[0].marker + '.',
+          },
+        ],
+      })
+    if (
+      added.length !== 2 ||
+      added[0].name !== 'Pastinak' ||
+      added[0].amount !== 30 ||
+      added[1].name !== 'Gulerødder' ||
+      added[1].amount !== 45
+    )
+      return Response.error()
+    return answer({
+      insertions: [
+        {
+          position: steps[0].slots[0].position,
+          text: 'Skræl ' + added[0].marker + ' og ' + added[1].marker + ', og skær dem i små tern.',
+        },
+        {
+          position: steps[1].slots[1].position,
+          text: 'Svits ' + added[0].marker + ' og ' + added[1].marker + ' i karryen.',
+        },
+      ],
+    })
+  }
   if (req.tools) {
     if (req.input !== 'https://www.facebook.com/reel/123/') return answer('Ikke tilgængelig.')
     return answer('En lignende ret med broccoli og tofu.', [

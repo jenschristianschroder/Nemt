@@ -49,6 +49,8 @@ export async function POST(r: Request) {
       return fail(
         'Ingen brugbare kilder fundet. Prøv en beskrivelse, et skærmbillede eller teksten fra opslaget.',
       )
+    if (action === 'steps')
+      return fail('Kunne ikke tilpasse trinene. Prøv igen, eller ret dem selv.')
     if (action === 'recipe')
       return fail(
         'Kunne ikke lave en opskrift, der opfylder kravene. Tjek råvarer og kost, eller prøv igen.',

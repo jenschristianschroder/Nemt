@@ -8,6 +8,7 @@ import {
   Pencil,
   Plus,
   Search,
+  Sparkles,
   X,
 } from 'lucide-react'
 import { date, day, details, format, savedRecipes, type Data, uid } from '../lib/model'
@@ -17,6 +18,7 @@ import {
   ownFood,
   toBase,
   unitsFor,
+  writtenRecipe,
   type WrittenRecipe,
   type Unit,
   type OwnFood,
@@ -26,9 +28,11 @@ import {
   commitRecipe,
   cookingDates,
   changeLine,
+  stepRequest,
   type RecipeTarget,
 } from '../lib/recipe-edit'
 import { matchesName, stockCatalog } from '../lib/pantry'
+import { post } from './session'
 
 type Line = WrittenRecipe['lines'][number]
 export function Cookbook({ s, edit }: { s: Data; edit: (id?: number) => void }) {
@@ -234,16 +238,21 @@ function Amount({ name, line, update }: { name: string; line: Line; update: (lin
 
 type Props = {
   s: Data
+  ai: boolean
   target: RecipeTarget
   cancel: () => void
   commit: (s: Data, message: string) => boolean
 }
-export function RecipeEditor({ s, target, cancel, commit }: Props) {
+export function RecipeEditor({ s, ai, target, cancel, commit }: Props) {
   const [opening] = useState(s)
   const [draft, set] = useState(() => ({ ...startRecipe(s, target.id), saved: !target.date }))
   const [additions, add] = useState<NonNullable<Data['ownFoods']>>({})
   const [editing, select] = useState<number>()
   const [method, show] = useState(false)
+  const [added, setAdded] = useState<string[]>([])
+  const [suggestion, suggest] = useState<WrittenRecipe['steps']>()
+  const [status, setStatus] = useState<'idle' | 'loading' | 'failed'>('idle')
+  const request = useRef(0)
   const [error, warn] = useState('')
   const root = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -254,17 +263,58 @@ export function RecipeEditor({ s, target, cancel, commit }: Props) {
   const count = dates.length ? details(opening, dates[0]).portionsMain : draft.portions
   const updating = target.id !== undefined && opening.written?.[target.id]?.saved
   const title = target.date ? day(dates[0]) + ' ' + date(dates[0]) : ''
-  const { lines, steps } = draft
+  const { lines } = draft
+  const steps = suggestion ?? draft.steps
+  const offer = ai && target.id !== undefined && added.length > 0 && !suggestion
   const patch = (change: Partial<WrittenRecipe>) => {
     warn('')
+    if (change.steps) {
+      // Manual edits become the new baseline. Undo must never erase them.
+      suggest(undefined)
+      setAdded([])
+      setStatus('idle')
+    }
     set({ ...draft, ...change })
   }
+  function ingredient(index: number, item?: Line, state = local) {
+    const previous = lines[index]
+    warn('')
+    set(changeLine(state, draft, index, item))
+    if (previous && item?.key === previous.key && !!item.optional === !!previous.optional) return
+    // Replacements already update exact names locally. Keep tracking a new
+    // ingredient if it is replaced before the cook moves on to the method.
+    if (!previous || added.includes(previous.key)) {
+      const keep = added.filter((key) => key !== previous?.key)
+      setAdded(item ? [...keep, item.key] : keep)
+    }
+    suggest(undefined)
+  }
+  function stop() {
+    request.current++
+    setStatus('idle')
+  }
   function go(toMethod: boolean) {
+    stop()
     warn('')
     show(toMethod)
     root.current?.closest('dialog')?.scrollTo(0, 0)
   }
-  function next() {
+  async function adapt() {
+    const current = ++request.current
+    setStatus('loading')
+    try {
+      const result = await post(stepRequest(local, draft, added), 'chef')
+      if (current !== request.current) return
+      const updated = writtenRecipe.shape.steps.parse(result.steps)
+      if (updated.length !== draft.steps.length) throw Error()
+      suggest(updated)
+      setStatus('idle')
+    } catch {
+      if (current === request.current) setStatus('failed')
+    }
+  }
+  function next(withAI: boolean) {
+    if (method) return
     if (!draft.title.trim() || /[{}<>]/.test(draft.title))
       return warn('Giv opskriften et navn uden specialtegn.')
     if (!Number.isInteger(draft.portions) || draft.portions < 1 || draft.portions > 100)
@@ -275,6 +325,7 @@ export function RecipeEditor({ s, target, cancel, commit }: Props) {
     const issue = lines.find((l) => !(l.amount > 0) || toBase(l.amount, l.unit)[0] > 100000)
     if (issue) return warn('Tjek mængden af ' + foodFor(local, issue.key)[0] + '.')
     go(true)
+    if (withAI) void adapt()
   }
   function save() {
     if (
@@ -290,7 +341,7 @@ export function RecipeEditor({ s, target, cancel, commit }: Props) {
       return warn('Tjek trinenes overskrifter og timere.')
     if (steps.some((t) => !t.body.trim() || /[{}<>]/.test(t.body)))
       return warn('Udfyld alle trin uden specialtegn, eller fjern tomme trin.')
-    const result = commitRecipe(s, opening, target, draft, additions)
+    const result = commitRecipe(s, opening, target, { ...draft, steps }, additions)
     if ('error' in result) return warn(result.error)
     if (!commit(result.data, draft.saved ? 'Gemt i Egne opskrifter' : 'Middagen er opdateret'))
       warn('Kunne ikke gemme. Tjek opskriften og familiens lagerplads.')
@@ -306,9 +357,7 @@ export function RecipeEditor({ s, target, cancel, commit }: Props) {
         choose={(item, own) => {
           const ownFoods = own ? { ...additions, [item.key]: own } : additions
           add(ownFoods)
-          patch(
-            changeLine({ ...local, ownFoods: { ...local.ownFoods, ...ownFoods } }, draft, index, item),
-          )
+          ingredient(index, item, { ...local, ownFoods: { ...local.ownFoods, ...ownFoods } })
           select(undefined)
           requestAnimationFrame(() =>
             root.current?.querySelector<HTMLInputElement>('[data-line="' + index + '"] input')?.focus(),
@@ -326,8 +375,8 @@ export function RecipeEditor({ s, target, cancel, commit }: Props) {
         <button aria-pressed={!method} onClick={() => go(false)}>
           1 · Ingredienser
         </button>
-        <button aria-pressed={method} onClick={next} disabled={editing !== undefined}>
-          2 · Sådan gør du
+        <button aria-pressed={method} onClick={() => next(offer)} disabled={editing !== undefined}>
+          {offer && !method ? '2 · Trin med AI' : '2 · Sådan gør du'}
         </button>
       </div>
       {dates.length > 0 && (
@@ -401,16 +450,12 @@ export function RecipeEditor({ s, target, cancel, commit }: Props) {
                   </span>
                   <ChevronRight />
                 </button>
-                <Amount
-                  name={name}
-                  line={l}
-                  update={(item) => patch(changeLine(local, draft, i, item))}
-                />
+                <Amount name={name} line={l} update={(item) => ingredient(i, item)} />
                 <button
                   className="icon"
                   aria-label={'Fjern ' + name}
                   onClick={() => {
-                    patch(changeLine(local, draft, i))
+                    ingredient(i)
                     select(undefined)
                   }}
                 >
@@ -427,6 +472,10 @@ export function RecipeEditor({ s, target, cancel, commit }: Props) {
                 </button>
               )}
         </>
+      ) : status === 'loading' ? (
+        <p className="line hint" role="status">
+          <Sparkles /> AI tilpasser trinene til de nye ingredienser …
+        </p>
       ) : (
         <>
           <details className="editSummary">
@@ -453,16 +502,40 @@ export function RecipeEditor({ s, target, cancel, commit }: Props) {
               )
             })}
           </details>
-          <p>
-            {target.id === undefined
-              ? 'Skriv ét trin ad gangen.'
-              : 'Tjek, at alle trin passer til ingredienserne. Ret selv tilberedning og tider.'}{' '}
-            Brug ingrediensnavne, så opskriften kan skaleres.
-          </p>
+          {suggestion ? (
+            <div className="stepAdvice hint">
+              <div className="spread">
+                <b className="line" role="status">
+                  <Sparkles /> Trin tilpasset med AI
+                </b>
+                <button onClick={() => suggest(undefined)}>Fortryd</button>
+              </div>
+              <small>Tjek de markerede trin og tiderne, før du gemmer.</small>
+            </div>
+          ) : status === 'failed' ? (
+            <div className="stepAdvice hint">
+              <span role="alert">AI kunne ikke tilpasse trinene. Du kan selv rette dem her.</span>
+              <button onClick={adapt}>Prøv igen</button>
+            </div>
+          ) : (
+            <p>
+              {target.id === undefined
+                ? 'Skriv ét trin ad gangen.'
+                : 'Tjek, at alle trin passer til ingredienserne. Ret selv tilberedning og tider.'}{' '}
+              Brug ingrediensnavne, så opskriften kan skaleres.
+            </p>
+          )}
           {steps.map((t, i) => (
             <div className="writeStep" key={i}>
               <div className="spread">
-                <b>Trin {i + 1}</b>
+                <b className="line">
+                  Trin {i + 1}
+                  {suggestion && t.body !== draft.steps[i].body && (
+                    <span className="stepUpdated">
+                      <Sparkles /> Tilpasset
+                    </span>
+                  )}
+                </b>
                 {steps.length > 1 && (
                   <button
                     className="icon"
@@ -570,24 +643,45 @@ export function RecipeEditor({ s, target, cancel, commit }: Props) {
         </p>
       )}
       <div className="editFooter">
-        <button className="line" onClick={method ? () => go(false) : cancel}>
+        {offer && !method && (
+          <small>OpenAI bruger rettens navn, tid, portioner, ingredienser og trin.</small>
+        )}
+        <button
+          className="line"
+          onClick={method ? () => go(false) : offer ? () => next(false) : cancel}
+          disabled={offer && editing !== undefined}
+        >
           {method ? (
             <>
               <ChevronLeft />
               Tilbage
             </>
+          ) : offer ? (
+            'Uden AI'
           ) : (
             'Annuller'
           )}
         </button>
-        {method ? (
+        {status === 'loading' ? (
+          <button className="outline" onClick={stop}>
+            Fortsæt uden AI
+          </button>
+        ) : method ? (
           <button className="primary" onClick={save}>
             {target.date ? 'Gem ændringer' : 'Gem opskrift'}
             <Check />
           </button>
         ) : (
-          <button className="primary" disabled={editing !== undefined} onClick={next}>
-            Næste <ArrowRight />
+          <button className="primary" disabled={editing !== undefined} onClick={() => next(offer)}>
+            {offer ? (
+              <>
+                <Sparkles /> Tilpas trin med AI
+              </>
+            ) : (
+              <>
+                Næste <ArrowRight />
+              </>
+            )}
           </button>
         )}
       </div>

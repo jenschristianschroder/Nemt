@@ -1213,6 +1213,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
           {panel === 'editRecipe' && (
             <RecipeEditor
               s={s}
+              ai={base.ai}
               target={target}
               cancel={back}
               commit={(next, message) => {
