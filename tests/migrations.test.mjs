@@ -89,3 +89,59 @@ test('existing dinner access survives upgrades without shopping or reply permiss
     await pg.close()
   }
 })
+test('role preparation preserves legacy links and still accepts old registration and invite SQL', async () => {
+  const pg = new PGlite()
+  const client = {
+    query: (sql, params) => (params || !sql.includes(';') ? pg.query(sql, params) : pg.exec(sql)),
+  }
+  try {
+    const m = (await files()).slice(0, 10)
+    await migrate(client, m.slice(0, 9), [])
+    const data = {
+      people: { b: { type: 'home' } },
+      meals: { day: 1 },
+      calendar: { event: 2 },
+      attendance: { day: { b: 'yes' } },
+      ratings: { 1: { b: 4 } },
+    }
+    const household = async () =>
+      (await pg.query('insert into households(data) values ($1) returning id', [data])).rows[0].id
+    const single = await household(),
+      multi = await household()
+    await pg.query(
+      `insert into accounts(handle,hash,household,person_id,reorders,carryover) values
+      ('solo','hash',$1,'b',true,true), ('first','hash',$2,'b',false,false), ('second','hash',$2,'b',false,false),
+      ('third','hash',$2,'gone',false,false),('fourth','hash',$2,null,false,false)`,
+      [single, multi],
+    )
+    const sql = await (
+      await import('node:fs/promises')
+    ).readFile(new URL('../db/household-audit.sql', import.meta.url), 'utf8')
+    const report = async () => (await pg.query(sql)).rows
+    const expected = [{ household: multi, logins: 4, unassigned: 1, conflicting: 2, invalid: 1 }]
+    assert.deepEqual(await report(), expected)
+    assert.deepEqual(await migrate(client, m, []), ['010_households.sql'])
+    assert.deepEqual(await migrate(client, m, []), [])
+    assert.deepEqual(await report(), expected)
+    assert.deepEqual(
+      (await pg.query('select handle,person_id,reorders,carryover from accounts where is_owner')).rows,
+      [{ handle: 'solo', person_id: 'b', reorders: true, carryover: true }],
+    )
+    await pg.query("insert into invitations values($1,$2,now()+interval '48 hours')", [
+      'legacy',
+      single,
+    ])
+    const redeemed = await pg.query(
+      'delete from invitations where digest=$1 and expires>now() returning household as id',
+      ['legacy'],
+    )
+    await pg.query(
+      'insert into accounts(handle,hash,household) values($1,$2,$3) returning id,household',
+      ['later', 'hash', redeemed.rows[0].id],
+    )
+    await pg.query("update accounts set person_id='b' where handle='later'")
+    assert.deepEqual((await pg.query('select data from households')).rows, [{ data }, { data }])
+  } finally {
+    await pg.close()
+  }
+})
