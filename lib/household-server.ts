@@ -9,6 +9,7 @@ import {
   type ProfileType,
 } from './household'
 import { trackChanges } from './dinner-changes'
+import { refreshReminders } from './reminder-queue'
 import { aiReady, allow, db, fail, hash, json, random } from './server'
 
 type User = { id: string; handle: string; household: string; sessionDigest: string }
@@ -224,6 +225,10 @@ export async function manage(user: User, body: Record<string, unknown>) {
       if (other) await c.query('update accounts set person_id=$2 where id=$1', [other.id, cmd.from])
       // Consent to reply as a person never transfers to a new profile.
       await c.query(
+        'delete from push_devices d using sessions s where d.session_digest=s.digest and s.account=any($1::uuid[])',
+        [other ? [target.id, other.id] : [target.id]],
+      )
+      await c.query(
         `update dinner_access set reply_person=null,reply_digest=null,reply_expires=null
          where account=any($1::uuid[]) and household=$2`,
         [other ? [target.id, other.id] : [target.id], user.household],
@@ -285,6 +290,12 @@ export async function manage(user: User, body: Record<string, unknown>) {
     }
     await c.query('commit')
     committed = true
+    if (
+      (cmd.action === 'preference' && cmd.patch.reminders) ||
+      cmd.action === 'profileType' ||
+      cmd.action === 'remove'
+    )
+      refreshReminders(user.household)
     return snapshot(user.household, user.id, code)
   } catch (e) {
     if ((e as { code: string }).code === '23505')

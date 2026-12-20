@@ -1,6 +1,18 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "regions": ["fra1"],
+  "functions": {
+    "app/api/queues/reminders/route.ts": {
+      "experimentalTriggers": [{ "type": "queue/v2beta", "topic": "nemt-reminders" }]
+    }
+  },
+  "schedules": {
+    "nemt-daily-reminders": {
+      "schedule": "10 4 * * *",
+      "timezone": "Europe/Copenhagen",
+      "topic": "nemt-reminders"
+    }
+  },
   "git": { "deploymentEnabled": false },
   "buildCommand": "node scripts/release.mjs"
 }

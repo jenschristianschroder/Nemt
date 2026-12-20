@@ -76,3 +76,13 @@ where household=$1
 returning id, is_owner;
 -- After verification, commit or roll back the transaction.
 ```
+
+## Personal reminders and Web Push
+
+Migration 013 adds server-only tables for the application key pair, current devices and pending jobs. The server generates one VAPID pair per database at first use with `web-push`. The unique singleton row resolves concurrent first launches. Treat the database and backups as sensitive. The public key goes to the requesting browser only. Never copy production keys, sessions or subscriptions into previews. Losing the signing key requires re-enrolling browsers. The VAPID contact URL is the Nemt production origin.
+
+The production deployment registers the private `queue/v2beta` consumer and a daily Vercel Schedule in `vercel.json`. The schedule publishes to `nemt-reminders` around 04:10 Europe/Copenhagen. The Hobby scheduling window is adequate for refreshing the next few days. Individual wake-ups use delayed queue messages with a longer retention interval. New subscriptions, preference updates, household edits and confirmed Dot replies also refresh the queue after commit. No scheduled GitHub Actions job is involved. Monitor [queue operations](https://vercel.com/docs/queues/pricing), function usage and Neon compute on their respective plans.
+
+A queue message identifies a random job. When due, the worker verifies session, membership, profile, preferences, current events and quiet hours. Duplicate deliveries serialize on the job row. Push errors retry with backoff, with a five-attempt limit. Responses 404 and 410 retire obsolete subscriptions. The service worker fetches details through the signed-in session. An offline or changed browser receives generic wording if already-sent push reaches it. Taps open the dated meal or shopping list. The delivery time is best effort.
+
+Push is disabled on preview deployments. After production rollout, use a consenting test device to check **Send testnotifikation** and a scheduled reminder with Nemt closed. Confirm that tapping opens the relevant plan, then check opt-out. A successful queue submission only confirms the service accepted the job.

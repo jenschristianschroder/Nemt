@@ -24,6 +24,9 @@ export function notifyTabs() {
   try {
     localStorage.setItem(authChange, crypto.randomUUID())
   } catch {}
+  try {
+    navigator.serviceWorker?.controller?.postMessage('clear-notifications')
+  } catch {}
 }
 
 export function Setup() {

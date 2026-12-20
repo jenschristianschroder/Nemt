@@ -1,5 +1,6 @@
 import { same } from '../lib/sync'
 import { DotSettings } from './dot'
+import { ReminderSettings } from './reminders'
 import { ProfileActions } from './profile-actions'
 import { PasswordSettings } from './password'
 import { useEffect, useState } from 'react'
@@ -15,6 +16,7 @@ import {
   UserRound,
   Check,
   ShieldCheck,
+  Bell,
   KeyRound,
 } from 'lucide-react'
 import {
@@ -147,6 +149,7 @@ export function AccountAvatar({
 const pages = [
   ['profile', 'Min profil', UserRound],
   ['personal', 'Mine indstillinger', SlidersHorizontal],
+  ['reminders', 'Påmindelser', Bell],
   ['house', 'Husstandens indstillinger', House],
   ['members', 'Medlemmer og gæster', Users],
   ['connections', 'Forbindelser', Link2],
@@ -310,7 +313,11 @@ export function Settings({
   )
   const member = members.find((m) => m.id === id)
   const back =
-    page === 'member' || page === 'invite' || page === 'edit' || page === 'person' ? 'members' : 'menu'
+    page === 'reminders'
+      ? 'personal'
+      : page === 'member' || page === 'invite' || page === 'edit' || page === 'person'
+        ? 'members'
+        : 'menu'
   function go(next: Page, key = '') {
     show(next)
     select(key)
@@ -445,7 +452,11 @@ export function Settings({
       {page !== 'menu' && (
         <button className="line planLink" onClick={() => go(back)}>
           <ChevronLeft />
-          {back === 'menu' ? 'Tilbage' : 'Medlemmer og gæster'}
+          {back === 'menu'
+            ? 'Tilbage'
+            : back === 'personal'
+              ? 'Mine indstillinger'
+              : 'Medlemmer og gæster'}
         </button>
       )}
       {page !== 'menu' && (
@@ -481,16 +492,18 @@ export function Settings({
               Vælg husstandens første ejer
             </button>
           )}
-          {pages.map(([key, title, Icon]) => (
-            <button key={key} className="row wide" onClick={() => go(key)}>
-              <Icon />
-              <span className="grow">
-                {title}
-                {key === 'profile' && !me && <small>Intet navn tilknyttet</small>}
-              </span>
-              <ChevronRight />
-            </button>
-          ))}
+          {pages
+            .filter(([key]) => key !== 'reminders')
+            .map(([key, title, Icon]) => (
+              <button key={key} className="row wide" onClick={() => go(key)}>
+                <Icon />
+                <span className="grow">
+                  {title}
+                  {key === 'profile' && !me && <small>Intet navn tilknyttet</small>}
+                </span>
+                <ChevronRight />
+              </button>
+            ))}
           <button
             className="line planLink signOut"
             disabled={busy}
@@ -524,8 +537,20 @@ export function Settings({
           )}
         </>
       )}
+      {page === 'reminders' && (
+        <ReminderSettings
+          family={family}
+          busy={busy}
+          update={(reminders) => preference({ reminders })}
+        />
+      )}
       {page === 'personal' && (
         <>
+          <button className="row wide" onClick={() => go('reminders')}>
+            <Bell />
+            <span className="grow">Påmindelser</span>
+            <ChevronRight />
+          </button>
           <label>
             Udseende på denne enhed
             <select
