@@ -11,7 +11,7 @@ import {
 import { trackChanges } from './dinner-changes'
 import { aiReady, allow, db, fail, hash, json, random } from './server'
 
-type User = { id: string; handle: string; household: string }
+type User = { id: string; handle: string; household: string; sessionDigest: string }
 type Connection = Pick<PoolClient, 'query'>
 export async function snapshot(household: string, account: string, code?: string) {
   const {
@@ -19,6 +19,7 @@ export async function snapshot(household: string, account: string, code?: string
   } = await db.query(
     `select h.id,h.data,h.version,a.membership_id as "membershipId",a.id as "accountId",a.handle,a.is_owner as owner,
       a.person_id as "personId",a.reorders,a.carryover,a.preferences,a.owner_vote as "ownerVote",
+      a.recovery_digest is not null as "recoveryEnabled",
       (select json_agg(json_build_object(
         'id',m.id,'personId',m.person_id,'owner',m.is_owner,
         'handle',case when a.is_owner or m.id=a.id or not exists
@@ -236,11 +237,15 @@ export async function manage(user: User, body: Record<string, unknown>) {
       await c.query('delete from invitations where household=$1 and expires<=now()', [user.household])
       if (cmd.action === 'invite') {
         code = random()
-        await c.query(
+        // A reset may have revoked this session while we waited for the household lock.
+        const issued = await c.query(
           `insert into invitations(digest,household,expires,issuer,person_id,is_owner)
-            values($1,$2,now()+interval '48 hours',$3,$4,$5)`,
-          [hash(code), user.household, user.id, cmd.personId, false],
+            select $1,a.household,now()+interval '48 hours',a.id,$4,false
+            from accounts a join sessions s on s.account=a.id
+            where a.household=$2 and a.id=$3 and s.digest=$5 and s.expires>now() for share of a,s`,
+          [hash(code), user.household, user.id, cmd.personId, user.sessionDigest],
         )
+        if (!issued.rowCount) return fail('Log ind igen.', 401)
       } else {
         if (target.personId) return fail('Login har allerede en profil.', 409)
         if (

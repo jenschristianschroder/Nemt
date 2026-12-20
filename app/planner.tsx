@@ -132,7 +132,7 @@ type Panel =
 const tabs = ['I aften', 'Madplan', 'Indkøb', 'Familie']
 export default function App({ expiresAt }: { expiresAt: number }) {
   const family = useFamily(expiresAt)
-  if (family.locked) return <SignIn expired />
+  if (family.locked) return <SignIn expired passwordChanged={family.passwordChanged} />
   if (!family.local && family.status) return <SignIn unavailable />
   return family.local ? (
     <Planner family={family} />

@@ -245,7 +245,12 @@ test('legacy households retain unambiguous links without guessing which login ow
         insert into accounts(handle,hash,household) select 'newsolo','hash',id from h;
       insert into accounts(handle,hash,household) select 'later','hash',household from accounts where handle='only';
     `)
-    assert.deepEqual(await migrate(client, m, []), ['011_activate_households.sql'])
+    assert.deepEqual(await migrate(client, m.slice(0, 11), []), ['011_activate_households.sql'])
+    assert.deepEqual(await migrate(client, m, []), ['012_password_recovery.sql'])
+    assert.equal(
+      (await pg.query('select * from accounts where recovery_digest is not null')).rows.length,
+      0,
+    )
     assert.deepEqual(await migrate(client, m, []), [])
     assert.deepEqual(
       (await pg.query('select handle,is_owner,person_id from accounts order by handle')).rows,

@@ -21,7 +21,7 @@ export async function identity() {
   if (!token || !process.env.DATABASE_URL) return
   return (
     await db.query(
-      `select a.id,a.household,a.handle,s.expires,
+      `select a.id,a.household,a.handle,s.expires,s.digest as "sessionDigest",
        coalesce((h.data->'settings'->>'allowAI')::boolean,true) as ai,
        coalesce((h.data->'settings'->>'allowConnections')::boolean,true) as connections
        from sessions s join accounts a on a.id=s.account join households h on a.household=h.id
@@ -33,6 +33,7 @@ export async function identity() {
         id: string
         household: string
         handle: string
+        sessionDigest: string
         expires: Date
         ai: boolean
         connections: boolean

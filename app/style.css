@@ -1628,6 +1628,40 @@ dialog:has(.mealPlanner) {
 .accountBody form p.warn {
   margin: 16px 0 0;
 }
+.accountBody .forgotPassword {
+  display: block;
+  margin: 10px auto 0;
+  min-height: 44px;
+}
+.passwordHelp {
+  margin-top: 20px;
+  font-size: 0.92rem;
+}
+.accountBody .passwordNote,
+.passwordSettings .passwordNote {
+  margin: 16px 0 0;
+  font-size: 0.9rem;
+  color: var(--soft);
+}
+.passwordSettings {
+  overflow-wrap: anywhere;
+}
+.passwordSettings .primary {
+  margin-top: 16px;
+}
+.recoveryCode {
+  display: block;
+  padding: 18px;
+  margin-bottom: 12px;
+  border-radius: 16px;
+  background: var(--pale);
+  font-size: 1.08rem;
+  line-height: 1.65;
+  text-align: center;
+  text-wrap: balance;
+  user-select: all;
+  -webkit-user-select: all;
+}
 .accountSwitch {
   margin-top: 18px;
   text-align: center;
