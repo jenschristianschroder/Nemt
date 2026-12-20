@@ -21,10 +21,23 @@ export async function identity() {
   if (!token || !process.env.DATABASE_URL) return
   return (
     await db.query(
-      'select a.id,a.household,a.handle,s.expires from sessions s join accounts a on a.id=s.account where s.digest=$1 and s.expires>now()',
+      `select a.id,a.household,a.handle,s.expires,
+       coalesce((h.data->'settings'->>'allowAI')::boolean,true) as ai,
+       coalesce((h.data->'settings'->>'allowConnections')::boolean,true) as connections
+       from sessions s join accounts a on a.id=s.account join households h on a.household=h.id
+       where s.digest=$1 and s.expires>now()`,
       [hash(token)],
     )
-  ).rows[0] as { id: string; household: string; handle: string; expires: Date } | undefined
+  ).rows[0] as
+    | {
+        id: string
+        household: string
+        handle: string
+        expires: Date
+        ai: boolean
+        connections: boolean
+      }
+    | undefined
 }
 export function trusted(r: Request, maxBytes = 600000) {
   const origin = r.headers.get('origin')

@@ -14,7 +14,7 @@ import { db, hash, json, random } from '../../../lib/server'
 
 const bad = (error: string, status = 400) => json({ error }, status)
 const membership = `and resource=$2 and expires>now()
-  and exists(select 1 from accounts a where a.id=k.account and a.household=k.household)`
+  and exists(select 1 from accounts a join households h on h.id=a.household where h.data->'settings'->>'allowConnections' is distinct from 'false' and a.id=k.account and a.household=k.household)`
 
 export async function POST(request: Request) {
   try {

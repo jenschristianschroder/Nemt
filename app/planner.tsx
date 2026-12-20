@@ -79,6 +79,7 @@ import {
 import { Sheet, Avatar, tick, Notices, WeekNav, Num, Question } from './ui'
 import { SignIn } from './sign-in'
 import { useFamily } from './session'
+import { canEditProfile } from '../lib/household'
 import { AccountAvatar, Settings, ProfileForm } from './settings'
 import { Proposal } from './planning'
 import {
@@ -146,6 +147,17 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
     base.personId && s.people[base.personId] && s.people[base.personId].type !== 'once'
       ? base.personId
       : ''
+  const ai = base.aiConfigured && s.settings.allowAI !== false
+  const personal = base.preferences.favourites || {}
+  async function togglePrivate(id: number) {
+    try {
+      const enabled = !personal[id]
+      await family.manage({ action: 'favourite', recipe: id, enabled })
+      tell(enabled ? 'Gemt i Mine favoritter' : 'Fjernet fra Mine favoritter')
+    } catch {
+      tell('Kunne ikke gemme din favorit. Prøv igen.')
+    }
+  }
   const [calendarFilter, filterCalendar] = useState('')
   const [target, setTarget] = useState<RecipeTarget>({})
   useEffect(() => filterCalendar(''), [me])
@@ -184,6 +196,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
     r = recipeFor(s, m.recipe),
     info = details(s, d, m),
     fav = s.likes[m.recipe],
+    privateFavourite = !!personal[m.recipe],
     conflicts = restrictions(s, m).blocks,
     dates = week(w)
   const baseline = useRef<Meal | undefined>(undefined)
@@ -275,7 +288,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
   }
   function toggle() {
     save(favouriteRecipe(s, m.recipe))
-    tell(fav ? 'Fjernet fra favoritter' : 'Gemt som favorit · Lav igen')
+    tell(fav ? 'Fjernet fra familiens favoritter' : 'Gemt i familiens favoritter')
   }
   function start() {
     if (!s.meals[d]) return
@@ -498,6 +511,15 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
         <h1>{d === now ? 'I aften' : day(d)}</h1>
         {dateNav}
       </div>
+      {!base.members.some((m) => m.owner) && (
+        <button className="line wide profilePrompt" onClick={() => open('settings')}>
+          <Users />
+          <span className="grow">
+            {base.ownerVote ? 'Se familiens valg af ejer' : 'Vælg husstandens første ejer'}
+          </span>
+          <ChevronRight />
+        </button>
+      )}
       <DinnerAlerts
         s={s}
         d={d}
@@ -533,7 +555,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
               <button
                 className={'heart icon ' + (fav ? 'fav' : '')}
                 aria-pressed={!!fav}
-                title="Lav igen"
+                title="Familiens favoritter"
                 onClick={toggle}
               >
                 <Heart fill={fav ? 'currentColor' : 'none'} />
@@ -602,10 +624,12 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
         <ListChecks /> Ugens forberedelse <span className="grow" />
         <ChevronRight />
       </button>
-      <button className="row wide" onClick={() => open('suggest')}>
-        <Plus /> Foreslå en ret <span className="grow" />
-        <ChevronRight />
-      </button>
+      {(base.owner || me) && (
+        <button className="row wide" onClick={() => open('suggest')}>
+          <Plus /> Foreslå en ret <span className="grow" />
+          <ChevronRight />
+        </button>
+      )}
       {Object.entries(s.suggest).map(
         ([k, v]) =>
           v && (
@@ -788,16 +812,18 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
                 </span>
                 {tick(yes, true)}
               </button>
-              <button
-                className="icon"
-                title="Redigér profil"
-                onClick={() => {
-                  edit(id)
-                  open('add')
-                }}
-              >
-                <Pencil size={16} />
-              </button>
+              {(canEditProfile(base, id) || !!guestDraft[id]) && (
+                <button
+                  className="icon"
+                  title="Redigér profil"
+                  onClick={() => {
+                    edit(id)
+                    open('add')
+                  }}
+                >
+                  <Pencil size={16} />
+                </button>
+              )}
             </div>
           )
         })}
@@ -844,7 +870,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
               ? 'Tomt felt bruger familiens spisetid kl. ' +
                 s.settings.dinnerTime.replace(':', '.') +
                 '.'
-              : 'Vælg familiens faste spisetid under Husstand og gæster.'}
+              : 'Vælg familiens faste spisetid under Husstandens indstillinger.'}
           </small>
         </label>
       )}
@@ -919,7 +945,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
             <BookOpen />
             Vis opskrift
           </button>
-          {base.ai && <Question data={s} m={m} />}
+          {ai && <Question data={s} m={m} />}
         </div>
       </div>
       <div className="actions guideActions">
@@ -959,7 +985,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
     plan: 'Planlæg aftensmad',
     prep: 'Ugens forberedelse',
     extras: 'Tilvalg til retten',
-    settings: 'Husstand og gæster',
+    settings: 'Indstillinger',
     suggest: 'Foreslå en ret',
     done: 'Velbekomme!',
   }
@@ -985,11 +1011,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
                 </button>
               ))}
             </nav>
-            <button
-              className="profile"
-              aria-label="Husstand og gæster"
-              onClick={() => open('settings')}
-            >
+            <button className="profile" aria-label="Indstillinger" onClick={() => open('settings')}>
               <AccountAvatar handle={base.handle} id={base.personId} people={s.people} />
               <span className="accountName">
                 {(base.personId && s.people[base.personId]?.name) || base.handle}
@@ -1041,23 +1063,29 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
               setWeek={setWeek}
               save={save}
               plan={() => open('plan')}
-              ai={base.ai}
+              ai={ai}
               tell={tell}
             />
           ) : (
             <Shop
+              key={base.accountId}
+              accountId={base.accountId}
+              preferences={base.preferences}
+              dismiss={async (key, last) => {
+                await family.manage({ action: 'preference', patch: { dismissed: { [key]: last } } })
+              }}
               reorders={!!base.reorders}
               setReorders={(value) => family.setShoppingPreference('reorders', value)}
               carryover={!!base.carryover}
               setCarryover={(value) => family.setShoppingPreference('carryover', value)}
-              ai={base.ai}
+              ai={ai}
               trip={trip}
               selectTrip={selectTrip}
               s={s}
               w={w}
               setWeek={setWeek}
               save={save}
-              online
+              online={s.settings.allowConnections !== false}
               tell={tell}
             />
           )}
@@ -1121,6 +1149,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
           {panel === 'guest' && guestSheet}
           {panel === 'add' && (
             <ProfileForm
+              owner={base.owner}
               initial={guestState.people[person] || profile('', 'once')}
               submit={(p) => {
                 const key = person || uid()
@@ -1191,7 +1220,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
                 </span>
                 <ChevronRight />
               </button>
-              {base.ai && (
+              {ai && (
                 <button className="row wide bookEntry" onClick={() => open('aiRecipe')}>
                   <Sparkles />
                   <span className="grow">
@@ -1213,7 +1242,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
           {panel === 'editRecipe' && (
             <RecipeEditor
               s={s}
-              ai={base.ai}
+              ai={ai}
               target={target}
               cancel={back}
               commit={(next, message) => {
@@ -1225,7 +1254,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
               }}
             />
           )}
-          {panel === 'aiRecipe' && base.ai && (
+          {panel === 'aiRecipe' && ai && (
             <NewRecipe
               s={s}
               d={now}
@@ -1249,10 +1278,12 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
           {panel === 'exchange' && <ExchangePicker s={s} from={d} exchange={exchange} />}
           {panel === 'swap' && (
             <RecipePicker
+              personal={personal}
+              togglePrivate={togglePrivate}
               s={s}
               meal={m}
               d={d}
-              ai={base.ai}
+              ai={ai}
               exclude={!!s.meals[d]}
               like={(id) => save({ ...s, likes: { ...s.likes, [id]: !s.likes[id] } })}
               choose={(id, recipe, like) => {
@@ -1314,10 +1345,20 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
               >
                 Læs om sikker opbevaring (engelsk)
               </a>
-              {base.ai && <Question data={s} m={m} />}
-              <button className="outline wide" onClick={toggle}>
+              {ai && <Question data={s} m={m} />}
+              {(!s.written?.[m.recipe] || s.written[m.recipe].saved) && (
+                <button
+                  className="outline wide"
+                  aria-pressed={privateFavourite}
+                  onClick={() => togglePrivate(m.recipe)}
+                >
+                  <Heart fill={privateFavourite ? 'currentColor' : 'none'} />
+                  {privateFavourite ? 'Fjern fra Mine favoritter' : 'Gem i Mine favoritter'}
+                </button>
+              )}
+              <button className="row wide" onClick={toggle}>
                 <Heart fill={fav ? 'currentColor' : 'none'} />
-                {fav ? 'Fjern fra favoritter' : 'Lav igen'}
+                {fav ? 'Fjern fra familiens favoritter' : 'Gem i familiens favoritter'}
               </button>
               {!cooking && !conflicts.length && startBtn}
             </>
@@ -1336,15 +1377,18 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
                 }
                 if (change(v)) back()
               }}
-              ai={base.ai}
+              ai={ai}
             />
           )}
           {panel === 'plan' && (
             <Proposal
+              owner={base.owner}
+              personal={personal}
+              togglePrivate={togglePrivate}
               s={s}
               w={w}
               now={now}
-              ai={base.ai}
+              ai={ai}
               commit={(v, start, end) => {
                 if (save(v)) {
                   setTab(1)
@@ -1368,17 +1412,19 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
               <p>Ingen middage planlagt i denne uge.</p>
             ))}
           {panel === 'suggest' &&
-            residents(s).map((k) => (
-              <label key={k}>
-                {s.people[k].name}
-                <input
-                  maxLength={90}
-                  placeholder="Skriv dit forslag"
-                  value={s.suggest[k] || ''}
-                  onChange={(e) => save({ ...s, suggest: { ...s.suggest, [k]: e.target.value } })}
-                />
-              </label>
-            ))}
+            residents(s)
+              .filter((k) => canEditProfile(base, k))
+              .map((k) => (
+                <label key={k}>
+                  {s.people[k].name}
+                  <input
+                    maxLength={90}
+                    placeholder="Skriv dit forslag"
+                    value={s.suggest[k] || ''}
+                    onChange={(e) => save({ ...s, suggest: { ...s.suggest, [k]: e.target.value } })}
+                  />
+                </label>
+              ))}
           {panel === 'done' && (
             <>
               {rating}

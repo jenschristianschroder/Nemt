@@ -97,7 +97,8 @@ export function DinnerConsent({
               </label>
             ) : (
               <small>
-                Vil du svare via ChatGPT eller Dot? Vælg først din profil i Nemt, og forbind igen.
+                Vil du svare via ChatGPT eller Dot? Få først en ejer til at tilknytte din profil i Nemt,
+                og forbind igen.
               </small>
             ))}
           {write && (
@@ -119,7 +120,7 @@ export function DinnerConsent({
           )}
           <p>
             Adgangen gælder i {offline ? '90 dage' : 'én time'} og erstatter en tidligere forbindelse.
-            Du kan afbryde den under Husstand og gæster.
+            Du kan afbryde den under Indstillinger → Forbindelser.
           </p>
           <small>
             Din Dot kan selv slå op og huske tidligere svar, også efter du afbryder forbindelsen.

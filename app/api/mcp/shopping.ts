@@ -48,7 +48,7 @@ async function apply(
    case when k.shopping_write then h.data end as data
    from dinner_access k join accounts a on a.id=k.account and a.household=k.household
    join households h on h.id=k.household
-   where k.digest=$1 and k.resource=$2 and k.code_challenge is null
+   where h.data->'settings'->>'allowConnections' is distinct from 'false' and k.digest=$1 and k.resource=$2 and k.code_challenge is null
    and k.expires>clock_timestamp() and k.access_expires>clock_timestamp()
    for update of k,a,h`,
     [digest, origin + '/api/mcp'],

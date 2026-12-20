@@ -167,7 +167,7 @@ export function ActivityEditor({
             disabled={!guest.trim()}
             onClick={() => {
               const id = uid()
-              stage({ ...guests, [id]: profile(guest.trim()) })
+              stage({ ...guests, [id]: profile(guest.trim(), 'once') })
               name('')
               adding(false)
               patch({ people: [...a.people, id], dinner: 'home' })

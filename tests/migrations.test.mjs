@@ -145,3 +145,55 @@ test('role preparation preserves legacy links and still accepts old registration
     await pg.close()
   }
 })
+
+test('legacy households retain unambiguous links without guessing which login owns a shared household', async () => {
+  const pg = new PGlite()
+  const client = {
+    query: (sql, params) => (params || !sql.includes(';') ? pg.query(sql, params) : pg.exec(sql)),
+  }
+  try {
+    const m = await files()
+    await migrate(client, m.slice(0, 9), [])
+    await pg.exec(`
+      insert into households(data) values ('{"people":{"a":{"type":"home"},"b":{"type":"home"}}}');
+      insert into accounts(handle,hash,household,person_id) select x.handle,'hash',h.id,x.p from households h,
+        (values('one','a'),('two','a'),('three','b')) x(handle,p);
+      insert into invitations select 'old',id,now()+interval '1 day' from households;
+      insert into dinner_access(account,household,digest,expires,reply_person) select id,household,handle,now()+interval '1 day',person_id from accounts;
+      with single as (insert into households(data) values('{}') returning id)
+        insert into accounts(handle,hash,household) select 'only','hash',id from single;
+    `)
+    assert.deepEqual(await migrate(client, m.slice(0, 10), []), ['010_households.sql'])
+    // The old application can add a second login between releases.
+    await pg.exec(`
+      with h as (insert into households(data) values ('{}') returning id)
+        insert into accounts(handle,hash,household) select 'newsolo','hash',id from h;
+      insert into accounts(handle,hash,household) select 'later','hash',household from accounts where handle='only';
+    `)
+    assert.deepEqual(await migrate(client, m, []), ['011_activate_households.sql'])
+    assert.deepEqual(await migrate(client, m, []), [])
+    assert.deepEqual(
+      (await pg.query('select handle,is_owner,person_id from accounts order by handle')).rows,
+      [
+        { handle: 'later', is_owner: false, person_id: null },
+        { handle: 'newsolo', is_owner: true, person_id: null },
+        { handle: 'one', is_owner: false, person_id: null },
+        { handle: 'only', is_owner: false, person_id: null },
+        { handle: 'three', is_owner: false, person_id: 'b' },
+        { handle: 'two', is_owner: false, person_id: null },
+      ],
+    )
+    assert.deepEqual(
+      (await pg.query('select digest,reply_person from dinner_access order by digest')).rows,
+      [
+        { digest: 'one', reply_person: null },
+        { digest: 'three', reply_person: 'b' },
+        { digest: 'two', reply_person: null },
+      ],
+    )
+    assert.equal((await pg.query('select * from invitations')).rows.length, 0)
+    await assert.rejects(pg.query("update accounts set person_id='b' where handle='one'"), /unique/)
+  } finally {
+    await pg.close()
+  }
+})

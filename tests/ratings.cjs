@@ -1,3 +1,4 @@
+const { inviteFor } = require('./account.cjs')
 const { chromium, webkit, devices } = require('playwright')
 const { register } = require('./account.cjs')
 const assert = require('node:assert/strict')
@@ -49,20 +50,15 @@ const kit = process.argv[2] === 'webkit'
     p.setDefaultTimeout(9500)
     await p.goto(origin)
     await register(p, invite)
-    await click(p, 'Se opskrift')
-    await p.getByText('Vælg din profil for at vurdere retten').waitFor()
-    await click(p, 'Luk')
-    await click(p, 'Vælg din profil for at svare')
-    await p.getByLabel('Min profil', { exact: true }).selectOption(id)
-    await p.waitForFunction((k) => JSON.parse(localStorage['nemt-v1']).base.personId === k, id)
+    await click(p, 'Indstillinger')
+    assert.equal((await get(p)).personId, id)
     return p
   }
   const up = 'Jeg kan lide retten',
     down = 'Retten er ikke noget for mig'
   try {
     const a = await account('a')
-    await click(a, 'Invitér til husstanden')
-    const m = await account('b', await a.locator('[readonly]').inputValue())
+    const m = await account('b', await inviteFor(a))
     for (const p of [a, m]) {
       await click(p, 'Luk')
       await click(p, 'Se opskrift')

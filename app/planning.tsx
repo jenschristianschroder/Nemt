@@ -25,6 +25,7 @@ import {
   monday,
   plus,
   profile,
+  planningGoals,
   rejected,
   recipeFor,
   residents,
@@ -70,6 +71,7 @@ function Faces({ people, selected }: { people: Data['people']; selected: string[
 }
 
 function DinerPicker({
+  owner,
   s,
   selected,
   bulk,
@@ -78,6 +80,7 @@ function DinerPicker({
   add,
 }: {
   s: Data
+  owner: boolean
   selected: string[]
   bulk: boolean
   done: (people: string[]) => void
@@ -98,6 +101,7 @@ function DinerPicker({
             Tilbage til deltagere
           </button>
           <ProfileForm
+            owner={owner}
             initial={profile('', 'once')}
             submit={(person) => {
               const key = uid()
@@ -159,12 +163,18 @@ function DinerPicker({
 }
 
 export function Proposal({
+  owner,
+  personal,
+  togglePrivate,
   s: live,
   w,
   now,
   ai,
   commit,
 }: {
+  owner: boolean
+  personal: Record<string, true>
+  togglePrivate: (id: number) => void
   s: Data
   w: string
   now: string
@@ -182,7 +192,7 @@ export function Proposal({
   const [editing, edit] = useState('')
   const [review, setReview] = useState(false)
   const [pair, setPair] = useState<ReturnType<typeof leftoverOption>>()
-  const [goal, choose] = useState('Lidt af hvert')
+  const [goal, choose] = useState<string>(initial.settings.goal || planningGoals[0])
   const [note, setNote] = useState('')
   const [msg, say] = useState('')
   const [busy, wait] = useState(false)
@@ -287,6 +297,7 @@ export function Proposal({
     const bulk = target === 'all'
     return (
       <DinerPicker
+        owner={owner}
         key={target}
         s={s}
         bulk={bulk}
@@ -404,6 +415,8 @@ export function Proposal({
           Tilbage til madplan
         </button>
         <RecipePicker
+          personal={personal}
+          togglePrivate={togglePrivate}
           s={{ ...s, meals: menu }}
           meal={meal}
           d={picking}
@@ -753,14 +766,7 @@ export function Proposal({
                   update(propose(s, shown, e.target.value, true))
                 }}
               >
-                {[
-                  'Lidt af hvert',
-                  'Mindre forberedelse',
-                  'Gør det billigere',
-                  'Brug det, vi har',
-                  'Lav energi',
-                  'Gentag sidste uge',
-                ].map((t) => (
+                {[...planningGoals, 'Gentag sidste uge'].map((t) => (
                   <option
                     disabled={t === 'Gentag sidste uge' && !included.some((d) => s.meals[plus(d, -7)])}
                     key={t}

@@ -139,7 +139,10 @@ const kit = process.argv[2] === 'webkit'
     assert.equal(await p.locator('.tripNav').count(), 1)
     console.log('Selection, cancellation, visibility, combined packs, persistence and undo passed')
     const invite = await (
-      await p.request.post(origin + '/api/family', { headers: { origin }, data: { action: 'invite' } })
+      await p.request.post(origin + '/api/family', {
+        headers: { origin },
+        data: { action: 'invite', personId: 'b', owner: false, handle: row.handle },
+      })
     ).json()
     const member = await b.newPage()
     member.setDefaultTimeout(9500)

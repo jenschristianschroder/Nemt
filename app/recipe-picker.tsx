@@ -379,6 +379,8 @@ export function NewRecipe({ s, meal, d, choose, saveOnly = false }: Props & { sa
 }
 
 export function RecipePicker({
+  personal,
+  togglePrivate,
   s,
   meal,
   d,
@@ -390,11 +392,14 @@ export function RecipePicker({
   used = [],
 }: Props & {
   ai: boolean
+  personal: Record<string, true>
+  togglePrivate: (id: number) => void
   like: (id: number) => void
   favourites?: boolean
   exclude?: boolean
   used?: number[]
 }) {
+  const [mine, scope] = useState(false)
   const [tab, show] = useState(favourites ? 1 : 0)
   const [offset, more] = useState(0),
     [term, search] = useState('')
@@ -403,10 +408,12 @@ export function RecipePicker({
       (!exclude || id !== meal.recipe) &&
       (!meal.party || elapsed(s, { ...meal, recipe: id }) <= meal.party.allow),
   )
+  const privateList = tab === 1 && mine
+  const hearts = privateList ? personal : s.likes
   const options = available.filter((id) => {
     const r = recipeFor(s, id)
     return (
-      (tab !== 1 || s.likes[id]) &&
+      (tab !== 1 || hearts[id] || (mine && !!term.trim())) &&
       [r.title, ...Object.keys(r.ingredients).map((k) => foodFor(s, k)[0])]
         .join(' ')
         .toLowerCase()
@@ -443,6 +450,22 @@ export function RecipePicker({
         )
       ) : (
         <>
+          {tab === 1 && (
+            <label>
+              Vis favoritter
+              <select
+                value={mine ? 'personal' : 'family'}
+                onChange={(e) => {
+                  scope(e.target.value === 'personal')
+                  search('')
+                }}
+              >
+                <option value="family">Familiens favoritter</option>
+                <option value="personal">Mine favoritter</option>
+              </select>
+              {mine && <small>Søg i alle retter, og tryk på hjertet for at gemme til dig selv.</small>}
+            </label>
+          )}
           <input
             aria-label="Søg efter ret eller råvare"
             placeholder="Søg efter ret eller råvare"
@@ -472,11 +495,11 @@ export function RecipePicker({
                 </button>
                 <button
                   className="icon"
-                  aria-pressed={!!s.likes[id]}
-                  aria-label={(s.likes[id] ? 'Fjern favorit ' : 'Gem favorit ') + r.title}
-                  onClick={() => like(id)}
+                  aria-pressed={!!hearts[id]}
+                  aria-label={(hearts[id] ? 'Fjern favorit ' : 'Gem favorit ') + r.title}
+                  onClick={() => (privateList ? togglePrivate(id) : like(id))}
                 >
-                  <Heart fill={s.likes[id] ? 'currentColor' : 'none'} />
+                  <Heart fill={hearts[id] ? 'currentColor' : 'none'} />
                 </button>
               </div>
             )
@@ -485,9 +508,11 @@ export function RecipePicker({
             <p>
               {term
                 ? 'Ingen passende retter. Prøv en anden søgning.'
-                : tab === 1
-                  ? 'Ingen andre favoritter passer til denne middag. Tryk på hjertet ved et forslag for at gemme det.'
-                  : 'Ingen andre retter passer. Tjek profiler og tilvalg.'}
+                : privateList
+                  ? 'Søg efter en ret for at gemme din egen favorit.'
+                  : tab === 1
+                    ? 'Ingen andre favoritter passer til denne middag. Tryk på hjertet ved et forslag for at gemme det.'
+                    : 'Ingen andre retter passer. Tjek profiler og tilvalg.'}
             </p>
           )}
           {tab === 0 && !term && options.length > 3 && (

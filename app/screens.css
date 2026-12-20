@@ -1766,3 +1766,45 @@
 .carryReview .planFooter small {
   text-align: center;
 }
+.accountSettings fieldset {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  border: 0;
+}
+.accountSettings h3 {
+  font-size: 1.12rem;
+  margin: 20px 0 6px;
+}
+.accountSettings .row {
+  text-align: left;
+  min-height: 58px;
+}
+.accountSettings .row:disabled {
+  opacity: 1;
+  font-weight: 500;
+}
+.accountSettings .row > svg:last-child {
+  color: var(--soft);
+  width: 18px;
+}
+.accountSettings .accountCardRow,
+.accountSettings .firstOwner {
+  padding: 16px;
+  background: var(--pale);
+  border-radius: 16px;
+  margin: 4px 0 12px;
+}
+.accountSettings .firstOwner p {
+  margin-bottom: 0;
+}
+.accountSettings .danger {
+  color: var(--alert);
+}
+.accountSettings .signOut {
+  margin-top: 16px;
+  min-height: 44px;
+}
+.accountSettings .hint p {
+  margin: 0;
+}

@@ -32,7 +32,7 @@ async function apply(
         k.expires,k.access_expires
       from dinner_access k join accounts a on a.id=k.account and a.household=k.household
       join households h on h.id=k.household
-      where k.digest=$1 and k.resource=$2 and k.code_challenge is null
+      where h.data->'settings'->>'allowConnections' is distinct from 'false' and k.digest=$1 and k.resource=$2 and k.code_challenge is null
       for update of k,a,h
     ) select *,greatest(clock_timestamp(),updated_at) + interval '1 millisecond' as stamp
       from locked where expires>clock_timestamp() and access_expires>clock_timestamp()`,
