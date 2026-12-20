@@ -51,6 +51,7 @@ export function reconcile(base: Data, local: Data, remote: Data) {
           'calendar',
           'purchasedFor',
           'pantryLabels',
+          'carry',
           'purchaseLog',
           'dismissed',
         ] as const

@@ -32,7 +32,7 @@ import { aisles, drainedPulses, foods, shoppingLabel } from '../lib/recipes'
 import { foodFor } from '../lib/written'
 import { same } from '../lib/sync'
 import { Pantry } from './pantry'
-import { QuickShopping, ReorderSetting } from './quick-shopping'
+import { QuickShopping, ShoppingSwitch } from './quick-shopping'
 import { canUndoStock, undoStock, type UndoStock } from '../lib/pantry'
 import {
   tripItems,
@@ -54,6 +54,8 @@ const productName = (v: TripItem) => (v.product?.name ? shoppingLabel(v.k, v.pro
 export function Shop({
   reorders,
   setReorders,
+  carryover,
+  setCarryover,
   s,
   w,
   setWeek,
@@ -66,6 +68,8 @@ export function Shop({
 }: {
   reorders: boolean
   setReorders: (enabled: boolean) => Promise<void>
+  carryover: boolean
+  setCarryover: (enabled: boolean) => Promise<void>
   s: Data
   w: string
   setWeek: (d: string) => void
@@ -343,6 +347,8 @@ export function Shop({
       </section>
       {modal === 'pantry' && (
         <Pantry
+          enabled={carryover}
+          update={setCarryover}
           s={s}
           weeks={weeks}
           items={items}
@@ -525,7 +531,11 @@ export function Shop({
                 </select>
               </label>
               <p>Indkøbsformen er et ønske. Tjek muligheder, lager og gebyrer hos butikken.</p>
-              <ReorderSetting enabled={reorders} update={setReorders} />
+              <ShoppingSwitch label="Foreslå genkøb" enabled={reorders} update={setReorders} />
+              <small>
+                Kun for din konto. Efter mindst tre regelmæssige køb i familien kan du få forslag på
+                listen. Du vælger selv, hvad du tilføjer.
+              </small>
               {prices}
               <h2>Goma</h2>
               <p>
@@ -710,6 +720,7 @@ function ItemEdit({
           }
         else delete matches[v.matchKey]
         const manual = { ...s.manual },
+          carry = { ...s.carry },
           pantry = { ...s.pantry },
           pantryLabels = { ...s.pantryLabels }
         let data = s
@@ -729,7 +740,12 @@ function ItemEdit({
             } else delete manual[item.key]
           }
           if (row.pantry !== item.pantry) {
-            pantry[item.key] = row.pantry
+            if (carry[item.key] !== undefined && row.pantry < item.pantry) {
+              carry[item.key] = row.pantry
+            } else {
+              delete carry[item.key]
+              pantry[item.key] = row.pantry
+            }
             if (!row.pantry || foodFor(s, item.k)) delete pantryLabels[item.key]
             else pantryLabels[item.key] = { name: item.name, unit: item.unit }
           }
@@ -739,6 +755,7 @@ function ItemEdit({
           ...data,
           manual,
           pantry,
+          ...(s.carry ? { carry } : {}),
           matches,
           ...(s.pantryLabels || Object.keys(pantryLabels).length ? { pantryLabels } : {}),
         })
@@ -776,6 +793,9 @@ function ItemEdit({
                 unit={v.unit}
                 onChange={(n) => update('manual', n)}
               />
+            )}
+            {s.carry?.[item.key] !== undefined && s.carry[item.key] > 0 && (
+              <small>Fra tidligere uger · {quantity(item.pantry, item.unit)}</small>
             )}
             <div className="pair">
               <Num

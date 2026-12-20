@@ -1,4 +1,13 @@
-import { type Data, type Meal, details, monday, plus, restrictions, shopping } from './model'
+import {
+  type Data,
+  type Meal,
+  details,
+  monday,
+  plus,
+  restrictions,
+  shopping,
+  weeklyPantry,
+} from './model'
 import { exchangeMeals, newRecipe, planDay, protectedMeal, type MealExchange } from './planning'
 import { recommendations } from './suggestions'
 import { same } from './sync'
@@ -22,10 +31,13 @@ export type EasyChoice = {
 // no assigned date. An unbought pack on the shopping list is never stock.
 function stockForTonight(s: Data, d: string) {
   const w = monday(d)
-  const reserved = new Map(shopping(s, w).map((item) => [item.k, item.total - (item.source[d] || 0)]))
+  const stock = weeklyPantry(s, w)
+  const reserved = new Map(
+    shopping(s, w, '', stock).map((item) => [item.k, item.total - (item.source[d] || 0)]),
+  )
   return (key: string) => {
     const id = w + ':' + key
-    return Math.max(0, (s.pantry[id] || 0) + (s.bought[id] || 0) - (reserved.get(key) || 0))
+    return Math.max(0, (stock[id] || 0) + (s.bought[id] || 0) - (reserved.get(key) || 0))
   }
 }
 

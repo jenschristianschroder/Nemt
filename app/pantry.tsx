@@ -9,9 +9,10 @@ import {
   Search,
   TextCursorInput,
 } from 'lucide-react'
-import { type Data, quantity, uid } from '../lib/model'
+import { type Data, quantity, uid, weeklyPantry } from '../lib/model'
 import {
   applyStock,
+  carryOptions,
   matchesName,
   matchStock,
   parseBatch,
@@ -19,6 +20,7 @@ import {
   stockCatalog,
   stockGroups,
   type StockItem,
+  type StockEdit,
   type UndoStock,
 } from '../lib/pantry'
 import type { Scan } from '../lib/read-pantry'
@@ -26,6 +28,7 @@ import { type TripItem, wholeWeek } from '../lib/trip'
 import { tripLabel } from './trip'
 import { Sheet, tick } from './ui'
 import { PantryPhoto } from './pantry-photo'
+import { ShoppingSwitch } from './quick-shopping'
 
 const tabs = [
   { name: 'Liste', Icon: ListChecks },
@@ -49,6 +52,8 @@ const equalItem = (x: StockItem, y: StockItem) =>
 
 export function Pantry({
   s,
+  enabled,
+  update,
   weeks,
   items,
   ai,
@@ -56,6 +61,8 @@ export function Pantry({
   close,
 }: {
   s: Data
+  enabled: boolean
+  update: (value: boolean) => Promise<void>
   weeks: string[]
   items: TripItem[]
   ai: boolean
@@ -71,6 +78,11 @@ export function Pantry({
   const [error, warn] = useState('')
   const [inStock, filterStock] = useState(false)
   const catalog = useMemo(() => stockCatalog(opening), [opening])
+  const stock = useMemo(() => weeklyPantry(opening, w), [opening, w])
+  const options = useMemo(
+    () => (enabled ? carryOptions(opening, w, catalog) : []),
+    [enabled, opening, w, catalog],
+  )
   const destination = tripLabel(wholeWeek(w))
   const count = selected(rows).length
   const amounts = new Map<string, number>()
@@ -80,9 +92,9 @@ export function Pantry({
     const n = part.selected.reduce((a, x) => a + (x.date === 'manual' ? 0 : x.remaining), 0)
     if (n > 1e-8) amounts.set(item.k, n)
   }
-  const groups = tab === 0 ? stockGroups(opening, w, catalog, [...amounts.keys()]) : []
+  const groups = tab === 0 ? stockGroups(opening, w, catalog, [...amounts.keys()], stock) : []
   const keyOf = (i: StockItem) => w + ':' + i.id
-  const stored = catalog.filter((i) => opening.pantry[keyOf(i)] > 0 || opening.pantryLabels?.[keyOf(i)])
+  const stored = catalog.filter((i) => stock[keyOf(i)] > 0 || opening.pantryLabels?.[keyOf(i)])
   function go(index: number) {
     warn('')
     show(index)
@@ -93,7 +105,7 @@ export function Pantry({
       source: 'manual',
       options: [item],
       choice: item,
-      value: decimal(value ?? (opening.pantry[keyOf(item)] || undefined)),
+      value: decimal(value ?? (stock[keyOf(item)] || undefined)),
       hint,
     }
   }
@@ -173,6 +185,7 @@ export function Pantry({
           key={r.key}
           row={r}
           catalog={catalog}
+          stock={stock}
           opening={opening}
           w={w}
           missing={r.choice && amounts.get(r.choice.id)}
@@ -184,6 +197,20 @@ export function Pantry({
       ))
   const photo = rows.some((r) => r.source !== 'manual')
   const maybe = rows.filter((r) => r.source === 'maybe')
+  if (tab === 4 && enabled)
+    return (
+      <CarryReview
+        destination={destination}
+        options={options.slice().sort((a, b) => Number(amounts.has(b.id)) - Number(amounts.has(a.id)))}
+        amounts={amounts}
+        back={() => go(0)}
+        confirm={(edits) => {
+          const result = applyStock(s, opening, w, edits)
+          if (!result.data) return result.error
+          if (!finish(result.data, result.undo)) return 'Lageret kunne ikke gemmes. Prøv igen.'
+        }}
+      />
+    )
   return (
     <Sheet
       key={tab === 3 ? 'review' : 'input'}
@@ -223,6 +250,14 @@ export function Pantry({
         )}
         {tab === 0 && (
           <>
+            {!rows.length && (
+              <CarrySetting
+                enabled={enabled}
+                update={update}
+                count={options.length}
+                review={() => go(4)}
+              />
+            )}
             <div className="line">
               <div className="stockSearch grow">
                 <Search />
@@ -268,7 +303,7 @@ export function Pantry({
                     <h2>{group.title}</h2>
                     {group.items.map((i) => {
                       const n = amounts.get(i.id)
-                      const saved = opening.pantry[keyOf(i)]
+                      const saved = stock[keyOf(i)]
                       const checked = rows.some((r) => r.choice && equalItem(i, r.choice))
                       return (
                         <button
@@ -282,7 +317,10 @@ export function Pantry({
                           <span className="grow">
                             {i.name}
                             {!!saved ? (
-                              <small>På lager · {quantity(saved, i.unit)}</small>
+                              <small>
+                                {opening.carry?.[keyOf(i)] ? 'Overført' : 'På lager'} ·{' '}
+                                {quantity(saved, i.unit)}
+                              </small>
                             ) : (
                               opening.pantryLabels?.[keyOf(i)] && (
                                 <small>Har hjemme · mængde ukendt</small>
@@ -398,6 +436,7 @@ export function Pantry({
 
 function ReviewItem({
   row,
+  stock,
   opening,
   w,
   catalog,
@@ -405,6 +444,7 @@ function ReviewItem({
   change,
 }: {
   row: Row
+  stock: Data['pantry']
   opening: Data
   w: string
   catalog: StockItem[]
@@ -414,14 +454,14 @@ function ReviewItem({
   const { rename } = row
   const i = row.choice
   const key = w + ':' + i?.id
-  const previous = opening.pantry[key] || 0
+  const previous = stock[key] || 0
   const known = i && !i.freeUnit
   const remove = !!row.value.trim() && Number(row.value.replace(',', '.')) === 0
   function choose(choice?: StockItem) {
     change({
       choice,
       rename: undefined,
-      value: choice ? decimal(opening.pantry[w + ':' + choice.id] || undefined) : '',
+      value: choice ? decimal(stock[w + ':' + choice.id] || undefined) : '',
       add: false,
     })
   }
@@ -553,5 +593,148 @@ function ReviewItem({
         </div>
       )}
     </div>
+  )
+}
+
+function CarrySetting({
+  enabled,
+  update,
+  count,
+  review,
+}: {
+  enabled: boolean
+  update: (value: boolean) => Promise<void>
+  count: number
+  review: () => void
+}) {
+  return (
+    <div className="carrySetting">
+      <ShoppingSwitch label="Husk lager fra uge til uge" enabled={enabled} update={update} />
+      {enabled ? (
+        count ? (
+          <button className="row wide carryOpen" onClick={review}>
+            <span className="grow">
+              Tjek tidligere lager
+              <small>
+                {count} {count === 1 ? 'vare' : 'varer'} kan være tilbage
+              </small>
+            </span>
+            <ChevronRight />
+          </button>
+        ) : (
+          <small>Ingen varer at overføre til denne uge.</small>
+        )
+      ) : (
+        <small>Kun for din konto. Vælg selv, hvilke varer du vil overføre.</small>
+      )}
+    </div>
+  )
+}
+
+function CarryReview({
+  destination,
+  options,
+  amounts,
+  back,
+  confirm,
+}: {
+  destination: string
+  options: ReturnType<typeof carryOptions>
+  amounts: Map<string, number>
+  back: () => void
+  confirm: (edits: StockEdit[]) => string | undefined
+}) {
+  const [values, set] = useState<Record<string, string>>({})
+  const [error, warn] = useState('')
+  const chosen = options.filter((item) => values[item.id] !== undefined)
+  function change(id: string, value?: string) {
+    warn('')
+    const next = { ...values }
+    if (value === undefined) delete next[id]
+    else next[id] = value
+    set(next)
+  }
+  function save() {
+    const edits: StockEdit[] = []
+    for (const { id, name, unit, amount } of chosen) {
+      const raw = values[id].trim()
+      const n = Number(raw.replace(',', '.'))
+      if (!/^\d+(?:[.,]\d+)?$/.test(raw) || n > amount + 0.000005)
+        return warn(
+          'Angiv 0–' + quantity(amount, unit) + ' for ' + name + '. Tilføj ekstra via listen.',
+        )
+      edits.push({ id, name, unit, amount: n, transfer: true })
+    }
+    if (edits.length) warn(confirm(edits) || '')
+  }
+  return (
+    <Sheet title="Tidligere lager" back={back} prev>
+      <div className="pantry carryReview">
+        <b>Lager for {destination}</b>
+        <p>
+          Vælg det, I stadig har. Tjek mængde og holdbarhed. Vi har trukket tidligere ugers planlagte
+          forbrug fra.
+        </p>
+        {options.map(({ id, name, amount, unit, from }) => {
+          const active = values[id] !== undefined
+          const missing = amounts.get(id)
+          return (
+            <div className="stockRow" key={id}>
+              <button
+                className="row wide carryPick"
+                aria-label={name}
+                aria-pressed={active}
+                onClick={() => change(id, active ? undefined : decimal(amount))}
+              >
+                {tick(active)}
+                <span className="grow">
+                  {name}
+                  <small>Ugen fra {tripLabel({ start: from, end: from })}</small>
+                  {!!missing && <small>Mangler {quantity(missing, unit)}</small>}
+                </span>
+                <span className="carryEstimate">
+                  <small>Anslået</small>
+                  <b>{quantity(amount, unit)}</b>
+                </span>
+              </button>
+              {active && (
+                <div className="stockAmount">
+                  <div className="spread">
+                    <button
+                      className="stockCover"
+                      onClick={() => change(id, values[id] === '0' ? decimal(amount) : '0')}
+                    >
+                      {values[id] === '0' ? 'Gendan' : 'Brugt op'}
+                    </button>
+                    <div className="line">
+                      <input
+                        aria-label={'Tilbage · ' + name}
+                        inputMode="decimal"
+                        maxLength={12}
+                        value={values[id]}
+                        onFocus={(e) => e.target.select()}
+                        onChange={(e) => change(id, e.target.value)}
+                      />
+                      <span>{unit}</span>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          )
+        })}
+        <div className="planFooter">
+          {error && (
+            <p className="warn" role="alert">
+              {error}
+            </p>
+          )}
+          <small>Kun bekræftede varer tæller på familiens indkøbsliste.</small>
+          <button className="primary wide" disabled={!chosen.length} onClick={save}>
+            <Check /> Bekræft lager{chosen.length ? ' · ' + chosen.length : ''}
+          </button>
+        </div>
+      </div>
+    </Sheet>
   )
 }

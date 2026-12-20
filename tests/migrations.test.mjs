@@ -26,6 +26,7 @@ test('upgrade, no-op, checksum, rollback, and rerun', async () => {
     assert.equal((await rows('households'))[0].data.name, 'familie')
     assert.deepEqual((await rows('households'))[0].dinner_changes, {})
     assert.equal((await rows('accounts'))[0].person_id, null)
+    assert.equal((await rows('accounts'))[0].carryover, false)
     await assert.rejects(migrate(client, [{ ...m[0], checksum: 'changed' }]), /edited/)
     await assert.rejects(migrate(client, []), /missing/)
     const add = { name: 'next', checksum: '1', sql: 'CREATE TABLE example (n int)' }
@@ -64,6 +65,11 @@ test('existing dinner access survives upgrades without shopping or reply permiss
       [{ shopping_write: false, shopping_digest: null }],
     )
     assert.deepEqual((await pg.query('select reorders from accounts')).rows, [{ reorders: false }])
+    await pg.exec('update accounts set reorders=true')
+    assert.deepEqual(await migrate(client, m.slice(0, 9), []), ['009_pantry_carryover.sql'])
+    assert.deepEqual((await pg.query('select reorders,carryover from accounts')).rows, [
+      { reorders: true, carryover: false },
+    ])
     const { rows } = await pg.query(
       'select digest,refresh_digest,offline,shopping,last_change_check,reply_person,reply_digest,last_reply from dinner_access',
     )

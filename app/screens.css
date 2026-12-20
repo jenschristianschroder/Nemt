@@ -1706,3 +1706,63 @@
 .extraReview .planFooter button {
   min-height: 44px;
 }
+
+.carrySetting {
+  margin-bottom: 14px;
+}
+.carrySetting [role='switch'] {
+  font-size: 0.95rem;
+  padding: 5px 0;
+  min-height: 44px;
+  border: none;
+}
+.carrySetting > small {
+  margin-top: 0;
+}
+.carrySetting .carryOpen {
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--pale);
+  border: none;
+}
+.carryReview .carryPick {
+  padding: 12px 0;
+  border: none;
+}
+.carryPick .grow {
+  overflow-wrap: anywhere;
+}
+.carryPick b {
+  white-space: nowrap;
+}
+.carryEstimate {
+  text-align: right;
+}
+.carryPick small {
+  margin-top: 0;
+}
+.preferenceToggle {
+  display: flex;
+  align-items: center;
+  flex: none;
+  background: var(--soft);
+  width: 42px;
+  height: 24px;
+  border-radius: 30px;
+  padding: 3px;
+}
+.preferenceToggle::after {
+  content: '';
+  border-radius: 50%;
+  background: white;
+  width: 18px;
+  height: 18px;
+}
+[aria-checked='true'] .preferenceToggle {
+  background: var(--dark);
+  justify-content: flex-end;
+  outline: 1px solid var(--soft);
+}
+.carryReview .planFooter small {
+  text-align: center;
+}

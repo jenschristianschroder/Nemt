@@ -1,4 +1,4 @@
-import { cap, toBase, uid, type Data } from './model'
+import { cap, priorStock, toBase, uid, weeklyPantry, type Data } from './model'
 import { foods, recipes } from './recipes'
 import { foodFor } from './written'
 import { same } from './sync'
@@ -6,7 +6,24 @@ import { same } from './sync'
 type Label = { name: string; unit: string }
 export type StockItem = Label & { id: string; freeUnit?: boolean }
 export type Suggestion = { name: string; amount?: number; unit?: string; hint?: string }
-export type StockEdit = StockItem & { amount?: number; add?: boolean }
+export type StockEdit = StockItem & { amount?: number; add?: boolean; transfer?: boolean }
+
+export function carryOptions(s: Data, w: string, catalog = stockCatalog(s)) {
+  const balances = priorStock(s, w)
+  return catalog.flatMap((item) => {
+    const key = w + ':' + item.id
+    const balance = balances.get(item.id)
+    if (
+      !balance ||
+      s.pantry[key] !== undefined ||
+      s.carry?.[key] !== undefined ||
+      s.pantryLabels?.[key] ||
+      (s.manual[key] && s.manual[key].unit !== item.unit)
+    )
+      return []
+    return [{ ...item, ...balance }]
+  })
+}
 
 const lower = (v: string) => v.trim().toLocaleLowerCase('da-DK').replace(/\s+/g, ' ')
 const aliases: Record<string, string[]> = {
@@ -146,25 +163,30 @@ export function resolveStock(catalog: StockItem[], suggestion: Suggestion) {
   }
 }
 
-type Entry = { key: string; amount?: number; label?: Label }
+type Entry = { key: string; amount?: number; label?: Label; carry?: number }
 export type UndoStock = { before: Entry[]; after: Entry[] }
 const read = (s: Data, key: string): Entry => ({
   key,
   amount: s.pantry[key],
   label: s.pantryLabels?.[key],
+  carry: s.carry?.[key],
 })
 const current = (s: Data, entries: Entry[]) => entries.every((v) => same(read(s, v.key), v))
 
 function write(s: Data, entries: Entry[]): Data {
   const pantry = { ...s.pantry },
+    carry = { ...s.carry },
     pantryLabels = { ...s.pantryLabels }
-  for (const { key, amount, label } of entries) {
+  for (const { key, amount, label, carry: cap } of entries) {
+    if (cap === undefined) delete carry[key]
+    else carry[key] = cap
     if (amount === undefined) delete pantry[key]
     else pantry[key] = amount
     if (label) pantryLabels[key] = label
     else delete pantryLabels[key]
   }
   const next = { ...s, pantry }
+  if (s.carry || Object.keys(carry).length) next.carry = carry
   if (s.pantryLabels || Object.keys(pantryLabels).length) next.pantryLabels = pantryLabels
   return next
 }
@@ -173,22 +195,48 @@ export function applyStock(s: Data, opening: Data, w: string, edits: StockEdit[]
   const before: Entry[] = [],
     after: Entry[] = []
   const seen = new Set<string>()
+  const stock = weeklyPantry(opening, w)
+  const live = s === opening ? stock : weeklyPantry(s, w)
+  const transfers = edits.some((v) => v.transfer)
+  const proposed = transfers ? carryOptions(opening, w) : []
+  const available = transfers && s !== opening ? carryOptions(s, w) : proposed
   for (const edit of edits) {
     const { id, name, unit, add } = edit
     const key = w + ':' + id
     if (seen.has(key)) return { error: 'Vælg kun ' + name + ' én gang. Angiv den samlede mængde.' }
     seen.add(key)
     const old = read(opening, key)
-    if (!current(s, [old]) || !same(s.manual[key], opening.manual[key]))
+    if (!current(s, [old]) || !same(s.manual[key], opening.manual[key]) || live[key] !== stock[key])
       return { error: 'En anden har rettet ' + name + '. Åbn lageret igen for at se ændringen.' }
     if (!name.trim() || name.length > 70 || !unit || (add && !edit.amount))
       return { error: 'Tjek navn og mængde på de valgte varer.' }
-    const amount = edit.amount === undefined ? old.amount : edit.amount + (add ? old.amount || 0 : 0)
+    const amount = edit.amount === undefined ? stock[key] : edit.amount + (add ? stock[key] || 0 : 0)
     if (amount !== undefined && (!Number.isFinite(amount) || amount < 0 || amount > 1000000))
       return { error: 'Tjek mængden af ' + name + '.' }
-    const remove = edit.amount === 0
-    const label = remove || (amount && foodFor(s, id)) ? undefined : { name, unit }
-    const next = { key, amount: remove ? undefined : amount, label }
+    let next: Entry
+    if (edit.transfer) {
+      const source = proposed.find((item) => item.id === id)
+      if (
+        !source ||
+        source.unit !== unit ||
+        !same(
+          source,
+          available.find((item) => item.id === id),
+        )
+      )
+        return { error: 'Lageret er ændret. Åbn lageret igen og tjek ' + name + '.' }
+      if (add || amount === undefined || amount > source.amount + 0.000005)
+        return { error: 'Tjek mængden af ' + name + '. Tilføj ekstra via listen.' }
+      next = { key, carry: Math.min(amount, source.amount) }
+    } else if (old.carry !== undefined && amount !== undefined && amount <= (stock[key] || 0)) {
+      // Editing an existing transfer down keeps its link to the earlier count.
+      if (edit.amount === undefined || (amount === stock[key] && amount > 0)) continue
+      next = { key, carry: amount }
+    } else {
+      const remove = edit.amount === 0
+      const label = remove || (amount && foodFor(s, id)) ? undefined : { name, unit }
+      next = { key, amount: remove ? 0 : amount, label }
+    }
     if (!same(next, old)) {
       before.push(old)
       after.push(next)
@@ -201,7 +249,13 @@ export const undoStock = (s: Data, undo: UndoStock) =>
   canUndoStock(s, undo) ? write(s, undo.before) : undefined
 
 // One week's destinations only, even when the shopping view spans two Mondays.
-export function stockGroups(s: Data, w: string, catalog: StockItem[], outstanding: string[]) {
+export function stockGroups(
+  s: Data,
+  w: string,
+  catalog: StockItem[],
+  outstanding: string[],
+  stock = weeklyPantry(s, w),
+) {
   const available = new Map(catalog.map((i) => [i.id, i]))
   function take(ids: string[], limit = Infinity) {
     const rows: StockItem[] = []
@@ -214,8 +268,8 @@ export function stockGroups(s: Data, w: string, catalog: StockItem[], outstandin
     }
     return rows
   }
-  const saved = Object.keys({ ...s.pantryLabels, ...s.pantry })
-    .filter((k) => s.pantry[k] > 0 || s.pantryLabels?.[k])
+  const saved = Object.keys({ ...s.pantryLabels, ...stock })
+    .filter((k) => stock[k] > 0 || s.pantryLabels?.[k])
     .sort((a, b) => b.slice(0, 10).localeCompare(a.slice(0, 10)))
   const favourites = Object.entries(s.likes).flatMap(([k, liked]) =>
     !liked

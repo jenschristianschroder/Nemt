@@ -70,7 +70,7 @@ export function tripItems(s: Data, trip: Trip): TripItem[] {
     }
   }
   // Aggregate outstanding quantities before rounding. The same pack can cover
-  // Sunday's and Monday's meals, but each week's existing stock stays in its week.
+  // Sunday's and Monday's meals. Only a reviewed surplus can cross weeks.
   return Array.from(groups.values())
     .map((parts) => {
       const first = parts[0].item
@@ -78,12 +78,17 @@ export function tripItems(s: Data, trip: Trip): TripItem[] {
       for (const { selected } of parts)
         for (const { date, need } of selected) source[date] = (source[date] || 0) + need
       const total = sum(Object.values(source))
-      const pantry = sum(
-        parts.map((p) => (p.whole ? p.item.pantry : sum(p.selected.map((v) => v.pantry)))),
-      )
-      const bought = sum(
-        parts.map((p) => (p.whole ? p.item.bought : sum(p.selected.map((v) => v.bought)))),
-      )
+      // When a surplus moves into another selected week, count just the
+      // allocated shares in earlier weeks, not a second copy of the surplus.
+      const lastTransfer = parts.findLastIndex((p) => !!s.carry?.[p.item.key])
+      const allocated = (kind: 'pantry' | 'bought') =>
+        sum(
+          parts.map((p, index) =>
+            p.whole && index >= lastTransfer ? p.item[kind] : sum(p.selected.map((v) => v[kind])),
+          ),
+        )
+      const pantry = allocated('pantry')
+      const bought = allocated('bought')
       const remaining = sum(parts.flatMap((p) => p.selected.map((v) => v.remaining)))
       const required = sum(parts.flatMap((p) => p.selected.map((v) => v.need - v.pantry)))
       const packs = Math.max(0, Math.ceil(remaining / first.pack - 1e-9))

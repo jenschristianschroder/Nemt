@@ -14,6 +14,7 @@ import {
   shopping,
   votesFor,
   week,
+  weeklyPantry,
 } from './model'
 
 // Only offer planned leftovers for known recipes that work as a second dinner.
@@ -41,9 +42,18 @@ function spareIngredients(s: Data, d: string, meals: Data['meals']) {
   const others = { ...meals }
   delete others[d]
   const available = new Map<string, { date: string; amount: number; pack: number }>()
+  const carried = new Map<string, number>()
+  const w = monday(d)
+  const plan = { ...s, meals: others }
+  const stock = weeklyPantry(plan, w)
+  for (const key in s.carry)
+    if (key.startsWith(w + ':') && stock[key] > 0) carried.set(key.slice(11), stock[key])
   const earliest = plus(d, -3),
     latest = plus(d, 3)
-  for (const item of shopping({ ...s, meals: others }, monday(d))) {
+  for (const item of shopping(plan, w, '', stock)) {
+    // Reserve the other dates first. The same carton cannot boost every dinner.
+    if (carried.has(item.k))
+      carried.set(item.k, Math.max(0, item.pantry - Math.max(0, item.total - item.bought)))
     if (![0, 1, 3].includes(item.aisle)) continue
     const amount = item.packs * item.pack + item.bought + item.pantry - item.total
     if (amount < 0.001) continue
@@ -52,12 +62,12 @@ function spareIngredients(s: Data, d: string, meals: Data['meals']) {
     )
     if (date) available.set(item.k, { date, amount, pack: item.pack })
   }
-  return available
+  return { spare: available, carried }
 }
 
 function fit(s: Data, d: string, m: Meal, meals: Data['meals']) {
   const hint = dinnerNeeds(s, d, m)
-  const spare = spareIngredients(s, d, meals)
+  const { spare, carried } = spareIngredients(s, d, meals)
   const count = portions(
     s,
     m.people.filter((k) => !m.skip.includes(k)),
@@ -78,12 +88,19 @@ function fit(s: Data, d: string, m: Meal, meals: Data['meals']) {
     const warm = hint?.late && reheats(s, id)
     if (warm) bonus += 13
     let best = 0,
-      shared = ''
+      shared = '',
+      covered = 0,
+      stocked = ''
     for (const [k, value] of Object.entries(r.ingredients)) {
       if (r.optional?.includes(k)) continue
+      const required = k === 'egg' || k === 'taco' ? Math.ceil(value * count) : value * count
+      const onHand = carried.get(k) || 0
+      if (onHand && required) {
+        covered += Math.min(1, onHand / required)
+        if (!stocked && onHand >= required) stocked = k
+      }
       const left = spare.get(k)
       if (!left) continue
-      const required = k === 'egg' || k === 'taco' ? Math.ceil(value * count) : value * count
       // Account for any new packs needed. Only reward a net reduction in surplus.
       const extra = Math.max(0, Math.ceil((required - left.amount) / left.pack - 1e-9))
       const saved = (required - extra * left.pack) / left.pack
@@ -93,7 +110,16 @@ function fit(s: Data, d: string, m: Meal, meals: Data['meals']) {
       }
     }
     bonus += 7 * Math.min(1, best)
-    return { bonus, hint, quick: hint?.busy && quick, warm, shared, date: spare.get(shared)?.date }
+    return {
+      bonus,
+      covered,
+      stocked,
+      hint,
+      quick: hint?.busy && quick,
+      warm,
+      shared,
+      date: spare.get(shared)?.date,
+    }
   }
 }
 
@@ -109,7 +135,10 @@ export function recommendations(
   const others = week(d)
     .filter((dt) => dt !== d && meals[dt])
     .map((dt) => meals[dt].recipe)
-  return rank(s, m, d, goal, [...used, ...others], (id, time) => evaluate(id, time).bonus)
+  return rank(s, m, d, goal, [...used, ...others], (id, time) => {
+    const { bonus, covered } = evaluate(id, time)
+    return bonus + (goal === 'Brug det, vi har' ? 6 * covered : Math.min(8, 4 * covered))
+  })
 }
 
 // Re-evaluate the actual dish in the current draft, including AI replacements.
@@ -119,13 +148,14 @@ export function reasonFor(s: Data, d: string, m: Meal, meals: Data['meals']) {
   const next = meals[plus(d, 1)]
   if (m.left && next)
     return 'Lav ' + format(portions(s, m.people) + portions(s, next.people)) + ' portioner i alt'
-  const { hint, quick, warm, shared, date } = fit(s, d, m, meals)(m.recipe, elapsed(s, m))
+  const { hint, quick, warm, shared, date, stocked } = fit(s, d, m, meals)(m.recipe, elapsed(s, m))
   if (warm) return 'Kan varmes op, når ' + (hint?.lateName || 'nogen') + ' kommer sent'
   if (quick)
     return hint?.busyName
       ? 'Hurtig ret, fordi ' + hint.busyName + ' er optaget'
       : 'Kort tid i køkkenet på en travl dag'
   const { up, down } = votesFor(s, m, m.recipe)
+  if (stocked) return 'I har allerede ' + foodFor(s, stocked)[0].toLowerCase() + ' på lager'
   if (up && !down) return up > 1 ? 'Flere ved bordet kan lide retten' : 'En af jer kan lide retten'
   if (shared && date)
     return (

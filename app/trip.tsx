@@ -40,7 +40,7 @@ export function useShoppingTrip(id: string, handle: string, linked?: Trip) {
 }
 
 export const dinnerCount = (n: number) => (n === 1 ? '1 middag' : n + ' middage')
-export function tripLabel({ start, end }: Trip) {
+export function tripLabel({ start, end }: Pick<Trip, 'start' | 'end'>) {
   const label = (d: string) =>
     shortDate(d) +
     (start.slice(0, 4) !== end.slice(0, 4) || d.slice(0, 4) !== today().slice(0, 4)

@@ -10,6 +10,7 @@ type Snapshot = {
   personId?: string | null
   ai: boolean
   reorders?: boolean
+  carryover?: boolean
 }
 type Saved = { s: Data; base: Snapshot }
 const personalEdits = ({ s, base }: Saved) =>
@@ -202,13 +203,13 @@ export function useFamily(expiresAt: number) {
     status: status === waiting && !slow ? '' : status,
     update,
     conflict,
-    async setReorders(enabled: boolean) {
+    async setShoppingPreference(action: 'reorders' | 'carryover', enabled: boolean) {
       const handle = ref.current?.base.handle
       if (!handle) return
-      await post({ action: 'reorders', handle, enabled })
+      await post({ action, handle, enabled })
       const latest = ref.current
       if (latest?.base.handle === handle)
-        save({ ...latest, base: { ...latest.base, reorders: enabled } })
+        save({ ...latest, base: { ...latest.base, [action]: enabled } })
     },
     async chooseProfile(personId: string | null) {
       const current = ref.current

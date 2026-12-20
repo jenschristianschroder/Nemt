@@ -130,6 +130,15 @@ const mapKey = z
   .string()
   .regex(/^[a-zA-Z0-9:-]{1,120}$/)
   .refine((v) => !(v in Object.prototype))
+const weekDate = z.iso.date()
+function isWeekKey(key: string) {
+  const day = key.slice(0, 10)
+  return (
+    /^\d{4}-\d{2}-\d{2}:[a-zA-Z0-9-]{1,60}$/.test(key) &&
+    weekDate.safeParse(day).success &&
+    monday(day) === day
+  )
+}
 export const schema = z
   .object({
     people: z.record(id, personSchema),
@@ -138,6 +147,8 @@ export const schema = z
     attendance: z.record(z.iso.date(), z.record(id, reply)).optional(),
     skipped: z.record(z.iso.date(), z.literal(true)).optional(),
     pantry: z.record(mapKey, qty),
+    // Per-week maximum explicitly confirmed from earlier stock. Zero means used up.
+    carry: z.record(z.string().refine(isWeekKey), qty).optional(),
     // A label without a numeric amount records presence only. It never creates demand
     // or counts towards a recipe. Custom items also need a label when quantified.
     pantryLabels: z
@@ -178,6 +189,10 @@ export const schema = z
   })
   .superRefine((s, c) => {
     if (s.people.a?.type !== 'home') c.addIssue({ code: 'custom', message: 'Husstand mangler' })
+    for (const key of Object.keys(s.carry || {})) {
+      if (s.pantry[key] !== undefined || s.pantryLabels?.[key])
+        c.addIssue({ code: 'custom', message: 'Tjek overført lager' })
+    }
     for (const [id, r] of Object.entries(s.written || {})) {
       if (s.custom?.[id] || r.lines.some((l) => foodFor(s, l.key)?.[2] !== toBase(1, l.unit)[1]))
         c.addIssue({ code: 'custom', message: 'Ugyldig opskrift eller ingrediens' })
@@ -638,13 +653,80 @@ export function timeline(s: Data, m: Meal) {
   }
   return rows
 }
-export function shopping(s: Data, w: string, filter = '') {
+// Process the recorded weekly counts, purchases and reservations in date order.
+// A physical count replaces the estimate. Carry confirmations can only lower it,
+// so subsequent edits to an earlier plan cannot spend the same stock twice.
+export function priorStock(s: Data, target: string) {
+  const balances = new Map<string, { amount: number; from: string }>()
+  const used = new Map<string, number>()
+  // Keys sort by week first. Gaps without activity need no further processing.
+  const keys = new Set<string>()
+  const ingredients = new Set<string>()
+  for (const rows of [s.pantry, s.bought, s.carry, s.pantryLabels])
+    for (const key in rows) {
+      if (key >= target || !isWeekKey(key)) continue
+      keys.add(key)
+      ingredients.add(key.slice(11))
+    }
+  if (!keys.size) return balances
+  for (const d in s.meals) {
+    if (d >= target) continue
+    const w = monday(d)
+    for (const [id, n] of Object.entries(details(s, d).ingredients)) {
+      if (!ingredients.has(id)) continue
+      const key = w + ':' + id
+      keys.add(key)
+      used.set(key, (used.get(key) || 0) + n)
+    }
+  }
+  for (const key in s.manual)
+    if (key < target && ingredients.has(key.slice(11)) && isWeekKey(key)) keys.add(key)
+  for (const key of [...keys].sort()) {
+    const id = key.slice(11)
+    const counted = s.pantry[key]
+    const cap = s.carry?.[key]
+    const previous = balances.get(id)
+    const food = foodFor(s, id)
+    // Free-text shopping extras are not food inventory. A typed pantry
+    // item with a measured amount may still be carried by its stable ID.
+    const extra = s.manual[key]
+    const bought =
+      food && (!extra || (!extra.unspecified && extra.unit === food[2])) ? s.bought[key] || 0 : 0
+    const start =
+      counted ?? (s.pantryLabels?.[key] ? 0 : Math.min(previous?.amount || 0, cap ?? Infinity))
+    const amount = start + bought - (used.get(key) || 0) - (extra?.amount || 0)
+    if (amount < 0.00001) balances.delete(id)
+    else
+      balances.set(id, {
+        amount,
+        from:
+          counted !== undefined || bought || cap !== undefined || !previous
+            ? key.slice(0, 10)
+            : previous.from,
+      })
+  }
+  return balances
+}
+
+// Only reviewed quantities are available to planners and shopping clients.
+export function weeklyPantry(s: Data, w: string): Data['pantry'] {
+  const keys = Object.keys(s.carry || {}).filter((key) => key.startsWith(w + ':') && s.carry![key] > 0)
+  if (!keys.length) return s.pantry
+  const available = priorStock(s, w)
+  const result = { ...s.pantry }
+  for (const key of keys)
+    result[key] = Math.min(s.carry![key], available.get(key.slice(11))?.amount || 0)
+  return result
+}
+
+export function shopping(s: Data, w: string, filter = '', stock = weeklyPantry(s, w)) {
   const need: Record<string, Amounts> = {}
   for (const d of week(w))
     if (s.meals[d])
       for (const [k, n] of Object.entries(details(s, d).ingredients)) (need[k] ??= {})[d] = n
   for (const [key, v] of Object.entries(s.manual))
     if (key.startsWith(w + ':')) (need[key.slice(11)] ??= {}).manual = v.amount
+
   for (const key in s.bought)
     if (key.startsWith(w + ':') && s.bought[key] > 0) need[key.slice(11)] ??= {}
   return Object.entries(need)
@@ -661,7 +743,7 @@ export function shopping(s: Data, w: string, filter = '') {
       const pack = product?.pack || defaultPack,
         price = product && (!product.until || product.until >= today()) ? product.price : undefined
       const total = Object.values(source).reduce((a, b) => a + b, 0),
-        pantry = s.pantry[key] || 0,
+        pantry = stock[key] || 0,
         bought = s.bought[key] || 0
       const required = Math.max(0, total - pantry),
         remaining = Math.max(0, required - bought),

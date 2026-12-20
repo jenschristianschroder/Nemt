@@ -1047,7 +1047,9 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
           ) : (
             <Shop
               reorders={!!base.reorders}
-              setReorders={family.setReorders}
+              setReorders={(value) => family.setShoppingPreference('reorders', value)}
+              carryover={!!base.carryover}
+              setCarryover={(value) => family.setShoppingPreference('carryover', value)}
               ai={base.ai}
               trip={trip}
               selectTrip={selectTrip}
