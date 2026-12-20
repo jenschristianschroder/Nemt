@@ -100,7 +100,7 @@ export function Family({
       days.some((d) => s.attendance?.[d]?.[k]) ||
       all.some((entries) => entries.some(([, a]) => a.people.includes(k))),
   )
-  const chosen = keys.includes(filter) ? filter : ''
+  const chosen = keys.includes(filter) && s.people[filter].type !== 'archived' ? filter : ''
   const mine = !!me && chosen === me
   const open = (date: string) => {
     add(false)
@@ -186,7 +186,7 @@ export function Family({
               {me ? 'Andre' : 'Alle i familien'}
             </option>
             {keys
-              .filter((k) => k !== me)
+              .filter((k) => k !== me && s.people[k].type !== 'archived')
               .map((k) => (
                 <option key={k} value={k}>
                   {s.people[k].name}

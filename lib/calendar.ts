@@ -38,6 +38,8 @@ export function suggestDinner(s: Data, d: string, m: Meal) {
     latePeople: string[] = []
   for (const k of new Set([...entries.flatMap((a) => a.people), ...Object.keys(replies)])) {
     const person = s.people[k]
+    // An old reply or a recurring activity cannot add an archived diner back.
+    if (person?.type === 'archived') continue
     const events = entries.filter((a) => a.people.includes(k))
     // A personal answer applies to this date only, even on a recurring calendar event.
     const answer = replies[k]

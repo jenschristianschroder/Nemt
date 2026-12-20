@@ -9,6 +9,8 @@ Use synthetic accounts on a disposable loopback database. The HTTP and browser f
 - Migration tests cover the old registration and invitation statements after expansion, late registrations, duplicate and absent profiles, sole owners, retained household data, permission cleanup and repeat runs.
 - HTTP tests cover protected profile edits, opt-ins and private favourites, invitation expiration, cancellation, rollback, simultaneous redemption, owner agreement, simultaneous demotions, disabled connections and session revocation followed by a fresh invitation.
 - Mobile checks cover owner and member controls, changing defaults, adding a resident without changing existing dinners, agreeing on the owner, assigning separate profiles, promoting an owner and discarding an offline purchase when a revoked login reconnects.
+- In **Medlemmer og gæster**, change a resident to a regular guest and back. Archive a profile, verify it disappears from new dinner and activity choices, then restore it. Check that existing dinners, replies and activities keep the same person. Try removing access both with and without **Arkivér også profilen**.
+- Use **Ret profiltilknytning** to correct a login and swap two residents. Check both logins after refresh. Roles, shopping preferences and private favourites stay with each account. HTTP tests also check stale requests, reserved profiles, reply consent and rollback when the profile does not match the login being removed.
 - The ChatGPT and Dot tests use a local MCP client and simulated consent. AI workflow checks use mocked responses. Real devices and paid services remain outside these tests.
 
 ## Other checks

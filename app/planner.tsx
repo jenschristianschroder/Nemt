@@ -67,8 +67,9 @@ import {
   storage,
   elapsed,
   profile,
+  activeSuggestions,
+  selectablePerson,
   setAttendance,
-  residents,
   uid,
   shopping,
   estimate,
@@ -143,10 +144,7 @@ export default function App({ expiresAt }: { expiresAt: number }) {
 }
 function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
   const { s, base } = family.local!
-  const me =
-    base.personId && s.people[base.personId] && s.people[base.personId].type !== 'once'
-      ? base.personId
-      : ''
+  const me = base.personId && selectablePerson(s.people[base.personId]) ? base.personId : ''
   const ai = base.aiConfigured && s.settings.allowAI !== false
   const personal = base.preferences.favourites || {}
   async function togglePrivate(id: number) {
@@ -614,6 +612,10 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
   const planned = dates.flatMap((dt) => (s.meals[dt] ? [s.meals[dt]] : []))
   const sameCount =
     planned.length > 0 && planned.every((a) => a.people.length === planned[0].people.length)
+  const suggestions = activeSuggestions(s)
+  const suggesters = Object.keys(s.people).filter(
+    (id) => id === me || (s.people[id].type === 'home' && canEditProfile(base, id)),
+  )
   const weekMore = (
     <>
       <button className="row wide" onClick={() => open('cookbook')}>
@@ -624,20 +626,17 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
         <ListChecks /> Ugens forberedelse <span className="grow" />
         <ChevronRight />
       </button>
-      {(base.owner || me) && (
+      {!!suggesters.length && (
         <button className="row wide" onClick={() => open('suggest')}>
           <Plus /> Foreslå en ret <span className="grow" />
           <ChevronRight />
         </button>
       )}
-      {Object.entries(s.suggest).map(
-        ([k, v]) =>
-          v && (
-            <p key={k}>
-              {s.people[k]?.name} foreslår {v}
-            </p>
-          ),
-      )}
+      {suggestions.map(([k, v]) => (
+        <p key={k}>
+          {s.people[k].name} foreslår {v}
+        </p>
+      ))}
     </>
   )
   const weekly = (
@@ -663,7 +662,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
             : planned.length + (planned.length === 1 ? ' middag' : ' middage')}
         </span>
         <button className="line" onClick={() => open('weekMore')}>
-          {Object.values(s.suggest).some(Boolean) ? 'Flere valg · Forslag' : 'Flere valg'}
+          {suggestions.length ? 'Flere valg · Forslag' : 'Flere valg'}
           <ChevronDown />
         </button>
       </div>
@@ -785,7 +784,7 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
   const guestSheet = (
     <>
       {Object.entries(guestState.people)
-        .filter(([id, p]) => p.type !== 'once' || m.people.includes(id) || !!guestDraft[id])
+        .filter(([id, p]) => selectablePerson(p) || m.people.includes(id) || !!guestDraft[id])
         .map(([id, p]) => {
           const yes = attendee.people.includes(id)
           return (
@@ -806,13 +805,13 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
                 <span className="grow">
                   {p.name}
                   <small>
-                    {p.type === 'home' ? 'Husstand' : 'Gæst'} ·{' '}
+                    {p.type === 'home' ? 'Husstand' : p.type === 'archived' ? 'Arkiveret' : 'Gæst'} ·{' '}
                     {p.diet === 'Uafklaret' ? 'Kost uafklaret' : p.diet}
                   </small>
                 </span>
                 {tick(yes, true)}
               </button>
-              {(canEditProfile(base, id) || !!guestDraft[id]) && (
+              {p.type !== 'archived' && (canEditProfile(base, id) || !!guestDraft[id]) && (
                 <button
                   className="icon"
                   title="Redigér profil"
@@ -1412,19 +1411,17 @@ function Planner({ family }: { family: ReturnType<typeof useFamily> }) {
               <p>Ingen middage planlagt i denne uge.</p>
             ))}
           {panel === 'suggest' &&
-            residents(s)
-              .filter((k) => canEditProfile(base, k))
-              .map((k) => (
-                <label key={k}>
-                  {s.people[k].name}
-                  <input
-                    maxLength={90}
-                    placeholder="Skriv dit forslag"
-                    value={s.suggest[k] || ''}
-                    onChange={(e) => save({ ...s, suggest: { ...s.suggest, [k]: e.target.value } })}
-                  />
-                </label>
-              ))}
+            suggesters.map((k) => (
+              <label key={k}>
+                {s.people[k].name}
+                <input
+                  maxLength={90}
+                  placeholder="Skriv dit forslag"
+                  value={s.suggest[k] || ''}
+                  onChange={(e) => save({ ...s, suggest: { ...s.suggest, [k]: e.target.value } })}
+                />
+              </label>
+            ))}
           {panel === 'done' && (
             <>
               {rating}

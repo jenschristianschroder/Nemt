@@ -1,5 +1,6 @@
 import { same } from '../lib/sync'
 import { DotSettings } from './dot'
+import { ProfileActions } from './profile-actions'
 import { useEffect, useState } from 'react'
 import {
   ChevronRight,
@@ -18,6 +19,7 @@ import {
   type Data,
   type Person,
   profile,
+  residents,
   uid,
   stores,
   shoppingModes,
@@ -147,7 +149,7 @@ const pages = [
   ['members', 'Medlemmer og gæster', Users],
   ['connections', 'Forbindelser', Link2],
 ] as const
-type Page = (typeof pages)[number][0] | 'menu' | 'invite' | 'edit' | 'member'
+type Page = (typeof pages)[number][0] | 'menu' | 'invite' | 'edit' | 'member' | 'person'
 const role = (owner: boolean) => (owner ? 'Ejer' : 'Medlem')
 type Family = ReturnType<typeof useFamily>
 
@@ -292,6 +294,7 @@ export function Settings({
   const [err, say] = useState('')
   const [busy, wait] = useState(false)
   const [confirm, ask] = useState('')
+  const [archiveId, archive] = useState('')
   const [notice, report] = useState('')
   useEffect(() => {
     document.querySelector('dialog')?.scrollTo(0, 0)
@@ -303,7 +306,8 @@ export function Settings({
       !invitations.some((i) => i.personId === id),
   )
   const member = members.find((m) => m.id === id)
-  const back = page === 'member' || page === 'invite' || page === 'edit' ? 'members' : 'menu'
+  const back =
+    page === 'member' || page === 'invite' || page === 'edit' || page === 'person' ? 'members' : 'menu'
   function go(next: Page, key = '') {
     show(next)
     select(key)
@@ -311,6 +315,7 @@ export function Settings({
     say('')
     report('')
     ask('')
+    archive('')
     setCode('')
   }
   async function perform(task: () => Promise<unknown>) {
@@ -389,6 +394,21 @@ export function Settings({
   function memberName(m: Member) {
     return (m.personId && s.people[m.personId]?.name) || m.handle || 'Uden profil'
   }
+  function actions(personId: string) {
+    const person = s.people[personId]
+    return (
+      person && (
+        <ProfileActions
+          key={personId + ':' + person.type + ':' + base.version}
+          data={s}
+          id={personId}
+          base={base}
+          busy={busy}
+          command={command}
+        />
+      )
+    )
+  }
   function memberRow(m: Member) {
     const self = m.id === accountId
     const name = memberName(m)
@@ -400,6 +420,7 @@ export function Settings({
           {self ? ' · Dig' : ''}
           <small>
             {role(m.owner)}
+            {m.personId && s.people[m.personId]?.type === 'guest' && ' · Fast gæst'}
             {m.personId && m.handle ? ' · ' + m.handle : ''}
           </small>
         </span>
@@ -427,7 +448,7 @@ export function Settings({
       {page !== 'menu' && (
         <h3>
           {pages.find(([key]) => key === page)?.[1] ||
-            (page === 'invite' ? 'Invitér til husstanden' : page === 'edit' ? 'Profil' : 'Adgang')}
+            (page === 'invite' ? 'Invitér til husstanden' : page === 'member' ? 'Adgang' : 'Profil')}
         </h3>
       )}
       {err && (
@@ -482,7 +503,11 @@ export function Settings({
           {me ? (
             <>
               <p>Familien kan se dine oplysninger og bruge dem i madplanen.</p>
-              <ProfileForm initial={s.people[me]} submit={(person) => savePerson(me, person)} />
+              <ProfileForm
+                key={me + s.people[me].type}
+                initial={s.people[me]}
+                submit={(person) => savePerson(me, person)}
+              />
             </>
           ) : (
             assign(members.find((m) => m.id === accountId)!)
@@ -643,39 +668,81 @@ export function Settings({
               </button>
             </div>
           ))}
-          {(['home', 'guest'] as const).map((type) => (
-            <div key={type}>
-              <h3>{type === 'home' ? 'Profiler uden login' : 'Faste gæster'}</h3>
-              {Object.entries(s.people)
-                .filter(
-                  ([k, p]) =>
-                    p.type === type &&
-                    !members.some((m) => m.personId === k) &&
-                    !invitations.some((i) => i.personId === k),
-                )
-                .map(([k, p]) => (
-                  <button disabled={!owner} className="wide row" key={k} onClick={() => go('edit', k)}>
-                    <Avatar id={k} name={p.name} />
-                    <span className="grow">
-                      {p.name}
-                      <small>
-                        {p.diet} · {p.allergy || 'Allergier uafklaret'}
-                      </small>
-                    </span>
-                    {owner && <ChevronRight />}
-                  </button>
-                ))}
-              {owner && (
-                <button className="wide row" onClick={() => go('edit', type)}>
-                  <Plus />
-                  Tilføj {type === 'home' ? 'medlem' : 'fast gæst'}
-                </button>
-              )}
-            </div>
-          ))}
+          {(['home', 'guest', 'archived'] as const).map(
+            (type) =>
+              (type !== 'archived' ||
+                (owner && Object.values(s.people).some((p) => p.type === type))) && (
+                <div key={type}>
+                  <h3>
+                    {type === 'home'
+                      ? 'Profiler uden login'
+                      : type === 'guest'
+                        ? 'Faste gæster'
+                        : 'Arkiverede profiler'}
+                  </h3>
+                  {Object.entries(s.people)
+                    .filter(
+                      ([k, p]) =>
+                        p.type === type &&
+                        !members.some((m) => m.personId === k) &&
+                        !invitations.some((i) => i.personId === k),
+                    )
+                    .map(([k, p]) => (
+                      <button
+                        disabled={!owner}
+                        className="wide row"
+                        key={k}
+                        onClick={() => go('person', k)}
+                      >
+                        <Avatar id={k} name={p.name} />
+                        <span className="grow">
+                          {p.name}
+                          <small>
+                            {p.diet} · {p.allergy || 'Allergier uafklaret'}
+                          </small>
+                        </span>
+                        {owner && <ChevronRight />}
+                      </button>
+                    ))}
+                  {owner && type !== 'archived' && (
+                    <button className="wide row" onClick={() => go('edit', type)}>
+                      <Plus />
+                      Tilføj {type === 'home' ? 'medlem' : 'fast gæst'}
+                    </button>
+                  )}
+                </div>
+              ),
+          )}
         </>
       )}
-      {page === 'edit' && owner && canEditProfile(base, id) && (
+      {page === 'person' &&
+        owner &&
+        s.people[id] &&
+        !members.some((m) => m.personId === id) &&
+        canEditProfile(base, id) && (
+          <>
+            <div className="line accountCardRow">
+              <Avatar id={id} name={s.people[id].name} />
+              <span className="grow">
+                <b>{s.people[id].name}</b>
+                <small>
+                  {s.people[id].type === 'archived'
+                    ? 'Arkiveret'
+                    : s.people[id].type === 'home'
+                      ? 'Hjemmeboende'
+                      : 'Fast gæst'}
+                </small>
+              </span>
+            </div>
+            {s.people[id].type !== 'archived' && (
+              <button className="outline wide" onClick={() => go('edit', id)}>
+                Redigér profil
+              </button>
+            )}
+            {actions(id)}
+          </>
+        )}
+      {page === 'edit' && owner && canEditProfile(base, id) && s.people[id]?.type !== 'archived' && (
         <>
           {id === 'home' && (
             <small>
@@ -683,6 +750,7 @@ export function Settings({
             </small>
           )}
           <ProfileForm
+            key={id + s.people[id]?.type}
             initial={s.people[id] || profile('', id === 'home' ? 'home' : 'guest')}
             submit={(person) => savePerson(s.people[id] ? id : uid(), person)}
           />
@@ -699,6 +767,7 @@ export function Settings({
           {!member.personId && assign(member)}
           {owner && (
             <>
+              {member.personId && !confirm && actions(member.personId)}
               {member.owner && owners.length === 1 ? (
                 <p>Husstanden skal have mindst én ejer. Vælg en anden ejer først.</p>
               ) : (
@@ -707,7 +776,13 @@ export function Settings({
                 </button>
               )}
               {member.id !== accountId && !(member.owner && owners.length === 1) && (
-                <button className="row wide danger" onClick={() => ask('remove')}>
+                <button
+                  className="row wide danger"
+                  onClick={() => {
+                    archive('')
+                    ask('remove')
+                  }}
+                >
                   Fjern adgang
                 </button>
               )}
@@ -717,11 +792,27 @@ export function Settings({
                     {confirm === 'remove'
                       ? 'Fjern adgangen for ' +
                         memberName(member) +
-                        '? Alle login og forbindelser lukkes. Enheder uden net opdager det, når de er online igen. Profilen, svar og madplaner bevares.'
+                        '? Alle sessioner og forbindelser lukkes. Enheder uden net opdager det, når de er online igen. Gemte middage og svar bevares.'
                       : member.owner
                         ? 'Personen mister retten til at administrere husstanden. Ubrugte invitationer annulleres.'
                         : 'Personen får samme adgang som dig og kan også fjerne andre ejere.'}
                   </p>
+                  {confirm === 'remove' &&
+                    member.personId &&
+                    (s.people[member.personId]?.type === 'home' && residents(s).length === 1 ? (
+                      <p>
+                        Den sidste hjemmeboende kan ikke arkiveres. Profilen forbliver i nye madplaner.
+                      </p>
+                    ) : (
+                      <label className="line archiveChoice">
+                        <input
+                          type="checkbox"
+                          checked={archiveId === member.personId}
+                          onChange={(e) => archive(e.target.checked ? member.personId! : '')}
+                        />
+                        Arkivér også profilen, så den ikke vises i nye planer
+                      </label>
+                    ))}
                   <button
                     className="primary"
                     disabled={busy}
@@ -729,7 +820,7 @@ export function Settings({
                       command(
                         confirm === 'role'
                           ? { action: 'role', account: id, owner: !member.owner }
-                          : { action: 'remove', account: id },
+                          : { action: 'remove', account: id, archiveId: archiveId || undefined },
                         confirm === 'role' ? 'Rollen er ændret' : 'Adgangen er fjernet',
                       )
                     }

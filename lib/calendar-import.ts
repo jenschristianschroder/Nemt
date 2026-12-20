@@ -53,11 +53,16 @@ export function reviewRows(rows: Candidate[], s: Data): Review[] {
 }
 
 export function matchNames(s: Data, list: string[], fallback: string[]) {
-  if (!list.length) return { people: fallback, warning: fallback.length ? '' : 'Vælg person' }
+  if (!list.length) {
+    const people = fallback.filter((id) => s.people[id]?.type !== 'archived')
+    return { people, warning: people.length ? '' : 'Vælg person' }
+  }
   const people: string[] = [],
     unknown: string[] = []
   for (const name of list) {
-    const ids = Object.keys(s.people).filter((k) => key(s.people[k].name) === key(name))
+    const ids = Object.keys(s.people).filter(
+      (k) => s.people[k].type !== 'archived' && key(s.people[k].name) === key(name),
+    )
     if (ids.length === 1) people.push(ids[0])
     else unknown.push(name)
   }

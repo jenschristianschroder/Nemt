@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { dinnerTime } from './attendance'
 import { dinnerReview } from './dinner-review'
 import { dinnerDate } from './dinner-link'
-import { type Data, date, day, details, recipeFor, roles } from './model'
+import { type Data, date, day, details, recipeFor, roles, selectablePerson } from './model'
 import { recipes } from './recipes'
 
 export const dinnerOutput = z.strictObject({
@@ -29,7 +29,7 @@ export function dinnerSummary(
   origin: string,
 ): Summary {
   const meal = s.meals[d]
-  const me = person && s.people[person] && s.people[person].type !== 'once' ? person : null
+  const me = person && selectablePerson(s.people[person]) ? person : null
   const myRoles = meal && me ? roles.filter((_, i) => meal.roles[i] === me) : []
   const helps = meal && me && meal.roles.slice(0, 2).includes(me)
   const remaining = helps ? details(s, d).prep.filter((task) => !meal.prep.includes(task)) : []

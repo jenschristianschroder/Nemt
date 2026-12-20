@@ -123,7 +123,7 @@ function DinerPicker({
                   .filter(
                     ([id, p]) =>
                       p.type === type ||
-                      (type === 'guest' && p.type === 'once' && available.includes(id)),
+                      (type === 'guest' && p.type !== 'home' && available.includes(id)),
                   )
                   .map(([id, p]) => (
                     <button

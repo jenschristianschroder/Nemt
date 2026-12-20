@@ -1808,3 +1808,26 @@
 .accountSettings .hint p {
   margin: 0;
 }
+.accountSettings .profileDecision {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+.accountSettings .profileDecision select {
+  min-width: 0;
+  max-width: 100%;
+}
+.accountSettings .archiveChoice {
+  margin: 14px 0;
+  line-height: 1.4;
+}
+.accountSettings .archiveChoice input {
+  flex: 0 0 21px;
+  width: 21px;
+  height: 21px;
+  min-height: 21px;
+  padding: 0;
+  margin: 0;
+  accent-color: var(--dark);
+}
