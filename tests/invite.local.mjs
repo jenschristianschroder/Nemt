@@ -1,4 +1,5 @@
 // Run the built HTTP handler with production registration policy on loopback only.
+import { checkSecurityHeaders } from './security-headers.mjs'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
@@ -42,6 +43,7 @@ try {
     await delay(250)
   }
   assert.equal(server.exitCode, null)
+  await checkSecurityHeaders(origin)
   assert.equal(await register({ registration: 'sample', personId: 'a' }), 403)
   assert.equal(await register({ personId: 'a' }), 403)
   assert.equal(

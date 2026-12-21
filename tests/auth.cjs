@@ -17,6 +17,12 @@ const kit = process.argv[2] === 'webkit'
   })
   const p = await context.newPage()
   const errors = []
+  await p.exposeFunction('recordPolicyViolation', (directive) => errors.push('CSP: ' + directive))
+  await p.addInitScript(() => {
+    document.addEventListener('securitypolicyviolation', (event) =>
+      window.recordPolicyViolation(event.effectiveDirective),
+    )
+  })
   p.on('pageerror', (err) => errors.push(err.message))
   p.setDefaultTimeout(9000)
   const click = (name) => p.getByRole('button', { name, exact: true }).first().click()

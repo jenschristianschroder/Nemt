@@ -1,6 +1,6 @@
 // Never store a document, Next.js payload or API response. A new launch must
 // validate the HttpOnly session on the server before any household data is read.
-const name = 'nemt-v4'
+const name = 'nemt-v5'
 // Push payloads contain an opaque job ID. Never cache the notification
 // details or accept an arbitrary navigation URL from an incoming message.
 self.addEventListener('push', (event) => {
@@ -67,7 +67,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     Promise.all([
       self.clients.claim(),
-      ...['nemt-v1', 'nemt-v2', 'nemt-v3'].map((key) => caches.delete(key)),
+      ...['nemt-v1', 'nemt-v2', 'nemt-v3', 'nemt-v4'].map((key) => caches.delete(key)),
     ]),
   )
 })

@@ -18,6 +18,12 @@ const kit = process.argv[2] === 'webkit'
   })
   p.setDefaultTimeout(7000)
   const errors = []
+  await p.exposeFunction('recordPolicyViolation', (directive) => errors.push('CSP: ' + directive))
+  await p.addInitScript(() => {
+    document.addEventListener('securitypolicyviolation', (event) =>
+      window.recordPolicyViolation(event.effectiveDirective),
+    )
+  })
   p.on('pageerror', (e) => errors.push(e.message))
   const state = () => p.evaluate(() => JSON.parse(localStorage['nemt-v1']).s)
   const click = (name) => p.getByRole('button', { name, exact: true }).first().click()
