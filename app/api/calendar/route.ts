@@ -1,3 +1,4 @@
+import { reserveAI } from '../../../lib/ai-budget'
 import { aiReady, db, fail, identity, json, trusted } from '../../../lib/server'
 import { calendarInput, parsePlans, planRequest } from '../../../lib/read-plans'
 
@@ -14,13 +15,8 @@ export async function POST(r: Request) {
     const v = parsed.data
     const model =
       v.action === 'transcribe' ? 'gpt-4o-mini-transcribe' : process.env.OPENAI_MODEL || 'gpt-4.1-mini'
-    id = (
-      await db.query('insert into ai_usage(household,action,model) values($1,$2,$3) returning id', [
-        u.household,
-        'calendar-' + v.action,
-        model,
-      ])
-    ).rows[0].id
+    id = await reserveAI(u, 'calendar-' + v.action, model)
+    if (!id) return fail('Dagens AI-grænse er nået. Prøv igen i morgen.', 429)
     const options = {
       method: 'POST',
       signal: AbortSignal.timeout(44000),

@@ -1,5 +1,7 @@
+import { checkProduction } from '../scripts/database-target.mjs'
 import pg from 'pg'
 import { files, migrate } from './runner.mjs'
+if (process.env.NEMT_RELEASE_TARGET === 'production') checkProduction(process.env.MIGRATION_URL, false)
 const connectionString = process.env.MIGRATION_URL || (!process.env.VERCEL && process.env.DATABASE_URL)
 if (!connectionString) throw Error('Missing direct MIGRATION_URL')
 const c = new pg.Client({ connectionString, connectionTimeoutMillis: 15000 })

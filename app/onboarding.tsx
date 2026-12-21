@@ -35,20 +35,26 @@ export function SignupChoices({ go }: { go: Go }) {
   return (
     <>
       <h1>Opret login</h1>
-      <p>Hvordan vil du starte?</p>
+      <p>
+        {process.env.NEXT_PUBLIC_INVITE_ONLY === '1'
+          ? 'Du skal bruge en invitation for at oprette login.'
+          : 'Hvordan vil du starte?'}
+      </p>
       <div className="signupChoices">
-        {paths.map(([step, Icon, title, detail]) => (
-          <button key={step} className="line wide" aria-label={title} onClick={() => go(step)}>
-            <span className="signupIcon">
-              <Icon />
-            </span>
-            <span className="grow">
-              {title}
-              <small>{detail}</small>
-            </span>
-            <ChevronRight />
-          </button>
-        ))}
+        {paths
+          .filter(([step]) => step === 'join' || process.env.NEXT_PUBLIC_INVITE_ONLY !== '1')
+          .map(([step, Icon, title, detail]) => (
+            <button key={step} className="line wide" aria-label={title} onClick={() => go(step)}>
+              <span className="signupIcon">
+                <Icon />
+              </span>
+              <span className="grow">
+                {title}
+                <small>{detail}</small>
+              </span>
+              <ChevronRight />
+            </button>
+          ))}
       </div>
       <div className="accountSwitch">
         Har du allerede et login? <button onClick={() => go('login')}>Log ind</button>

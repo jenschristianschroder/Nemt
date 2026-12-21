@@ -1,6 +1,15 @@
 # Nemt deployments
 
-GitHub Actions controls releases through [.github/workflows/checks.yml](.github/workflows/checks.yml). Vercel builds the source on the linked project, runs migrations after a successful Next.js build and publishes only when the build command succeeds. The native Git auto-deploy path is disabled in vercel.json. The CLI uses the project and team IDs in the workflow. No GitHub installation on Vercel is required.
+GitHub Actions controls releases through [.github/workflows/checks.yml](.github/workflows/checks.yml). After verification, GitHub migrates production before deploying to Vercel. Disposable previews migrate during their Vercel builds. The native Git auto-deploy path is disabled in vercel.json. The CLI uses the project and team IDs in the workflow. No GitHub installation on Vercel is required.
+
+## Production migration rollout
+
+Before merging this change, confirm an existing household owner can sign in and invite residents. On an empty database, bootstrap the first household from a trusted, loopback-only local instance before publishing. Keep AI disabled during setup.
+
+1. In GitHub Settings → Environments create **production-migrations**, restrict deployments to **main** and configure required reviewers. Store the direct production TLS URL as the environment secret **PRODUCTION_MIGRATION_URL**. Keep it out of repository secrets. Confirm the target is the existing production Neon endpoint and database `neondb`.
+2. Remove **MIGRATION_URL** from Vercel production and any shared variables. Retain only the pooled TLS **DATABASE_URL** for the restricted **nemt_app** role. Confirm its DML and sequence grants and ensure it cannot perform schema changes. Use sslmode=require or verify-full. The build rejects an owner URL or a lingering migration variable.
+3. Merge and approve the migration job. Only its migration step receives the direct credential. Failed or missing migrations block production publication. Migrations must remain compatible with the previous app because Vercel can still fail after they commit.
+4. Check sign-in, invitations, quota responses and deployment logs. Rotate the former owner password, update the protected secret and retire older deployments that retain production credentials or allow open signup. Verify the next release with the rotated credential. Never roll back to a deployment containing a valid owner secret.
 
 ## One-time setup
 
@@ -19,7 +28,7 @@ With a GitHub administrator login, run `bash scripts/protect-main.sh` once. The 
 
 ## Operation
 
-The workflow requests the Vercel environment explicitly and passes its expected name to the build as NEMT_RELEASE_TARGET. If Vercel selects a different environment, the release stops before building or migrating. For a brand-new project Vercel may require an initial production deployment before previews are available. Keep the environment checks enabled.
+The workflow requests the Vercel environment explicitly and passes its expected name to the build as NEMT_RELEASE_TARGET. If Vercel selects a different environment, the Vercel build stops before publishing. For a brand-new project Vercel may require an initial production deployment before previews are available. Keep the environment checks enabled.
 
 1. A branch push runs npm ci, tests, a type-checked Next.js production build and two migration passes on disposable PGlite. These checks use no provider secrets.
 2. An owner-authored PR from this repository also deploys a preview. External PRs only run verification. The preview gets an isolated nemt-pr-N branch of the empty main branch in [nemt-previews](https://console.neon.tech/app/projects/purple-breeze-81292544). Never copy production data into this project. A branch is reused until the PR closes. Open the Vercel URL from the Actions summary. Use only synthetic data. Avoid sharing preview URLs publicly.
@@ -29,16 +38,16 @@ The workflow requests the Vercel environment explicitly and passes its expected 
 
 ## Credentials and regions
 
-* [Production Neon](https://console.neon.tech/app/projects/damp-fog-37925090) uses main in AWS Frankfurt. Vercel uses fra1, Node 24 and the Next.js preset. Only the production target has persistent DATABASE_URL (pooled nemt_app role) and MIGRATION_URL (direct owner connection) in Vercel. Both are sensitive. Vercel project variables can also be accessed by server code at runtime. Restrict project access and keep them out of browser bundles and logs. Only the migration script needs the owner URL. Never promote a preview to production.
+* [Production Neon](https://console.neon.tech/app/projects/damp-fog-37925090) uses main in AWS Frankfurt. Vercel uses fra1, Node 24 and the Next.js preset. Keep owner credentials in the protected migration environment. Never promote a preview to production.
 * Preview credentials are generated for the dedicated preview project. Its direct URL is passed as a build variable, its pooled URL as a runtime and build variable. No OPENAI_API_KEY or Goma configuration is necessary. Stay on Hobby/Free. Preview branches count against the Neon quota. Close unused PRs before opening more. If a quota is reached, resolve it without purchasing capacity.
 * When changing providers or accounts, update the workflow IDs, the production host guard in scripts/release.mjs and the preview project and parent guards in scripts/neon-preview.mjs. Keep Vercel system environment variables enabled. Do not select a production endpoint in a preview.
-* The app permits creation of independent households. Anyone who can register can use the shared AI allowance. Restrict access to the intended family and review API billing before enabling AI.
+* Production registration requires a single-use invitation. Existing accounts keep access. Review existing owners and households before enabling AI.
 
 ## OpenAI in production
 
 Only the production release step reads the optional GitHub secret. It passes the key over stdin to the Vercel CLI, which writes a sensitive production variable before deployment. A failed sync stops the release. Verification and preview jobs never receive the key. Deployment makes no OpenAI requests.
 
-AI endpoints require a signed-in user action. All registered households can generate billable requests. There is no application quota. Monitor provider usage and billing. See [configuration and data sent to OpenAI](README.md#configuration).
+AI calls require authentication and household permission. Daily account, household and global request limits share the database across deployments. Review provider spending separately. See [limits and data sent to OpenAI](README.md#configuration).
 
 * To rotate the key, update the GitHub secret, run the workflow on main, verify the release and revoke the old key at OpenAI.
 * To disable AI, remove the GitHub secret and run the workflow on main. The new deployment sets OPENAI_DISABLED=1. Remove the stored production key in Vercel as well. For immediate revocation, revoke it at OpenAI since older deployments retain their configuration.
