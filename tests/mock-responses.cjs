@@ -91,17 +91,16 @@ global.fetch = async (url, options) => {
       events: [event, { ...event, title: 'Uklar aftale', people: ['Ukendt'], warning: 'Tjek navnet' }],
     })
   }
-  if (req.text?.format?.schema?.properties?.insertions) {
+  if (req.text?.format?.schema?.properties?.revisions) {
     const { ingredients, steps } = JSON.parse(req.input)
     if (req.store !== false || !req.text.format.strict || req.tools) return Response.error()
     const added = ingredients.filter((i) => i.marker)
     if (added.length === 1 && added[0].name === 'Persille')
       return answer({
-        insertions: [
+        revisions: [
           {
-            after: '',
-            position: steps.at(-1).slots.at(-1).position,
-            text: 'Drys evt. med hakket ' + added[0].marker + '.',
+            step: steps.length,
+            body: steps.at(-1).body + ' Drys evt. med hakket ' + added[0].marker + '.',
           },
         ],
       })
@@ -113,17 +112,16 @@ global.fetch = async (url, options) => {
       added[1].amount !== 45
     )
       return Response.error()
+    const vegetables = added[0].marker + ' og ' + added[1].marker
     return answer({
-      insertions: [
+      revisions: [
+        { step: 1, body: 'Skræl ' + vegetables + ', og skær dem i små tern. ' + steps[0].body },
         {
-          after: '',
-          position: steps[0].slots[0].position,
-          text: 'Skræl ' + added[0].marker + ' og ' + added[1].marker + ', og skær dem i små tern.',
-        },
-        {
-          after: '',
-          position: steps[1].slots[1].position,
-          text: 'Svits ' + added[0].marker + ' og ' + added[1].marker + ' i karryen.',
+          step: 2,
+          body: steps[1].body.replace(
+            'Tilsæt kikærter',
+            'Svits ' + vegetables + ' i karryen. Tilsæt kikærter',
+          ),
         },
       ],
     })
