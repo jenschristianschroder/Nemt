@@ -25,27 +25,11 @@ export const stepInput = z.strictObject({
 type Input = z.infer<typeof stepInput>
 
 export const stepOutput = z.strictObject({
-  insertions: z.array(
-    z.strictObject({ position: z.number().int(), after: z.string(), text: z.string() }),
-  ),
+  revisions: z.array(z.strictObject({ step: z.number().int(), body: z.string() })),
 })
 
-// Allow additions before sentences or after an exact prefix within one. Keep the actual method,
-// including any hand-written details, timers and step order, under our control.
-function positions(data: Input) {
-  const segmenter = new Intl.Segmenter('da', { granularity: 'sentence' })
-  let position = 1
-  return data.steps.map(({ title, minutes, body }) => ({
-    title,
-    minutes,
-    slots: [
-      ...Array.from(segmenter.segment(body), ({ segment }) => ({
-        position: position++,
-        before: segment,
-      })),
-      { position: position++, before: '' },
-    ],
-  }))
+function cookingName(name: string) {
+  return name.replace(/, (drænet|tørvægt)$/i, '').toLocaleLowerCase('da')
 }
 
 export function stepBrief(data: Input) {
@@ -55,87 +39,84 @@ export function stepBrief(data: Input) {
     portions,
     time,
     ingredients: ingredients.map(({ added, ...item }, i) =>
-      added ? { ...item, marker: '{' + (i + 1) + '}' } : item,
+      added ? { ...item, marker: '{' + (i + 1) + '}', rendersAs: cookingName(item.name) } : item,
     ),
-    steps: positions(data),
+    steps: data.steps.map((step, i) => ({ step: i + 1, ...step })),
   }
 }
 
-// Reject a restated action such as "Fordel den snittede rødkål ... og {3}"
-// alongside the original. Ingredient markers interrupt matching phrases.
-function repeatsInstruction(text: string, original: string) {
-  const words = (s: string) => s.toLocaleLowerCase('da').match(/[\p{L}\d]+/gu) ?? []
-  const added = words(text)
-  const source = ' ' + words(original).join(' ') + ' '
-  return added.some(
-    (_, i) => i >= 3 && source.includes(' ' + added.slice(i - 3, i + 1).join(' ') + ' '),
+// Keep existing times, temperatures and quantities in their original step.
+// Compare before expanding markers, since ingredient names may contain numbers.
+function measurements(body: string) {
+  return (
+    body.match(
+      /\d+(?:[.,]\d+)?(?:\s*(?:°\s*C|grader|minutter|min\b|timer|sekunder|[km]?g\b|[dm]?l\b|spsk|tsk|stk|fed|bundt|skiver?))?/gi,
+    ) ?? []
+  )
+    .map((value) => value.replace(/\s/g, '').toLowerCase())
+    .sort()
+    .join('|')
+}
+
+const segmenter = new Intl.Segmenter('da', { granularity: 'sentence' })
+
+function sentences(body: string) {
+  return Array.from(segmenter.segment(body), ({ segment }) =>
+    segment.trim().toLocaleLowerCase('da').replace(/\s+/g, ' '),
   )
 }
 
-export function insertInstructions(data: Input, value: unknown) {
-  const { insertions } = stepOutput.parse(value)
-  if (!insertions.length || insertions.length > 60) throw Error('Invalid insertions')
-  const seen = new Set<number>()
-  const layout = positions(data)
-  // Positions start at 1. Include the previous sentence even at the end of a step.
-  const slots = layout.flatMap((step) =>
-    step.slots.map((slot, i) => ({
-      ...slot,
-      previous: step.slots[i - 1]?.before ?? '',
-    })),
-  )
-  const edits = new Map<number, { intro?: string; inline?: string }>()
-  for (const { position, after, text } of insertions) {
-    const slot = slots[position - 1]
-    if (!slot) throw Error('Unknown position')
-    const edit = edits.get(position) ?? {}
-    const sentence = text.trim()
-    if (
-      (after ? edit.inline : edit.intro) ||
-      sentence.length > 1000 ||
-      repeatsInstruction(sentence, slot.before) ||
-      repeatsInstruction(sentence, slot.previous) ||
-      (!after && !/\p{L}/u.test(sentence)) ||
-      !/\{[1-9]\d?\}/.test(sentence) ||
-      /[<>\r\n]|https?:|www\.|\d\s*(?:[km]?g|[dm]?l|spsk|tsk|stk|fed|bundt|skiver?)\b/i.test(sentence)
-    )
-      throw Error('Invalid instruction')
-    const body = sentence.replace(/\{([1-9]\d?)\}/g, (_, n) => {
-      const item = data.ingredients[Number(n) - 1]
-      if (!item?.added || (item.optional && !/\b(?:evt\.|eventuelt|valgfri)/i.test(sentence)))
-        throw Error('Invalid ingredient')
-      seen.add(Number(n))
-      return item.name.toLocaleLowerCase('da')
-    })
-    if (after) {
-      const rest = slot.before.slice(after.length)
-      if (
-        !slot.before.startsWith(after) ||
-        !/\p{L}$/u.test(after) ||
-        !/^[\s,.:;!?]/.test(rest) ||
-        !/^(?:og |samt |, )/i.test(body) ||
-        /[!?;.]/.test(sentence.replace(/\bevt\./gi, ''))
-      )
-        throw Error('Invalid inline addition')
-      edit.inline = after + (body.startsWith(',') ? '' : ' ') + body + rest
-    } else {
-      edit.intro = body
+// Detect an old sentence left beside its expanded version, even when the new
+// ingredient changes the beginning or end of the instruction.
+function checkRevision(original: string, revised: string) {
+  const before = sentences(original)
+  const after = sentences(revised)
+  if (new Set(after).size !== after.length) throw Error('Repeated instruction')
+  // Catch fragments returned instead of a complete multi-sentence step.
+  for (const line of before) {
+    const terms = line.match(/\p{L}{4,}/gu) ?? []
+    if (terms.length >= 3 && !terms.some((term) => after.some((sentence) => sentence.includes(term))))
+      throw Error('Missing original instructions')
+  }
+  const retained = before.filter((sentence) => after.includes(sentence))
+  for (const sentence of after) {
+    if (before.includes(sentence)) continue
+    const words = sentence.match(/\p{L}+/gu) ?? []
+    for (let i = 3; i < words.length; i++) {
+      const phrase = words.slice(i - 3, i + 1).join(' ')
+      if (retained.some((old) => old.includes(phrase))) throw Error('Repeated instruction')
     }
-    edits.set(position, edit)
+  }
+}
+
+export function reviseInstructions(data: Input, value: unknown) {
+  const { revisions } = stepOutput.parse(value)
+  const updated = [...data.steps]
+  const seen = new Set<number>()
+  for (const { step, body } of revisions) {
+    const original = data.steps[step - 1]
+    if (!original || updated[step - 1] !== original) throw Error('Invalid step')
+    if (
+      !/\p{L}/u.test(body) ||
+      !/\{[1-9]\d?\}/.test(body) ||
+      /[<>]|https?:|www\./i.test(body) ||
+      measurements(body.replace(/\{[1-9]\d?\}/g, '')) !== measurements(original.body)
+    )
+      throw Error('Invalid revision')
+
+    const revised = Array.from(segmenter.segment(body), ({ segment }) => {
+      return segment.replace(/\{([1-9]\d?)\}/g, (_, n) => {
+        const item = data.ingredients[Number(n) - 1]
+        if (!item?.added || (item.optional && !/\b(?:evt\.|eventuelt|valgfri)/i.test(segment)))
+          throw Error('Invalid ingredient')
+        seen.add(Number(n))
+        return cookingName(item.name)
+      })
+    }).join('')
+    checkRevision(original.body, revised)
+    updated[step - 1] = { ...original, body: revised }
   }
   if (data.ingredients.some((item, i) => item.added && !seen.has(i + 1)))
     throw Error('Missing ingredient')
-  const updated = data.steps.map((step, i) => {
-    let body = ''
-    for (const { position, before } of layout[i].slots) {
-      const edit = edits.get(position)
-      const extra = edit?.intro
-      if (extra) {
-        body += (body && !/\s$/.test(body) ? ' ' : '') + extra + (before ? ' ' : '')
-      }
-      body += edit?.inline ?? before
-    }
-    return { ...step, body }
-  })
   return { steps: steps.parse(updated) }
 }

@@ -12,7 +12,7 @@ import {
 } from './generated'
 import { isVegan } from './collection'
 import { foodConflicts } from './model'
-import { stepInput, stepOutput, stepBrief, insertInstructions } from './recipe-steps'
+import { stepInput, stepOutput, stepBrief, reviseInstructions } from './recipe-steps'
 
 const word = z.string().max(250)
 const attendees = z
@@ -120,17 +120,17 @@ export function openAIRequest(data: RequestData) {
       text: format(stepOutput),
       instructions:
         base +
-        ' Tilpas en eksisterende opskrift med korte, konkrete danske sætninger om de nye råvarer. ' +
-        'Beskriv hvordan de klargøres, hvornår de tilsættes og tilberedes sikkert. Brug kun råvarerne på listen. ' +
-        'Læs hele fremgangsmåden først. Vælg én sammenhængende vej fra klargøring til servering for hver ny råvare. ' +
-        'Tilbered den ikke to gange, og del den ikke mellem flere anvendelser uden grund. ' +
-        'Når en handling allerede findes, tilføj kun råvaren i sætningen. Angiv position og kopiér starten af before ordret i after til og med ordet før tilføjelsen. ' +
-        'Ved "Fordel kål og blomkål ovenpå." brug after="Fordel kål og blomkål", text="samt {3}". Start med "og", "samt" eller komma, uden slutpunktum. ' +
-        'Kun ved en ny handling: brug after="" og en hel sætning før before (tom before betyder sidst i trinnet). ' +
-        'Højst én af hver type pr. position. Al original tekst bevares. Gentag ikke handlinger. Respektér rækkefølge og timere. ' +
-        'Brug hver ny råvares marker ordret i stedet for navnet, fx "Skyl {3}, og skær dem i tern." ' +
-        'Nemt erstatter markøren med navnet. Alle markører skal bruges, og hver indsættelse skal indeholde mindst én. ' +
-        'Skriv "evt." ved valgfrie råvarer. Undlad faste mængder, links, markdown og HTML.',
+        ' Læs hele opskriften som én arbejdsgang. Planlæg én kulinarisk rolle for hver ny råvare ud fra retten, mængden og råvarens form. ' +
+        'Omskriv alle berørte trin på naturligt dansk, så klargøring, sikker tilberedning og anretning hænger sammen. ' +
+        'Følg råvaren gennem retten. Fortæl hvornår den tilsættes og hvor den ender. En ren pynt kan nøjes med ét trin. ' +
+        'Eksempel med majs (marker {3}) til blomkålstacos i tre trin: "Lad {3} dryppe af." → "Vend {3} i de mosede bønner og varm fyldet igennem." → ' +
+        '"Fordel bønnefyldet med {3} på tortillaerne." Brug ikke også de samme majs på bagepladen eller som ekstra topping. ' +
+        'Erstat gamle formuleringer og saml gentagelser. Læs resultatet igennem for modstridende handlinger og dobbelt brug. ' +
+        'Returnér kun ændrede trin i revisions, én gang pr. step med hele den færdige body inklusive alle fortsat relevante instruktioner. ' +
+        'Bevar oprindelige råvarer, personlige detaljer, rækkefølge, sikkerhedsanvisninger, tal, tider, enheder og temperaturer i deres trin. ' +
+        'Brug kun råvarer fra listen. Brug de faktiske marker-værdier fra input ved hver omtale af de nye råvarer. Nemt indsætter rendersAs. ' +
+        'Brug alle markører og mindst én i hvert ændret trin. Skriv "evt." i hver sætning med en valgfri råvare. ' +
+        'Undlad nye tal, faste mængder, links, markdown og HTML.',
       input: JSON.stringify(stepBrief(data)),
     }
   if (data.action === 'search')
@@ -241,7 +241,7 @@ export function readResult(data: RequestData, output: unknown) {
     }
   }
   const value = JSON.parse(block.text)
-  if (data.action === 'steps') return insertInstructions(data, value)
+  if (data.action === 'steps') return reviseInstructions(data, value)
   if (data.action === 'recipe') {
     const recipe = parseRecipe(value, data.required, data.maxTime)
     const keys = allowedKeys(data)

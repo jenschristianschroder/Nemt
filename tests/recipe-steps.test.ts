@@ -24,21 +24,12 @@ function example() {
   const brief = JSON.parse(req.input)
   const first = brief.ingredients.at(-2).marker
   const last = brief.ingredients.at(-1).marker
-  const ready = {
-    after: '',
-    position: brief.steps[0].slots[0].position,
-    text: 'Skræl ' + first + ', og skær i tern.',
-  }
+  const ready = { step: 1, body: 'Skræl ' + first + ', og skær i tern. ' + draft.steps[0].body }
   const cook = {
-    after: '',
-    position: brief.steps[1].slots[1].position,
-    text: 'Svits ' + first + ' med karryen.',
+    step: 2,
+    body: 'Rist karryen og svits tern af ' + first + '. Tilsæt kikærter. Lad det simre under omrøring.',
   }
-  const finish = {
-    after: '',
-    position: brief.steps[2].slots.at(-1).position,
-    text: 'Drys evt. med ' + last + '.',
-  }
+  const finish = { step: 3, body: draft.steps[2].body + ' Drys evt. med ' + last + '.' }
   const read = (output: unknown) =>
     readResult(data, [{ content: [{ type: 'output_text', text: JSON.stringify(output) }] }])
   return { s, draft, payload, req, first, last, ready, cook, finish, read }
@@ -52,8 +43,22 @@ test('editor sends just the recipe, with markers only for newly added foods', ()
   assert.deepEqual(
     brief.ingredients.filter((i: { marker?: string }) => i.marker),
     [
-      { name: 'Pastinak', amount: 40, unit: 'g', optional: false, marker: '{9}' },
-      { name: 'Persille', amount: 1, unit: 'bundt', optional: true, marker: '{10}' },
+      {
+        name: 'Pastinak',
+        amount: 40,
+        unit: 'g',
+        optional: false,
+        marker: '{9}',
+        rendersAs: 'pastinak',
+      },
+      {
+        name: 'Persille',
+        amount: 1,
+        unit: 'bundt',
+        optional: true,
+        marker: '{10}',
+        rendersAs: 'persille',
+      },
     ],
   )
   assert.doesNotMatch(
@@ -77,16 +82,16 @@ test('editor sends just the recipe, with markers only for newly added foods', ()
   }
 })
 
-test('inserts at sentence boundaries and preserves original text, order, titles and timers', () => {
+test('rewrites whole steps together and preserves order, titles and timers', () => {
   const { draft, ready, cook, finish, read } = example()
   const original = structuredClone(draft.steps)
-  const result = read({ insertions: [finish, ready, cook] })
+  const result = read({ revisions: [finish, ready, cook] })
   assert('steps' in result)
   assert.deepEqual(result.steps, [
     { ...original[0], body: 'Skræl pastinak, og skær i tern. ' + original[0].body },
     {
       ...original[1],
-      body: 'Rist karryen. Svits pastinak med karryen. Tilsæt kikærter. Lad det simre under omrøring.',
+      body: 'Rist karryen og svits tern af pastinak. Tilsæt kikærter. Lad det simre under omrøring.',
     },
     { ...original[2], body: original[2].body + ' Drys evt. med persille.' },
   ])
@@ -102,74 +107,93 @@ test('rejects partial, misplaced or unsafe instructions without changing the dra
     [ready],
     [finish],
     [ready, finish, ready],
-    [{ ...ready, position: 999 }, finish],
-    [{ ...ready, position: 0 }, finish],
-    [ready, { ...finish, text: 'Tilsæt ' + last + '.' }],
-    [ready, finish, { ...cook, text: 'Tilsæt {1}.' }],
-    [ready, finish, { ...cook, text: 'Tilsæt {11}.' }],
-    [ready, finish, { ...cook, text: 'Tilsæt noget.' }],
-    [ready, finish, { ...cook, text: 'Tilsæt 50 g ' + first + '.' }],
-    [ready, finish, { ...cook, text: '<script>' + first + '</script>' }],
-    [ready, finish, { ...cook, text: 'Se https://example.com ' + first }],
-    [ready, finish, { ...cook, text: 'x'.repeat(960) + first }],
+    [{ ...ready, step: 999 }, finish],
+    [{ ...ready, step: 0 }, finish],
+    [ready, { ...finish, body: 'Tilsæt ' + last + '.' }],
+    [ready, finish, { ...cook, body: 'Tilsæt {1}.' }],
+    [ready, finish, { ...cook, body: 'Tilsæt {11}.' }],
+    [ready, finish, { ...cook, body: 'Tilsæt noget.' }],
+    [ready, finish, { ...cook, body: 'Tilsæt 50 g ' + first + '.' }],
+    [ready, finish, { ...cook, body: '<script>' + first + '</script>' }],
+    [ready, finish, { ...cook, body: 'Se https://example.com ' + first }],
+    [ready, finish, { ...cook, body: 'x'.repeat(995) + first }],
     [{ ...ready, minutes: 120 }, finish],
   ])
-    assert.throws(() => read({ insertions: invalid }))
-  assert.throws(() => read({ insertions: [ready, finish], steps: [] }))
+    assert.throws(() => read({ revisions: invalid }))
+  assert.throws(() => read({ revisions: [ready, finish], steps: [] }))
   assert.deepEqual(draft, original)
 })
 
-test('corn joins the existing roasting and serving actions exactly once', () => {
-  const { payload } = example()
-  const data = chefInput.parse({
-    ...payload,
-    ingredients: [{ name: 'Majs', amount: 100, unit: 'g', optional: false, added: true }],
-    steps: [
-      {
-        title: 'Bag',
-        minutes: 16,
-        body: 'Vend små blomkålsbuketter i olie og spidskommen. Bag i 16 minutter.',
-      },
-      {
-        title: 'Servér',
-        minutes: 0,
-        body: 'Fordel den snittede rødkål og sprød blomkål ovenpå. Servér med lime.',
-      },
-    ],
-  })
-  assert(data.action === 'steps')
-  const brief = JSON.parse(String(openAIRequest(data).input))
-  const roast = {
-    position: brief.steps[0].slots[0].position,
-    after: 'Vend små blomkålsbuketter',
-    text: 'og {1}',
-  }
-  const serve = {
-    position: brief.steps[1].slots[0].position,
-    after: 'Fordel den snittede rødkål',
-    text: ', {1}',
-  }
-  const read = (...insertions: unknown[]) =>
-    readResult(data, [{ content: [{ type: 'output_text', text: JSON.stringify({ insertions }) }] }])
-  const result = read(roast, serve, { position: roast.position, after: '', text: 'Skyl {1}.' })
+test('drained corn flows from prep to bean filling to assembly in the built-in cauliflower tacos', () => {
+  const s = seed('2026-03-23')
+  const draft = startRecipe(
+    s,
+    recipes.findIndex((r) => r.title === 'Tacos med sprød blomkål'),
+  )
+  draft.lines.push({ key: 'corn', amount: 140, unit: 'g' })
+  const data = chefInput.parse(stepRequest(s, draft, ['corn']))
+  const req = openAIRequest(data)
+  const brief = JSON.parse(String(req.input))
+  const corn = brief.ingredients.at(-1)
+  assert.equal(corn.name, 'Majs, drænet')
+  assert.equal(corn.rendersAs, 'majs')
+  assert.deepEqual(
+    brief.steps,
+    draft.steps.map((step, i) => ({ step: i + 1, ...step })),
+  )
+  const [prep, cook, serve] = draft.steps
+  const revisions = [
+    { step: 1, body: prep.body + ' Lad ' + corn.marker + ' dryppe af.' },
+    {
+      step: 2,
+      body: cook.body.replace(
+        ' og mos dem.',
+        ', mos dem og vend ' + corn.marker + ' i. Varm fyldet igennem.',
+      ),
+    },
+    {
+      step: 3,
+      body: serve.body.replace(
+        'Smør de varme majstortillaer med bønner.',
+        'Fordel bønnefyldet med ' + corn.marker + ' på de varme majstortillaer.',
+      ),
+    },
+  ]
+  const read = (changes: typeof revisions) =>
+    readResult(data, [
+      { content: [{ type: 'output_text', text: JSON.stringify({ revisions: changes }) }] },
+    ])
+  const result = read(revisions)
   assert('steps' in result)
-  assert.deepEqual(result.steps, [
-    {
-      ...data.steps[0],
-      body: 'Skyl majs. Vend små blomkålsbuketter og majs i olie og spidskommen. Bag i 16 minutter.',
-    },
-    {
-      ...data.steps[1],
-      body: 'Fordel den snittede rødkål, majs og sprød blomkål ovenpå. Servér med lime.',
-    },
-  ])
-  assert.throws(() => read(serve, serve))
-  assert.throws(() => read({ ...roast, after: 'Vend små blom' }))
-  assert.throws(() => read({ ...serve, after: roast.after }))
+  assert.equal(result.steps[0].body, prep.body + ' Lad majs dryppe af.')
+  assert.equal(
+    result.steps[1].body,
+    cook.body.replace(' og mos dem.', ', mos dem og vend majs i. Varm fyldet igennem.'),
+  )
+  assert.equal(
+    result.steps[2].body,
+    serve.body.replace(
+      'Smør de varme majstortillaer med bønner.',
+      'Fordel bønnefyldet med majs på de varme majstortillaer.',
+    ),
+  )
+  assert.throws(() => read([{ step: 3, body: 'Drys med ' + corn.marker + '.' }]))
+  assert.throws(() => read([{ step: 2, body: 'Varm ' + corn.marker + '.' }]))
+  assert.throws(() => read([{ step: 1, body: revisions[0].body.replace('220', '250') }]))
   assert.throws(() =>
-    read({ ...serve, after: '', text: 'Fordel den snittede rødkål, sprød blomkål og {1} ovenpå.' }),
+    read([{ step: 1, body: revisions[0].body + ' Lad ' + corn.marker + ' dryppe af.' }]),
   )
   assert.throws(() =>
-    read({ ...roast, after: '', text: 'Skyl {1} og vend dem med blomkålen i olie og spidskommen.' }),
+    read([
+      { step: 3, body: 'Fordel den snittede rødkål, sprød blomkål og {10} ovenpå. ' + serve.body },
+    ]),
   )
+  assert.throws(() =>
+    read([
+      { step: 2, body: 'Skyl {10} og vend dem med blomkålen i olie og spidskommen. ' + cook.body },
+    ]),
+  )
+  const partial = read(revisions.slice(1))
+  assert('steps' in partial)
+  assert.deepEqual(partial.steps[0], prep)
 })
