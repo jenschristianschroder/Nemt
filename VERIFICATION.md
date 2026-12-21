@@ -164,3 +164,11 @@ node tests/reminders.cjs webkit
 ```
 
 The HTTP and database checks cover separate accounts, repeated jobs, permission changes, cancellation, provider errors, session removal and private lock-screen text. The browser checks use Chromium with a simulated permission prompt and PushManager, and narrow WebKit with iPhone installation guidance. Set WEBKIT_EXE to override the default binary. Live Vercel queue delivery and physical phone notifications require an opted-in production device.
+
+## Browser security headers
+
+The production build enforces CSP on the planner and OAuth authorization page. Each response has a unique script nonce and must stay uncached. Add any new HTML page to the matcher in `proxy.ts` and the checks in `tests/security-headers.mjs`. The offline page and service worker have separate static policies. All routes send HSTS for one year on the current host and a Permissions Policy that permits same-origin camera and microphone use. Development skips the nonce policy for hot reload.
+
+CI runs the header checks through `tests/invite.local.mjs` on the disposable server. For browser coverage, run `node tests/auth.cjs` and `node tests/calendar.cjs` against a fresh loopback database with the mock Responses server described above. Set `AI_ACCOUNT_DAILY_LIMIT=50 AI_HOUSEHOLD_DAILY_LIMIT=50 AI_GLOBAL_DAILY_LIMIT=50` on that mock server only. The calendar fixture makes 32 extra mock calls. Both tests collect CSP violations across navigation. Verify photo selection, audio capture and offline relaunch on a supported phone before release.
+
+For diagnostics, set `CSP_REPORT_ONLY=1` on an isolated preview and redeploy to observe page violations in browser developer tools. No reports are sent to a third party. Unset it and retest with enforcement before release.
