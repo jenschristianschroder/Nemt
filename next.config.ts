@@ -1,5 +1,6 @@
 import type { NextConfig } from 'next'
 const config: NextConfig = {
+  env: { NEXT_PUBLIC_INVITE_ONLY: process.env.VERCEL_ENV === 'production' ? '1' : '0' },
   devIndicators: false,
   serverExternalPackages: ['pg', 'web-push', '@vercel/queue'],
   poweredByHeader: false,

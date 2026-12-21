@@ -47,6 +47,12 @@ export async function POST(r: Request) {
       const registration = b.action === 'register'
       const plan = registration ? registrationPlan(b, today()) : undefined
       if (registration && !plan) return fail('Tjek husstanden, navnene eller invitationskoden.', 400)
+      if (
+        plan &&
+        'data' in plan &&
+        (process.env.VERCEL_ENV === 'production' || process.env.NEXT_PUBLIC_INVITE_ONLY === '1')
+      )
+        return fail('Du skal bruge en invitation for at oprette login.', 403)
       const invite = registration ? (plan && 'invite' in plan ? plan.invite : '') : b.invite
       const known = registration
         ? null

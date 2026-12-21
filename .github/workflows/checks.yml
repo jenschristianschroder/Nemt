@@ -37,15 +37,49 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
-      - name: Apply migrations twice against disposable Postgres
-        run: node_modules/.bin/pglite-server --include-database-url --exit-after-run --run "npm run migrate && npm run migrate"
+      - name: Verify migrations, AI limits and invitation policy on disposable Postgres
+        run: node_modules/.bin/pglite-server -h 127.0.0.1 -m 5 --include-database-url --exit-after-run --run "npm run migrate && npm run migrate && node --import tsx tests/budget.local.mjs && node --import tsx tests/invite.local.mjs"
 
-  release:
-    name: Deploy to Vercel
+  migrate:
+    name: Migrate production
     needs: verify
     if: >-
       github.repository == 'jenschristianschroder/Nemt' &&
-      (github.ref == 'refs/heads/main' ||
+      github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    environment: production-migrations
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+      - name: Reject stale production reruns
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          current=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [[ "$current" != "$GITHUB_SHA" ]]; then
+            echo "::error::Deploy the latest main commit instead of this older revision."
+            exit 1
+          fi
+      - run: npm ci --ignore-scripts --no-audit
+      - name: Apply production migrations
+        env:
+          MIGRATION_URL: ${{ secrets.PRODUCTION_MIGRATION_URL }}
+          NEMT_RELEASE_TARGET: production
+        run: node db/migrate.mjs
+
+  release:
+    name: Deploy to Vercel
+    needs: [verify, migrate]
+    if: >-
+      (!cancelled()) && needs.verify.result == 'success' &&
+      github.repository == 'jenschristianschroder/Nemt' &&
+      ((github.ref == 'refs/heads/main' && needs.migrate.result == 'success') ||
        (github.event_name == 'pull_request' &&
         github.event.pull_request.head.repo.full_name == github.repository &&
         github.event.pull_request.user.login == github.repository_owner))

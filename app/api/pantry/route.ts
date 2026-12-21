@@ -1,3 +1,4 @@
+import { reserveAI } from '../../../lib/ai-budget'
 import { aiReady, db, fail, identity, json, trusted } from '../../../lib/server'
 import { parseScan, photoInput, photoRequest } from '../../../lib/read-pantry'
 import { shoppingInput, shoppingRequest, parseShopping } from '../../../lib/read-extras'
@@ -17,13 +18,12 @@ export async function POST(r: Request) {
     const input = parsed.data
     const shopping = 'shopping' in input
     const model = process.env.OPENAI_MODEL || 'gpt-4.1-mini'
-    id = (
-      await db.query('insert into ai_usage(household,action,model) values($1,$2,$3) returning id', [
-        user.household,
-        shopping ? ('image' in input ? 'shopping-photo' : 'shopping-voice') : 'pantry-photo',
-        model,
-      ])
-    ).rows[0].id
+    id = await reserveAI(
+      user,
+      shopping ? ('image' in input ? 'shopping-photo' : 'shopping-voice') : 'pantry-photo',
+      model,
+    )
+    if (!id) return fail('Dagens AI-grænse er nået. Prøv igen i morgen.', 429)
     const result = await fetch('https://api.openai.com/v1/responses', {
       method: 'POST',
       headers: {

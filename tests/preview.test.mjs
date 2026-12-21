@@ -80,3 +80,30 @@ test('release rejects incorrect environment/database pairings before building', 
     assert.match(result.stderr, env === target ? /targets do not agree/ : /requested release target/)
   }
 })
+
+test('production build and migration accept only their separate credentials', async () => {
+  const { checkBuild, checkProduction } = await import('../scripts/database-target.mjs')
+  const host = 'ep-icy-mode-bgin2ocq.c-9.eu-central-1.aws.neon.tech'
+  const direct = 'postgresql://owner:test@' + host + '/neondb?sslmode=require'
+  const pooled = direct.replace('owner:', 'nemt_app:').replace('.', '-pooler.')
+  const build = { VERCEL_ENV: 'production', NEMT_RELEASE_TARGET: 'production', DATABASE_URL: pooled }
+  checkBuild(build)
+  checkProduction(direct, false)
+  assert.throws(() => checkProduction(undefined, false))
+  assert.throws(() => checkProduction(pooled, false))
+  assert.throws(() => checkBuild({ ...build, MIGRATION_URL: direct }))
+  for (const value of [
+    direct,
+    pooled.replace('nemt_app', 'owner'),
+    pooled.replace('neondb', 'other'),
+    pooled + '&user=owner',
+    pooled.replace('require', 'disable'),
+  ])
+    assert.throws(() => checkBuild({ ...build, DATABASE_URL: value }))
+  checkBuild({
+    VERCEL_ENV: 'preview',
+    NEMT_RELEASE_TARGET: 'preview',
+    DATABASE_URL: pooled.replace(host.split('.')[0], 'ep-test'),
+    MIGRATION_URL: direct.replace(host.split('.')[0], 'ep-test'),
+  })
+})

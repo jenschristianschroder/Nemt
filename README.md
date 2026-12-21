@@ -15,7 +15,7 @@ Open http://localhost:3000. The private preview script starts a development-only
 
 ## First use
 
-* Use **Log ind** on further devices. Each person needs their own login. Under **Opret login**, choose the option that fits your situation.
+* Use **Log ind** on further devices. Each person needs their own login. Production requires **Brug en invitation** under **Opret login**. Local and preview builds also offer household creation and sample data.
   * **Opret en husstand** starts with an empty plan. Enter your name and optionally a household name, diet and allergies. Add other residents or regular guests now or later. You become the first owner and your login is linked to your own profile. Adding someone to the list creates a profile only. Residents join new dinners by default. Choose regular guests for individual dates.
   * **Brug en invitation** joins the household that sent you a code. The owner selects your profile when inviting you. Ask them for a fresh code if yours has expired.
   * **Prøv en eksempeluge** creates a separate household with six sample profiles and seven editable dinners. Choose a sample profile for your login. This is a separate account, so use a different username if you later join someone else's household.
@@ -163,8 +163,8 @@ See [DEPLOYMENT.md](DEPLOYMENT.md) for the live project configuration, Actions s
 
 1. Use a **private, noncommercial** Vercel Hobby project and a dedicated Neon Free Postgres project in AWS Frankfurt (aws-eu-central-1). Keep Neon's scale-to-zero enabled. Project functions use fra1 from vercel.json. Check the provider dashboards for current quota before provisioning. No upgrade or credit purchase is part of this setup.
 2. Copy .env.example to .env.local. Keep it private. Set DATABASE_URL to the Neon **pooled** TLS connection string, with a direct TLS connection in MIGRATION_URL for migrations. Use a dedicated database and restrict credentials to this project. The migration is additive. Run npm run migrate from a trusted terminal. This applies new files under db/migrations in order and upserts the recipe catalogue from lib/recipes.ts. Back up before changing a populated database. Keep existing recipe indices stable.
-3. The GitHub Actions workflow deploys with Node 24, the Next.js preset and the Vercel build command from vercel.json. Configure DATABASE_URL and MIGRATION_URL as production-only sensitive variables. Use a separate Neon project for previews. Set APP_ORIGIN to the final HTTPS origin without a trailing slash only when ready to test Goma sign-in. Redeploy after variable changes. Keep .preview-db off Vercel.
-4. Test accounts, guest changes and offline resync on the production origin before relying on them. Registration without an invitation creates an independent household. For public URLs, restrict access to the family before adding credentials or personal data. Recovery uses a personal single-use code saved in advance. No secrets belong in public variables or source control.
+3. The GitHub Actions workflow deploys with Node 24, the Next.js preset and the Vercel build command from vercel.json. Use only the pooled nemt_app DATABASE_URL in Vercel production. Follow the [migration rollout](DEPLOYMENT.md#production-migration-rollout) before deploying. Use a separate Neon project for previews. Set APP_ORIGIN to the final HTTPS origin without a trailing slash only when ready to test Goma sign-in. Redeploy after variable changes. Keep .preview-db off Vercel.
+4. Test accounts, guest changes and offline resync on the production origin before relying on them. Verify that only invited residents can register in production. For public URLs, restrict access to the family before adding credentials or personal data. Recovery uses a personal single-use code saved in advance. No secrets belong in public variables or source control.
 5. The [Hobby limits](https://vercel.com/docs/plans/hobby) checked for this build include 4 CPU hours, 360 GB-hours of provisioned memory, 1 million function invocations, 100 GB fast data transfer and 10 GB fast origin transfer per included period. This is a small household design with static WebP assets, a daily Vercel reminder schedule, no always-on production server and a maximum three database connections per Node pool. Signed-in visible clients poll every 30 seconds. Close idle sessions to allow the database to suspend. Monitor both dashboards. Quotas can change. See [Neon and Vercel](https://neon.com/docs/guides/vercel-overview) and the [Next.js PWA guide](https://nextjs.org/docs/app/guides/progressive-web-apps).
 
 ## Configuration
@@ -172,11 +172,16 @@ See [DEPLOYMENT.md](DEPLOYMENT.md) for the live project configuration, Actions s
 | Variable | Use |
 | --- | --- |
 | DATABASE_URL | Pooled TLS PostgreSQL URL for family sharing and auth. No browser exposure. |
-| MIGRATION_URL | Direct migration connection required for Vercel releases. Local migrations can fall back to DATABASE_URL. |
+| MIGRATION_URL | Local or preview migration connection. Production receives it only in the protected GitHub migration step. Local migrations can fall back to DATABASE_URL. |
 | APP_ORIGIN | Canonical HTTPS site origin for Goma OAuth, ChatGPT OAuth and dinner links. If omitted, Goma stays disabled and dinner links use the Vercel deployment or local development origin. |
 | OPENAI_API_KEY | Optional direct OpenAI API key with separately confirmed API billing. Leave empty until billing and consent are confirmed. |
 | OPENAI_MODEL | Defaults to gpt-4.1-mini. Use a Responses model with structured output, image input and web search support. |
-| OPENAI_DISABLED | Set to 1 to disable AI even with a key. No daily request cap. Open registration lets any signed-in household generate billable requests. |
+| OPENAI_DISABLED | Set to 1 to disable AI even with a key. |
+| AI_ACCOUNT_DAILY_LIMIT | OpenAI requests per account per UTC day, default 10. |
+| AI_HOUSEHOLD_DAILY_LIMIT | Shared daily requests per household, default 20. |
+| AI_GLOBAL_DAILY_LIMIT | Total daily requests across this database, default 40. |
+
+All three limits apply together to chef, calendar, transcription, pantry and shopping AI requests. The server reserves capacity before contacting OpenAI. Failed attempts still count. Exhausted budgets return HTTP 429 until midnight UTC. Use nonnegative integers. Zero or invalid settings block requests. Prices vary by model, inputs and tools, so also set billing alerts and monitor spend.
 
 The signed-in AI route calls the OpenAI Responses API directly with `store: false`. Each action requires a tap. Planning sends a short list per date, relevant diet and preference fields, and the request without account or profile names. Web search sends only the search text or cleaned link. Queries may be shared with search providers. Recipe creation sends the user's instructions, optional source summary, dietary information and any locally resized images to OpenAI. Avoid private screenshots and ask guests before sharing dietary details. Images and raw searches are excluded from household saves. Selected recipes and citation links are shared with household members.
 

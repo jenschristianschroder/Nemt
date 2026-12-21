@@ -1,3 +1,4 @@
+import { reserveAI } from '../../../lib/ai-budget'
 import { chefInput, openAIRequest, readResult } from '../../../lib/chef'
 import { trusted, db, json, fail, aiReady, identity } from '../../../lib/server'
 export const maxDuration = 30
@@ -13,13 +14,8 @@ export async function POST(r: Request) {
     action = parsed.data.action
     const request = openAIRequest(parsed.data)
     const model = process.env.OPENAI_MODEL || 'gpt-4.1-mini'
-    id = (
-      await db.query('insert into ai_usage(household,action,model) values($1,$2,$3) returning id', [
-        u.household,
-        action,
-        model,
-      ])
-    ).rows[0].id
+    id = await reserveAI(u, action, model)
+    if (!id) return fail('Dagens AI-grænse er nået. Prøv igen i morgen.', 429)
     const result = await fetch('https://api.openai.com/v1/responses', {
       method: 'POST',
       headers: {
