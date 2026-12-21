@@ -99,6 +99,7 @@ global.fetch = async (url, options) => {
       return answer({
         insertions: [
           {
+            after: '',
             position: steps.at(-1).slots.at(-1).position,
             text: 'Drys evt. med hakket ' + added[0].marker + '.',
           },
@@ -115,10 +116,12 @@ global.fetch = async (url, options) => {
     return answer({
       insertions: [
         {
+          after: '',
           position: steps[0].slots[0].position,
           text: 'Skræl ' + added[0].marker + ' og ' + added[1].marker + ', og skær dem i små tern.',
         },
         {
+          after: '',
           position: steps[1].slots[1].position,
           text: 'Svits ' + added[0].marker + ' og ' + added[1].marker + ' i karryen.',
         },

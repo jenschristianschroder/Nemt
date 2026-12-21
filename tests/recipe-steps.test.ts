@@ -25,11 +25,20 @@ function example() {
   const first = brief.ingredients.at(-2).marker
   const last = brief.ingredients.at(-1).marker
   const ready = {
+    after: '',
     position: brief.steps[0].slots[0].position,
     text: 'Skræl ' + first + ', og skær i tern.',
   }
-  const cook = { position: brief.steps[1].slots[1].position, text: 'Svits ' + first + ' med karryen.' }
-  const finish = { position: brief.steps[2].slots.at(-1).position, text: 'Drys evt. med ' + last + '.' }
+  const cook = {
+    after: '',
+    position: brief.steps[1].slots[1].position,
+    text: 'Svits ' + first + ' med karryen.',
+  }
+  const finish = {
+    after: '',
+    position: brief.steps[2].slots.at(-1).position,
+    text: 'Drys evt. med ' + last + '.',
+  }
   const read = (output: unknown) =>
     readResult(data, [{ content: [{ type: 'output_text', text: JSON.stringify(output) }] }])
   return { s, draft, payload, req, first, last, ready, cook, finish, read }
@@ -108,4 +117,59 @@ test('rejects partial, misplaced or unsafe instructions without changing the dra
     assert.throws(() => read({ insertions: invalid }))
   assert.throws(() => read({ insertions: [ready, finish], steps: [] }))
   assert.deepEqual(draft, original)
+})
+
+test('corn joins the existing roasting and serving actions exactly once', () => {
+  const { payload } = example()
+  const data = chefInput.parse({
+    ...payload,
+    ingredients: [{ name: 'Majs', amount: 100, unit: 'g', optional: false, added: true }],
+    steps: [
+      {
+        title: 'Bag',
+        minutes: 16,
+        body: 'Vend små blomkålsbuketter i olie og spidskommen. Bag i 16 minutter.',
+      },
+      {
+        title: 'Servér',
+        minutes: 0,
+        body: 'Fordel den snittede rødkål og sprød blomkål ovenpå. Servér med lime.',
+      },
+    ],
+  })
+  assert(data.action === 'steps')
+  const brief = JSON.parse(String(openAIRequest(data).input))
+  const roast = {
+    position: brief.steps[0].slots[0].position,
+    after: 'Vend små blomkålsbuketter',
+    text: 'og {1}',
+  }
+  const serve = {
+    position: brief.steps[1].slots[0].position,
+    after: 'Fordel den snittede rødkål',
+    text: ', {1}',
+  }
+  const read = (...insertions: unknown[]) =>
+    readResult(data, [{ content: [{ type: 'output_text', text: JSON.stringify({ insertions }) }] }])
+  const result = read(roast, serve, { position: roast.position, after: '', text: 'Skyl {1}.' })
+  assert('steps' in result)
+  assert.deepEqual(result.steps, [
+    {
+      ...data.steps[0],
+      body: 'Skyl majs. Vend små blomkålsbuketter og majs i olie og spidskommen. Bag i 16 minutter.',
+    },
+    {
+      ...data.steps[1],
+      body: 'Fordel den snittede rødkål, majs og sprød blomkål ovenpå. Servér med lime.',
+    },
+  ])
+  assert.throws(() => read(serve, serve))
+  assert.throws(() => read({ ...roast, after: 'Vend små blom' }))
+  assert.throws(() => read({ ...serve, after: roast.after }))
+  assert.throws(() =>
+    read({ ...serve, after: '', text: 'Fordel den snittede rødkål, sprød blomkål og {1} ovenpå.' }),
+  )
+  assert.throws(() =>
+    read({ ...roast, after: '', text: 'Skyl {1} og vend dem med blomkålen i olie og spidskommen.' }),
+  )
 })

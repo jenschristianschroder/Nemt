@@ -122,8 +122,12 @@ export function openAIRequest(data: RequestData) {
         base +
         ' Tilpas en eksisterende opskrift med korte, konkrete danske sætninger om de nye råvarer. ' +
         'Beskriv hvordan de klargøres, hvornår de tilsættes og tilberedes sikkert. Brug kun råvarerne på listen. ' +
-        'Indsæt tekst på position lige før den angivne sætning i before. Tom before betyder sidst i trinnet. ' +
-        'Brug kun én indsættelse pr. valgt position. Gentag ikke eksisterende tekst. Respektér rækkefølge og timere. ' +
+        'Læs hele fremgangsmåden først. Vælg én sammenhængende vej fra klargøring til servering for hver ny råvare. ' +
+        'Tilbered den ikke to gange, og del den ikke mellem flere anvendelser uden grund. ' +
+        'Når en handling allerede findes, tilføj kun råvaren i sætningen. Angiv position og kopiér starten af before ordret i after til og med ordet før tilføjelsen. ' +
+        'Ved "Fordel kål og blomkål ovenpå." brug after="Fordel kål og blomkål", text="samt {3}". Start med "og", "samt" eller komma, uden slutpunktum. ' +
+        'Kun ved en ny handling: brug after="" og en hel sætning før before (tom before betyder sidst i trinnet). ' +
+        'Højst én af hver type pr. position. Al original tekst bevares. Gentag ikke handlinger. Respektér rækkefølge og timere. ' +
         'Brug hver ny råvares marker ordret i stedet for navnet, fx "Skyl {3}, og skær dem i tern." ' +
         'Nemt erstatter markøren med navnet. Alle markører skal bruges, og hver indsættelse skal indeholde mindst én. ' +
         'Skriv "evt." ved valgfrie råvarer. Undlad faste mængder, links, markdown og HTML.',
